@@ -22,6 +22,18 @@ public interface IWebAppBuild : IPartyComponentAbstraction
     NormalizedPath OutputPath { get; }
 
     /// <summary>
+    /// Gets the request path under which the client is served: "/" for the default client, "/{kebab-name}" by default
+    /// (the base href of the application).
+    /// </summary>
+    string RequestPath { get; }
+
+    /// <summary>
+    /// Gets the port of the dev server of the client: in Development, its host starts the dev server on this port
+    /// (unless something already listens on it) and forwards to it.
+    /// </summary>
+    int DevServerPort { get; }
+
+    /// <summary>
     /// Gets how to start the dev server of the client in its project folder (its working directory is set by the caller).
     /// </summary>
     /// <param name="yarnPath">The path of the yarn release (a ".cjs" file) found in or above the project.</param>
