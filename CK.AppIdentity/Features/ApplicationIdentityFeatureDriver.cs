@@ -258,25 +258,13 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
         return _options.TryGetValue( party, out var o ) ? o : [];
     }
 
-    /// <summary>
-    /// Gets the configuration model of this feature for a party: its <c>[Configuration&lt;TModel&gt;]</c>, read from the
-    /// feature's section of the party key by key along its levels (the party, then the "Defaults" above it), the names of
-    /// its options reserved. It is read before this driver sets the party up (with its options): an invalid section fails
-    /// the setup (every error is logged), a party without section gets the defaults of the model.
-    /// <para>
-    /// The model of an asymmetric feature is the one of its side: the Local side has the model of the local parties that
-    /// declare "XXX", the Remote side the model of the remotes that declare "XXXRemote".
-    /// </para>
-    /// </summary>
-    /// <typeparam name="TModel">The model type.</typeparam>
-    /// <param name="party">A party on which this feature is allowed.</param>
-    /// <returns>The model.</returns>
-    public TModel GetModel<TModel>( IParty party ) where TModel : class
+    // The model of a party (see ApplicationIdentityFeatureDriver<TModel>.GetModel).
+    internal object GetModelObject( IParty party )
     {
         Throw.CheckNotNullArgument( party );
-        if( _model == null ) Throw.InvalidOperationException( $"The feature '{_featureName}' has no configuration model (its driver has no [Configuration<TModel>])." );
+        if( _model == null ) Throw.InvalidOperationException( $"The feature '{_featureName}' has no configuration model (its driver doesn't derive from ApplicationIdentityFeatureDriver<TModel>)." );
         if( !_models.TryGetValue( party, out var m ) ) Throw.InvalidOperationException( $"The feature '{_featureName}' is not allowed on '{party}' (or the party is not set up yet): it has no model." );
-        return (TModel)m;
+        return m;
     }
 
     /// <summary>
@@ -340,7 +328,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
                     foreach( var k in level.GetChildren() )
                     {
                         if( reserved.Contains( k.Key, System.StringComparer.OrdinalIgnoreCase ) ) continue;
-                        var text = $"Unknown key \"{k.Path}\": the feature '{_featureName}' has no configuration of its own (no [Configuration<TModel>]), its keys are its options ({(options.Count > 0 ? options.Select( o => o.Name ).Concatenate() : "none")}).";
+                        var text = $"Unknown key \"{k.Path}\": the feature '{_featureName}' has no configuration model, its keys are its options ({(options.Count > 0 ? options.Select( o => o.Name ).Concatenate() : "none")}).";
                         if( lenient )
                         {
                             monitor.Warn( text + " It is ignored." );

@@ -197,8 +197,10 @@ party's own key, then the "Defaults" sections above it, see
 
 ### A feature with a configuration model
 
-A feature driver may declare the configuration model of its feature (`[Configuration<TModel>]`, CK.ConfigurationModel):
-then it doesn't read its section, it gets the model of each party, `ApplicationIdentityFeatureDriver.GetModel<TModel>( party )`.
+A feature driver may have the configuration model of its feature (CK.ConfigurationModel): it specializes
+`ApplicationIdentityFeatureDriver<TModel>` (or `ApplicationIdentityStaticFeatureDriver<TModel>`), it doesn't read its
+section, it gets the model of each party, `ApplicationIdentityFeatureDriver<TModel>.GetModel( party )`. Its `[Compile]`
+values are read by the build and burnt: the model gets them from the generated code.
 The model is read before the driver sets the party up (with its options), from the feature's section **key by key along
 the levels** (the party's section, then the one of each "Defaults" above it: `ApplicationIdentityConfiguration.GetFeatureLevels`),
 the names of the options of the feature reserved (an option is a key of its owner's section). The model is closed: an
@@ -209,8 +211,7 @@ generates the description of the model
 (`PartyComponentInfo.Model`, CK.ConfigurationModel.Engine): no reflection at run time; the model must be public.
 
 **No model, no configuration:** a feature without model has no key of its own: the levels of its section have only its
-options and the keys of its compile time model (`[CompileConfiguration<TModel>]`, read by the build); any other key is
-an error and the setup fails. A driver never reads its section. Only a driver whose section is a set of named entries
+options; any other key is an error and the setup fails. A driver never reads its section. Only a driver whose section is a set of named entries
 that it handles generically overrides `ApplicationIdentityFeatureDriver.OwnsItsSection` ("PartyClient": its section is
 the set of the clients).
 

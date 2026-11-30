@@ -137,26 +137,25 @@ public interface IFakeBuild : IPartyComponentAbstraction
 }
 
 /// <summary>
-/// The compile time model of the <see cref="BuildClientFeature"/>: its keys are read by the build, ignored at run time.
+/// The model of the <see cref="BuildClientFeature"/>: its Compile key is read by the build and burnt.
 /// </summary>
 [ConfigurationModel]
-public sealed class BuildCompileConfiguration
+public sealed class BuildConfiguration
 {
+    [Compile]
     public int? Port { get; init; }
 }
 
 [PartyClientFeature( "Build", TypeActivation.Optional )]
-[CompileConfiguration<BuildCompileConfiguration>]
 public sealed class BuildClientFeature : ClientFeature, IFakeBuild
 {
-    public BuildClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
+    public BuildClientFeature( PartyClient client, ImmutableConfigurationSection configuration, BuildConfiguration model ) : base( client, configuration ) { }
 }
 
 /// <summary>
 /// An option of "Build" that requires another feature of its client: "Serve" (created after "Build", that it requires).
 /// </summary>
 [PartyClientFeatureOption( "Window", TypeActivation.Optional ), Requires<ServeClientFeature>]
-[Configuration<WindowOptionConfiguration>]
 public sealed class WindowOption : IPartyComponentOption<BuildClientFeature>
 {
     public WindowOption( WindowOptionConfiguration configuration ) => Configuration = configuration;
@@ -192,9 +191,9 @@ public sealed class NeedsFakeClientFeature : ClientFeature
     public NeedsFakeClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
 }
 
-public sealed class BuildClientFeatureDriver : ClientFeatureDriver<BuildClientFeature>
+public sealed class BuildClientFeatureDriver : ClientFeatureDriver<BuildClientFeature, BuildConfiguration>
 {
-    protected override BuildClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration ) => new( client, configuration );
+    protected override BuildClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration, BuildConfiguration model ) => new( client, configuration, model );
 }
 
 public sealed class OtherBuildClientFeatureDriver : ClientFeatureDriver<OtherBuildClientFeature>
@@ -226,7 +225,6 @@ public sealed class ModeledOptionConfiguration
 }
 
 [PartyFeatureOption( "Modeled", TypeActivation.Optional )]
-[Configuration<ModeledOptionConfiguration>]
 public sealed class ModeledOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
     public ModeledOption( ModeledOptionConfiguration configuration ) => Configuration = configuration;

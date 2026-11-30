@@ -136,41 +136,22 @@ public static class PartyComponentAnalysis
         if( !success ) return null;
         var ordered = Sort( monitor, components, requires, abstractions );
         if( ordered == null ) return null;
-        // The configuration model of a component ([Configuration<TModel>]): described by reflection (the engine
-        // generates its description for the run time).
+        // The configuration model of a component (see TryGetModelType): described by reflection (the engine generates its
+        // description for the run time).
         var infos = new List<PartyComponentInfo>();
         foreach( var t in ordered )
         {
-            var modelType = t.GetCustomAttributes( inherit: false )
-                             .Select( a => a.GetType() )
-                             .FirstOrDefault( a => a.IsGenericType && a.GetGenericTypeDefinition() == typeof( ConfigurationAttribute<> ) )
-                             ?.GetGenericArguments()[0];
+            if( !TryGetModelType( monitor, t, out var modelType ) )
+            {
+                success = false;
+                continue;
+            }
             ConfigurationModelDescription? model = null;
             if( modelType != null && !ConfigurationModelDescription.TryGet( modelType, out model, out var modelError ) )
             {
                 monitor.Error( $"Invalid configuration model of the party component '{t.ToCSharpName()}'. {modelError}" );
                 success = false;
                 continue;
-            }
-            // The compile time model ([CompileConfiguration<TModel>]): read by the build, unknown to the run time (the host's
-            // "appsettings.json" never has its keys). A key is read at run time or at build time, not both.
-            var compileModelType = GetCompileModelType( t );
-            if( compileModelType != null )
-            {
-                if( !ConfigurationModelDescription.TryGet( compileModelType, out var compileModel, out var compileError ) )
-                {
-                    monitor.Error( $"Invalid compile time configuration model of the party component '{t.ToCSharpName()}'. {compileError}" );
-                    success = false;
-                    continue;
-                }
-                var compileKeys = compileModel.Properties.Select( p => p.Name ).ToArray();
-                var both = model?.Properties.Select( p => p.Name ).Intersect( compileKeys, StringComparer.OrdinalIgnoreCase ).ToList();
-                if( both?.Count > 0 )
-                {
-                    monitor.Error( $"The keys '{both.Concatenate( "', '" )}' of the party component '{t.ToCSharpName()}' are in its configuration model and in its compile time model: a key is read at run time or at build time." );
-                    success = false;
-                    continue;
-                }
             }
             infos.Add( new PartyComponentInfo( t, requires[t], abstractions[t], names[t].Name, names[t].Activation, names[t].Side, model ) );
         }
@@ -202,14 +183,48 @@ public static class PartyComponentAnalysis
     }
 
     /// <summary>
-    /// Gets the compile time configuration model of a type: its <c>[CompileConfiguration&lt;TModel&gt;]</c>, if any.
+    /// Gets the configuration model of a party component (its one configuration, see <see cref="ConfigurationOwner"/>):
+    /// <list type="bullet">
+    ///   <item>a feature driver (one for all the parties, a model per party) designates it by its base type,
+    ///   <see cref="ApplicationIdentityFeatureDriver{TModel}"/> or <see cref="ApplicationIdentityStaticFeatureDriver{TModel}"/>;</item>
+    ///   <item>a client feature or an option by its public constructor (a parameter whose type is a
+    ///   <see cref="ConfigurationModelAttribute"/> class).</item>
+    /// </list>
+    /// A party component is configured by a model, never by its own properties.
     /// </summary>
-    /// <param name="t">The type.</param>
-    /// <returns>The model type or null.</returns>
-    public static Type? GetCompileModelType( Type t ) => t.GetCustomAttributes( inherit: false )
-                                                          .Select( a => a.GetType() )
-                                                          .FirstOrDefault( a => a.IsGenericType && a.GetGenericTypeDefinition() == typeof( CompileConfigurationAttribute<> ) )
-                                                          ?.GetGenericArguments()[0];
+    /// <param name="monitor">The monitor that logs the errors.</param>
+    /// <param name="t">The party component type.</param>
+    /// <param name="modelType">The model type, or null when the component has none.</param>
+    /// <returns>True on success, false when the declaration is invalid (an error is logged).</returns>
+    public static bool TryGetModelType( IActivityMonitor monitor, Type t, out Type? modelType )
+    {
+        modelType = null;
+        if( typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) )
+        {
+            for( var b = t.BaseType; b != null; b = b.BaseType )
+            {
+                if( b.IsGenericType
+                    && (b.GetGenericTypeDefinition() == typeof( ApplicationIdentityFeatureDriver<> )
+                        || b.GetGenericTypeDefinition() == typeof( ApplicationIdentityStaticFeatureDriver<> )) )
+                {
+                    modelType = b.GetGenericArguments()[0];
+                    break;
+                }
+            }
+            return true;
+        }
+        if( !ConfigurationOwner.TryGet( t, out modelType, out var hasOwnProperties, out var error ) )
+        {
+            monitor.Error( $"Invalid configuration of the party component '{t.ToCSharpName()}'. {error}" );
+            return false;
+        }
+        if( hasOwnProperties )
+        {
+            monitor.Error( $"The party component '{t.ToCSharpName()}' has its own configuration properties ([Compile], [Init], [Run]): a party component is configured by a model (a parameter of its public constructor)." );
+            return false;
+        }
+        return true;
+    }
 
     // Kahn: a component is ready when its required components and all the implementations of its required abstractions
     // are placed. Among the ready ones, the full name gives the order.

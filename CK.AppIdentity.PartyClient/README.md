@@ -75,18 +75,18 @@ The declarations are read on the party only: a "Defaults" section doesn't declar
 
 ## A client feature with a configuration model
 
-A client feature may declare its configuration model (`[Configuration<TModel>]` on the feature type): its driver
-specializes `ClientFeatureDriver<T, TModel>` and creates the feature from the model. `PartyClientFeatureDriver` reads it
-from the feature's section (a bare `true` is the defaults of the model), the names of the options of the feature and the
-keys of its compile time model reserved: an unknown key, a missing required one or an invalid value is an error before
-the driver is called.
+A client feature may have a configuration model: its public constructor takes it (a parameter whose type is a
+`[ConfigurationModel]` class), its driver specializes `ClientFeatureDriver<T, TModel>` and creates the feature from the
+model. `PartyClientFeatureDriver` reads it from the feature's section (a bare `true` is the defaults of the model), the
+names of the options of the feature reserved: an unknown key, a missing required one or an invalid value is an error
+before the driver is called.
 
 **No model, no configuration:** a feature without model (its driver specializes `ClientFeatureDriver<T>`) has no key of
 its own: its section has only its options, any other key is an error. A driver never checks its keys.
 
-**The compile time model** of a feature (`[CompileConfiguration<TModel>]`, read by the App builder: see
-CK.AppIdentity.Engine) is read by the build: its keys are never in the host's `appsettings.json` (the build describes
-them in the host's `architecture.md`), and one of them in a run time configuration is an unknown key.
+**The `[Compile]` values** of a model are read by the build (its Compile view, see CK.AppIdentity.Engine) and burnt:
+they are never in the host's `appsettings.json` (the build describes them in the host's `architecture.md`), the model
+gets them from the generated code.
 
 ## The options of a client feature
 

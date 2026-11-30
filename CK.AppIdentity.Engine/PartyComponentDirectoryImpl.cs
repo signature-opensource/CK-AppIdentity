@@ -27,7 +27,8 @@ public sealed class PartyComponentDirectoryImpl : CSCodeGeneratorType
 
         scope.Append( "public " ).Append( scope.Name )
              .Append( "() : base( new global::CK.AppIdentity.PartyComponentInfo[] {" ).NewLine();
-        // The models of the components ([Configuration<TModel>]): their description, generated (no reflection at run time).
+        // The models of the components (PartyComponentAnalysis.TryGetModelType): their description, generated (no
+        // reflection at run time).
         var models = new ConfigurationModelCodeWriter( scope );
         foreach( var i in result.Components )
         {

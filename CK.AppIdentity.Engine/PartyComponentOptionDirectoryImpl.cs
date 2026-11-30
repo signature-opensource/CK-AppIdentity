@@ -94,11 +94,8 @@ public sealed class PartyComponentOptionDirectoryImpl : CSCodeGeneratorType
                      .AppendSourceString( o.Name ).Append( ", typeof(" ).Append( t.ToGlobalTypeName() ).Append( "), " )
                      .Append( "global::CK.Core.TypeActivation." ).Append( o.Activation.ToString() ).Append( ", new string[] {" );
                 foreach( var r in requires ) scope.AppendSourceString( r ).Append( "," );
-                // The model of the option ([Configuration<TModel>]): the factory receives it instead of the section.
-                var modelType = t.GetCustomAttributes( inherit: false )
-                                 .Select( a => a.GetType() )
-                                 .FirstOrDefault( a => a.IsGenericType && a.GetGenericTypeDefinition() == typeof( ConfigurationAttribute<> ) )
-                                 ?.GetGenericArguments()[0];
+                // The model of the option (designated by its constructor): the factory receives it instead of the section.
+                if( !PartyComponentAnalysis.TryGetModelType( monitor, t, out var modelType ) ) return CSCodeGenerationResult.Failed;
                 string? modelDescription = null;
                 if( modelType != null && !models.TryGetDescription( monitor, modelType, out modelDescription ) )
                 {

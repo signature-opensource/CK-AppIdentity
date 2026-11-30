@@ -28,8 +28,7 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
     /// A feature driver with a configuration model: it captures the model of the root party at setup.
     /// </summary>
     [PartyFeature( "ModeledFeature", TypeActivation.Optional )]
-    [Configuration<ModeledFeatureConfiguration>]
-    public sealed class ModeledFeatureDriver : ApplicationIdentityFeatureDriver
+    public sealed class ModeledFeatureDriver : ApplicationIdentityFeatureDriver<ModeledFeatureConfiguration>
     {
         public ModeledFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
 
@@ -37,7 +36,7 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
 
         protected override Task<bool> SetupAsync( FeatureLifetimeContext context )
         {
-            if( IsRootAllowed ) SetupModel = GetModel<ModeledFeatureConfiguration>( ApplicationIdentityService );
+            if( IsRootAllowed ) SetupModel = GetModel( ApplicationIdentityService );
             return Task.FromResult( true );
         }
 
@@ -61,8 +60,7 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
     /// Remote side's).
     /// </summary>
     [PartyFeature( "Asym", TypeActivation.Optional, Side = FeatureSide.Local )]
-    [Configuration<ModeledFeatureConfiguration>]
-    public sealed class AsymLocalDriver : ApplicationIdentityFeatureDriver
+    public sealed class AsymLocalDriver : ApplicationIdentityFeatureDriver<ModeledFeatureConfiguration>
     {
         public AsymLocalDriver( ApplicationIdentityService s ) : base( s ) { }
 
@@ -98,7 +96,6 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
     }
 
     [PartyClientFeature( "ModeledClient", TypeActivation.Optional )]
-    [Configuration<ModeledClientConfiguration>]
     public sealed class ModeledClientFeature : ClientFeature
     {
         public ModeledClientFeature( PartyClient client, ImmutableConfigurationSection configuration, ModeledClientConfiguration model )
@@ -207,7 +204,7 @@ namespace CK.AppIdentity.Engine.Tests
                 d.Find( typeof( ModeledFeatureDriver ) ).ShouldNotBeNull().Model.ShouldNotBeNull().ModelType.ShouldBe( typeof( ModeledFeatureConfiguration ) );
                 d.Find( typeof( ModeledClientFeature ) ).ShouldNotBeNull().Model.ShouldNotBeNull().ModelType.ShouldBe( typeof( ModeledClientConfiguration ) );
                 // Not allowed on the party: no model.
-                Should.Throw<InvalidOperationException>( () => services.Services.GetRequiredService<ModeledFeatureDriver>().GetModel<ModeledFeatureConfiguration>( party ) );
+                Should.Throw<InvalidOperationException>( () => services.Services.GetRequiredService<ModeledFeatureDriver>().GetModel( party ) );
                 await ((IHostedService)party).StopAsync( default );
             }
         }
@@ -240,7 +237,7 @@ namespace CK.AppIdentity.Engine.Tests
                 var model = driver.SetupModel.ShouldNotBeNull();
                 model.Name.ShouldBe( "FromDefaults" );
                 model.Count.ShouldBe( 4 );
-                driver.GetModel<ModeledFeatureConfiguration>( party ).ShouldBeSameAs( model );
+                driver.GetModel( party ).ShouldBeSameAs( model );
                 driver.GetOption<ExtraOption>( party ).ShouldNotBeNull();
                 await ((IHostedService)party).StopAsync( default );
             }
@@ -279,8 +276,8 @@ namespace CK.AppIdentity.Engine.Tests
             await using( services )
             {
                 var driver = services.Services.GetRequiredService<AsymLocalDriver>();
-                driver.GetModel<ModeledFeatureConfiguration>( party ).Name.ShouldBe( "Local" );
-                Should.Throw<InvalidOperationException>( () => driver.GetModel<ModeledFeatureConfiguration>( party.Remotes.Single() ) );
+                driver.GetModel( party ).Name.ShouldBe( "Local" );
+                Should.Throw<InvalidOperationException>( () => driver.GetModel( party.Remotes.Single() ) );
                 await ((IHostedService)party).StopAsync( default );
             }
         }

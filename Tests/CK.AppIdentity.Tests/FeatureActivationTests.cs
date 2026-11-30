@@ -155,7 +155,7 @@ public class FeatureActivationTests
         {
             await Should.ThrowAsync<CKException>( () => s.InitializationTask.WaitAsync( cancel ) );
             var texts = await CollectAsync( logs, "has no configuration of its own" );
-            texts.ShouldContain( t => t.Contains( "OptOut:Some\": the feature 'OptOut' has no configuration of its own (no [Configuration<TModel>]), its keys are its options (none)." ) );
+            texts.ShouldContain( t => t.Contains( "OptOut:Some\": the feature 'OptOut' has no configuration model, its keys are its options (none)." ) );
         }
     }
 

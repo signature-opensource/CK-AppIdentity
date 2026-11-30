@@ -23,7 +23,7 @@ public class AppIdentityAppBuilderContributorTests
     const string OtherType = "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests";
 
     [Test]
-    public void the_compile_time_model_of_a_feature_is_read_by_the_contributor()
+    public void the_Compile_view_of_a_feature_is_read_by_the_contributor_and_its_Compile_keys_are_burnt()
     {
         var context = CreateContext( """
             {
@@ -35,10 +35,11 @@ public class AppIdentityAppBuilderContributorTests
         var c = new AppIdentityAppBuilderContributor();
         c.Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
         var app = c.Clients.ShouldHaveSingleItem();
-        app.GetCompileModel<Fake.BuildCompileConfiguration>( "Build" ).ShouldNotBeNull().Port.ShouldBe( 3000 );
-        app.GetCompileModel<Fake.BuildCompileConfiguration>( "Serve" ).ShouldBeNull( "Serve has no compile time model." );
-        // The keys of the compile time model are compile keys (the option "Window" is not); the section stays declared.
+        app.GetCompileView<Fake.BuildConfiguration>( "Build" ).ShouldNotBeNull().Port.ShouldBe( 3000 );
+        app.GetCompileView<Fake.BuildConfiguration>( "Serve" ).ShouldBeNull( "Serve has no model." );
+        // The Compile keys of the model are burnt (the option "Window" is not); the section stays declared.
         context.Apps[0].CompileKeys.ShouldBe( ["Local:PartyClient:App:Build:Port"] );
+        context.Apps[0].CompileValues.ShouldBe( ["Local:PartyClient:App:Build:Port"] );
         context.Apps[0].DeclarationKeys.ShouldContain( "Local:PartyClient:App:Build" );
         // The build knows the options that the configuration enables.
         app.IsOptionEnabled( "Build", typeof( Fake.WindowOption ) ).ShouldBeTrue();
@@ -53,7 +54,7 @@ public class AppIdentityAppBuilderContributorTests
         client.ShouldContain( "### Client feature `Build`\n\nPackage: `CK.AppIdentity.Engine.Tests`\n\nOptions: `Window`\n\nBuild time:\n\n| Key | Value |\n|---|---|\n| Port | `3000` |\n" );
         client.ShouldContain( "### Client feature `Serve`" );
 
-        // An unknown key of a feature that has a compile time model is a build error.
+        // An unknown key of a feature that has Compile values is a build error.
         context = CreateContext( """{ "FullName": "Sample/$Front", "Local": { "PartyClient": { "App": { "Build": { "Nope": 1 } } } } }""" );
         context.Apps[0].ConfigurableTypes = [typeof( Fake.BuildClientFeature ), typeof( Fake.WindowOption )];
         using( TestHelper.Monitor.CollectTexts( out var texts ) )

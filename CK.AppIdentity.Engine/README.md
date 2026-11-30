@@ -63,9 +63,12 @@ test with it):
 - **The names are unique in their scope**: among the feature drivers (the keys of a party, the "XXXRemote" ones
   included) and among the client features (the keys of a client). A party feature and a client feature can have the
   same name.
-- **Their models:** the configuration model (`[Configuration<TModel>]`, `PartyComponentInfo.Model`, its description
-  generated) and the compile time model (`[CompileConfiguration<TModel>]`: read by the build, its keys never in the
-  host's `appsettings.json`, unknown at run time). A key in both models is an error.
+- **Their model** (`PartyComponentAnalysis.TryGetModelType`, `PartyComponentInfo.Model`, its description generated):
+  a feature driver designates it by its base type (`ApplicationIdentityFeatureDriver<TModel>`,
+  `ApplicationIdentityStaticFeatureDriver<TModel>`), a client feature and an option by their public constructor (a
+  parameter whose type is a `[ConfigurationModel]` class). A party component is never configured by its own properties.
+  The `[Compile]` values of a model are read by the build and burnt: never in the host's `appsettings.json`, the model
+  gets them from the generated code.
 
 The "PartyClient" feature (CK.AppIdentity.PartyClient) checks the features of each client against it at start.
 
@@ -110,12 +113,12 @@ engine runs:
   for a client), compile time keys (not projected), read by `TypeSetConfiguration.TryRead`. A party's set is named after
   the party (`$Front`), a client's after the client (`MiniApp`). A type is its assembly qualified name. The exclusions of
   the root party apply to its clients: a client that adds a type that its party excludes is an error.
-- **the compile time models:** the type of a feature of a client (or of the root party's "Local") is found by its name
-  among the configurable types of the App (`AppConfiguration.ConfigurableTypes`). When it declares a compile time model
-  (`[CompileConfiguration<TModel>]`), the model is read from its section (the keys of its configuration model and its
-  options reserved: an unknown key is a build error), its keys are compile time keys and the section stays declared.
-  The contributors receive the model, they never read the section: `DeclaredClient.GetCompileModel<TModel>( featureName )`,
-  `AppIdentityAppBuilderContributor.GetPartyCompileModel<TModel>( app, featureName )`. What the configuration enables is
+- **the Compile views:** the type of a feature of a client (or of the root party's "Local") is found by its name
+  among the configurable types of the App (`AppConfiguration.ConfigurableTypes`). When its model has `[Compile]` values,
+  its Compile view is read from its section (what the build sees, its options reserved: an unknown key is a build
+  error), its Compile keys are burnt (`AppConfiguration.AddCompileValue`) and the section stays declared. The
+  contributors receive the Compile view, they never read the section: `DeclaredClient.GetCompileView<TModel>( featureName )`,
+  `AppIdentityAppBuilderContributor.GetPartyCompileView<TModel>( app, featureName )`. What the configuration enables is
   known too: `DeclaredClient.IsOptionEnabled( featureName, optionType )`.
 - **its root party's clients** ("Local:PartyClient:{Name}") are exposed (`Clients`, their `Features` by name, their
   `TypeSet`) to the contributors that build them: the contributor of a build feature ("NgApp") calls

@@ -6,7 +6,8 @@ namespace CK.AppIdentity;
 /// <summary>
 /// Creates the client features of a kind (a <see cref="ClientFeature"/> type) for the clients that declare them. A
 /// package that brings a client feature implements one, by specializing <see cref="ClientFeatureDriver{T}"/>, or
-/// <see cref="ClientFeatureDriver{T, TModel}"/> when the feature has a configuration model (its <c>[Configuration&lt;TModel&gt;]</c>).
+/// <see cref="ClientFeatureDriver{T, TModel}"/> when the feature has a configuration model (designated by its public
+/// constructor: a parameter whose type is a <see cref="ConfigurationModelAttribute"/> class).
 /// </summary>
 [IsMultiple]
 public interface IClientFeatureDriver : ISingletonAutoService
@@ -60,8 +61,8 @@ public abstract class ClientFeatureDriver<T> : IClientFeatureDriver where T : Cl
 
 /// <summary>
 /// The base of the drivers of the client features of type <typeparamref name="T"/> that have a configuration model: the
-/// feature type is decorated with <c>[Configuration&lt;TModel&gt;]</c>, the driver receives the model read from its
-/// section (an unknown key, a missing required one, an invalid value are errors before it is called).
+/// public constructor of the feature type takes the model, the driver receives the model read from its section (an
+/// unknown key, a missing required one, an invalid value are errors before it is called).
 /// </summary>
 /// <typeparam name="T">The type of the client features.</typeparam>
 /// <typeparam name="TModel">The configuration model of the features.</typeparam>
@@ -82,7 +83,7 @@ public abstract class ClientFeatureDriver<T, TModel> : IClientFeatureDriver wher
 
     ClientFeature? IClientFeatureDriver.Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration )
     {
-        monitor.Error( $"The client feature '{typeof( T ).ToCSharpName()}' has a configuration model ('{typeof( TModel ).ToCSharpName()}'): it is created with it (its type must be decorated with [Configuration<{typeof( TModel ).Name}>])." );
+        monitor.Error( $"The client feature '{typeof( T ).ToCSharpName()}' has a configuration model ('{typeof( TModel ).ToCSharpName()}'): it is created with it (its public constructor must take a '{typeof( TModel ).Name}')." );
         return null;
     }
 

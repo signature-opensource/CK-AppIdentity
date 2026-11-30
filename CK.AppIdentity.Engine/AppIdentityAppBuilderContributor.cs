@@ -30,11 +30,13 @@ namespace CK.Setup;
 ///   <item>The other keys of a client are its features ("NgApp", "Hosting"...). Its build feature ("NgApp") is handled by
 ///   the contributor of its package (<see cref="DeclaredClient.SetHandled(string)"/>): a client that no contributor builds
 ///   is an error.</item>
-///   <item>The compile time model of a feature (its <c>[CompileConfiguration&lt;TModel&gt;]</c>, the feature found by its
-///   name among the <see cref="AppConfiguration.ConfigurableTypes"/>) is read from its section, the keys of its run time
-///   model and its options reserved: its keys are the compile time keys of the section, the contributors receive the
-///   model (<see cref="DeclaredClient.GetCompileModel{TModel}(string)"/>, <see cref="GetPartyCompileModel{TModel}(AppConfiguration, string)"/>)
-///   and never read the section.</item>
+///   <item>The model of a feature (see <see cref="PartyComponentAnalysis.TryGetModelType"/>, the feature found by its
+///   name among the <see cref="AppConfiguration.ConfigurableTypes"/>) that has <see cref="ConfigurationLevel.Compile"/>
+///   values is read from its section, its options reserved: its Compile view (what the build sees, see
+///   <c>ConfigurationModelReader.TryReadCompileView</c>). Its Compile keys are burnt
+///   (<see cref="AppConfiguration.AddCompileValue(string)"/>): the run time reads them from the generated code. The
+///   contributors receive the Compile view (<see cref="DeclaredClient.GetCompileView{TModel}(string)"/>,
+///   <see cref="GetPartyCompileView{TModel}(AppConfiguration, string)"/>) and never read the section.</item>
 /// </list>
 /// </summary>
 public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
@@ -48,7 +50,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     const string PartyClientSectionName = "PartyClient";
 
     readonly List<DeclaredClient> _clients = new();
-    // The compile time models of the party features of the root party of each App, by feature name.
+    // The Compile views of the models of the party features of the root party of each App, by feature name.
     readonly Dictionary<AppConfiguration, Dictionary<string, object>> _partyCompileModels = new();
 
     /// <summary>
@@ -73,13 +75,14 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         }
 
         /// <summary>
-        /// Gets the compile time model of a feature of this client (its <c>[CompileConfiguration&lt;TModel&gt;]</c>, read
-        /// from its section): null when the client doesn't have the feature, or when the feature has no compile time model.
+        /// Gets the Compile view of the model of a feature of this client (read from its section: its
+        /// <see cref="ConfigurationLevel.Compile"/> values, the others at their defaults): null when the client doesn't
+        /// have the feature, or when its model has no Compile value.
         /// </summary>
         /// <typeparam name="TModel">The model type (or one of its base types).</typeparam>
-        /// <param name="featureName">The feature name ("NgApp").</param>
+        /// <param name="featureName">The feature name ("TypeScript").</param>
         /// <returns>The model or null.</returns>
-        public TModel? GetCompileModel<TModel>( string featureName ) where TModel : class => _compileModels.GetValueOrDefault( featureName ) as TModel;
+        public TModel? GetCompileView<TModel>( string featureName ) where TModel : class => _compileModels.GetValueOrDefault( featureName ) as TModel;
 
         /// <summary>
         /// Gets whether a feature of this client enables an option: the feature is declared (true or its section) and the
@@ -170,15 +173,15 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     public IReadOnlyList<DeclaredClient> Clients => _clients;
 
     /// <summary>
-    /// Gets the compile time model of a party feature of the root party of an App (its <c>[CompileConfiguration&lt;TModel&gt;]</c>,
-    /// read from its "Local:{FeatureName}" section): null when the party doesn't declare the feature, or when the feature
-    /// has no compile time model.
+    /// Gets the Compile view of the model of a party feature of the root party of an App (read from its
+    /// "Local:{FeatureName}" section: its <see cref="ConfigurationLevel.Compile"/> values, the others at their defaults):
+    /// null when the party doesn't declare the feature, or when its model has no Compile value.
     /// </summary>
     /// <typeparam name="TModel">The model type (or one of its base types).</typeparam>
     /// <param name="app">The App.</param>
     /// <param name="featureName">The feature name.</param>
     /// <returns>The model or null.</returns>
-    public TModel? GetPartyCompileModel<TModel>( AppConfiguration app, string featureName ) where TModel : class
+    public TModel? GetPartyCompileView<TModel>( AppConfiguration app, string featureName ) where TModel : class
         => _partyCompileModels.GetValueOrDefault( app )?.GetValueOrDefault( featureName ) as TModel;
 
     /// <summary>
@@ -573,7 +576,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 var name = TemplateSetName( section, t.Configuration ) ?? t.PartyName;
                 if( tenantSets.Add( name ) ) CreateTypeSet( monitor, a, name, t.LocalConfiguration.Configuration, null, ref success );
             }
-            // The compile time models of the party features of the root party.
+            // The Compile views of the models of the party features of the root party.
             var local = section.TryGetSection( "Local" );
             if( local != null )
             {
@@ -643,7 +646,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             a.AddArchitecture( $"The client '{client.Name}' of '{c.PartyName}'", b.ToString() );
         }
 
-        // The configured features of a section: their package, their enabled options, their compile time model (its
+        // The configured features of a section: their package, their enabled options, the Compile view of their model (its
         // values, the defaults marked).
         static void AppendComponents( System.Text.StringBuilder b,
                                       AppConfiguration a,
@@ -669,7 +672,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 if( models != null && models.TryGetValue( k.Key, out var model ) && ConfigurationModelDescription.TryGet( model.GetType(), out var description, out _ ) )
                 {
                     b.Append( '\n' ).Append( "Build time:" ).Append( '\n' ).Append( '\n' );
-                    ConfigurationModelMarkdown.AppendTable( b, description, model, k.Value == null ? k.GetChildren().Select( c => c.Key ) : [] );
+                    ConfigurationModelMarkdown.AppendTable( b, description, model, k.Value == null ? k.GetChildren().Select( c => c.Key ) : [], compileView: true );
                 }
             }
         }
@@ -826,10 +829,10 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         return s.Path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) ? s.Path[prefix.Length..] : s.Path;
     }
 
-    // Reads the compile time models of the features declared in a section (a client's section for the client features, a
-    // party's "Local" for the party features): the feature is found by its name among the configurable types of the App.
-    // The keys of its run time model and its options are reserved; the keys of the model are compile time keys, and the
-    // section of the feature stays declared in the projection (written true when all its keys are compile time keys).
+    // Reads the Compile views of the models of the features declared in a section (a client's section for the client
+    // features, a party's "Local" for the party features): the feature is found by its name among the configurable types
+    // of the App, a model without Compile value is skipped. Its options are reserved; its Compile keys are burnt, and the
+    // section of the feature stays declared in the projection (written true when all its keys are burnt).
     static void ReadCompileModels( IActivityMonitor monitor,
                                    AppConfiguration a,
                                    ImmutableConfigurationSection section,
@@ -841,7 +844,13 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         {
             if( TypeSetConfiguration.Keys.Contains( k.Key ) ) continue;
             var t = FindComponent( a.ConfigurableTypes, k.Key, isClient );
-            if( t == null || PartyComponentAnalysis.GetCompileModelType( t ) is not { } modelType ) continue;
+            if( t == null ) continue;
+            if( !PartyComponentAnalysis.TryGetModelType( monitor, t, out var modelType ) )
+            {
+                success = false;
+                continue;
+            }
+            if( modelType == null ) continue;
             // A feature is declared by true or by its section (false turns it off).
             if( k.Value != null )
             {
@@ -854,18 +863,19 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             }
             if( !ConfigurationModelDescription.TryGet( modelType, out var description, out var error ) )
             {
-                monitor.Error( $"Invalid compile time configuration model of '{t.ToCSharpName()}'. {error}" );
+                monitor.Error( $"Invalid configuration model of '{t.ToCSharpName()}'. {error}" );
                 success = false;
                 continue;
             }
-            var reserved = new List<string>();
-            if( GetModelType( t ) is { } runModel && ConfigurationModelDescription.TryGet( runModel, out var runDescription, out _ ) )
-            {
-                reserved.AddRange( runDescription.Properties.Select( p => p.Name ) );
-            }
-            reserved.AddRange( OptionNames( a.ConfigurableTypes, t ) );
+            // Nothing for the build in a model without Compile value.
+            if( !HasCompileValue( description, [] ) ) continue;
             var collector = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
-            var model = ConfigurationModelReader.TryRead( description, [k.Value == null ? k : null], k.Path, collector, reserved );
+            var model = ConfigurationModelReader.TryRead( description,
+                                                          [k.Value == null ? k : null],
+                                                          k.Path,
+                                                          collector,
+                                                          OptionNames( a.ConfigurableTypes, t ),
+                                                          compileView: true );
             collector.DumpLogs( monitor );
             if( model == null )
             {
@@ -873,11 +883,26 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 continue;
             }
             models[k.Key] = model;
-            foreach( var p in description.Properties )
-            {
-                if( k.TryGetSection( p.Name ) is { } v ) a.AddCompileKey( RelativePath( a, v ) );
-            }
+            if( k.Value == null ) BurnCompileValues( a, description, k );
             a.AddDeclarationKey( RelativePath( a, k ) );
+        }
+
+        // The Compile keys written in the section (a nested model is entered for its own Compile keys).
+        static void BurnCompileValues( AppConfiguration a, ConfigurationModelDescription d, ImmutableConfigurationSection s )
+        {
+            foreach( var p in d.Properties )
+            {
+                if( s.TryGetSection( p.Name ) is not { } v ) continue;
+                if( p.Level == ConfigurationLevel.Compile ) a.AddCompileValue( RelativePath( a, v ) );
+                else if( p.Kind == ConfigurationPropertyKind.Model && p.Model != null ) BurnCompileValues( a, p.Model, v );
+            }
+        }
+
+        static bool HasCompileValue( ConfigurationModelDescription d, HashSet<Type> visited )
+        {
+            if( !visited.Add( d.ModelType ) ) return false;
+            return d.Properties.Any( p => p.Level == ConfigurationLevel.Compile
+                                          || (p.Kind == ConfigurationPropertyKind.Model && p.Model != null && HasCompileValue( p.Model, visited )) );
         }
     }
 
@@ -890,11 +915,6 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                                           && string.Equals( t.GetCustomAttributes( inherit: false ).OfType<IConfigurableTypeAttribute>().FirstOrDefault()?.Name,
                                                             name,
                                                             StringComparison.OrdinalIgnoreCase ) );
-
-    static Type? GetModelType( Type t ) => t.GetCustomAttributes( inherit: false )
-                                                .Select( a => a.GetType() )
-                                                .FirstOrDefault( a => a.IsGenericType && a.GetGenericTypeDefinition() == typeof( ConfigurationAttribute<> ) )
-                                                ?.GetGenericArguments()[0];
 
     // The names of the options of an owner (an option of a base owner applies to it).
     static IEnumerable<string> OptionNames( IReadOnlyCollection<Type> types, Type owner )

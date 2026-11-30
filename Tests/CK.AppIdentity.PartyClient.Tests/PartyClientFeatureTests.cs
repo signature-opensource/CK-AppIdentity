@@ -45,7 +45,6 @@ public class PartyClientFeatureTests
     /// </summary>
     [Requires<ServingFeatureDriver>]
     [PartyClientFeature( "Served", TypeActivation.Optional )]
-    [Configuration<ServedConfiguration>]
     public sealed class ServedClientFeature : ClientFeature
     {
         public ServedClientFeature( PartyClient client, ImmutableConfigurationSection configuration, ServedConfiguration model )
@@ -294,7 +293,7 @@ public class PartyClientFeatureTests
         }, _drivers );
         {
             await Should.ThrowAsync<CKException>( () => host.StartAsync( cancel ) );
-            (await logs.WaitForAsync( "Unknown key \"CK-AppIdentity:Local:PartyClient:App:Tool:Size\": the client feature 'Tool' has no configuration of its own (no [Configuration<TModel>]), its keys are its options (none)." )).ShouldBeTrue();
+            (await logs.WaitForAsync( "Unknown key \"CK-AppIdentity:Local:PartyClient:App:Tool:Size\": the client feature 'Tool' has no configuration model, its keys are its options (none)." )).ShouldBeTrue();
         }
     }
 
@@ -408,7 +407,7 @@ public class PartyClientFeatureTests
         }, _drivers );
         await host.StartAsync( cancel );
         (await logs.WaitForAsync( "Unknown key 'CK-AppIdentity:Local:PartyClient:App:Served:Origin': the keys of 'CK-AppIdentity:Local:PartyClient:App:Served' are Color. Its default is used." )).ShouldBeTrue();
-        (await logs.WaitForAsync( "Unknown key \"CK-AppIdentity:Local:PartyClient:Tool:Tool:Size\": the client feature 'Tool' has no configuration of its own (no [Configuration<TModel>]), its keys are its options (none). It is ignored." )).ShouldBeTrue();
+        (await logs.WaitForAsync( "Unknown key \"CK-AppIdentity:Local:PartyClient:Tool:Tool:Size\": the client feature 'Tool' has no configuration model, its keys are its options (none). It is ignored." )).ShouldBeTrue();
         await host.StopAsync( cancel );
     }
 }

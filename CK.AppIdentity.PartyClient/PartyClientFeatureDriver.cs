@@ -304,7 +304,7 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
                 foreach( var k in section.GetChildren() )
                 {
                     if( reserved.Contains( k.Key, StringComparer.OrdinalIgnoreCase ) ) continue;
-                    var text = $"Unknown key \"{k.Path}\": the client feature '{info.FeatureName}' has no configuration of its own (no [Configuration<TModel>]), its keys are its options ({(options.Count > 0 ? options.Select( o => o.Name ).Concatenate() : "none")}).";
+                    var text = $"Unknown key \"{k.Path}\": the client feature '{info.FeatureName}' has no configuration model, its keys are its options ({(options.Count > 0 ? options.Select( o => o.Name ).Concatenate() : "none")}).";
                     if( Lenient )
                     {
                         monitor.Warn( text + " It is ignored." );

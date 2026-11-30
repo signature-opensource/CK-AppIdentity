@@ -78,11 +78,12 @@ public sealed class PartyComponentInfo
     public FeatureSide Side { get; }
 
     /// <summary>
-    /// Gets the description of the configuration model of this component (its <c>[Configuration&lt;TModel&gt;]</c>):
-    /// a feature driver reads the model of each party (<see cref="ApplicationIdentityFeatureDriver.GetModel{TModel}(IParty)"/>),
-    /// a client feature receives it from its driver. Null when the component has no configuration of its own (its section
-    /// has only its options). The keys of its compile time model (its <c>[CompileConfiguration&lt;TModel&gt;]</c>) are
-    /// never in the run time configuration: the build reads them, the host's "appsettings.json" doesn't have them.
+    /// Gets the description of the configuration model of this component: a feature driver designates it by its base type
+    /// and reads the model of each party (<see cref="ApplicationIdentityFeatureDriver{TModel}.GetModel(IParty)"/>), a
+    /// client feature by its public constructor and receives it from its driver. Null when the component has no
+    /// configuration of its own (its section has only its options). Its <see cref="ConfigurationLevel.Compile"/> values
+    /// are read by the build and burnt: the host's "appsettings.json" doesn't have them, the model gets them from the
+    /// generated code.
     /// </summary>
     public ConfigurationModelDescription? Model { get; }
 

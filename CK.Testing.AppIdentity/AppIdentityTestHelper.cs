@@ -134,10 +134,11 @@ public static class AppIdentityTestHelper
                          .GetGenericArguments()[0];
             var a = t.GetCustomAttributes( inherit: false ).OfType<IPartyComponentOptionAttribute>().Single();
             var ctor = t.GetConstructors().Single();
-            var modelType = t.GetCustomAttributes( inherit: false )
-                             .Select( x => x.GetType() )
-                             .FirstOrDefault( x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof( ConfigurationAttribute<> ) )
-                             ?.GetGenericArguments()[0];
+            // The model of the option: designated by its constructor.
+            if( !ConfigurationOwner.TryGet( t, out var modelType, out _, out var ownerError ) )
+            {
+                Throw.CKException( $"Invalid option '{a.Name}' ('{t.Name}'). {ownerError}" );
+            }
             ConfigurationModelDescription? model = null;
             if( modelType != null && !ConfigurationModelDescription.TryGet( modelType, out model, out var modelError ) )
             {
