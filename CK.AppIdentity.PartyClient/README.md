@@ -27,7 +27,8 @@ A client is to its features what a party is to its features: [`PartyClient`](Par
   "PartyClient": {
     "App": {
       "Types": [ "..." ], "ExcludedTypes": [ "..." ],   // Its type set: compile time keys (not in "appsettings.json").
-      "NgApp": { "RequestPath": "/", "DevServerPort": 4200 },  // Its compile time keys (not in "appsettings.json").
+      "TypeScript": true,                               // A feature declared by true: the defaults of its model.
+      "NgApp": { "RequestPath": "/", "DevServerPort": 4200 },  // Compile values: burnt (not in "appsettings.json").
       "Hosting": true                                   // A feature without configuration: true (an empty object is nothing).
     }
   }
