@@ -149,7 +149,12 @@ public sealed class BuildConfiguration
 [PartyClientFeature( "Build", TypeActivation.Optional )]
 public sealed class BuildClientFeature : ClientFeature, IFakeBuild
 {
-    public BuildClientFeature( PartyClient client, ImmutableConfigurationSection configuration, BuildConfiguration model ) : base( client, configuration ) { }
+    public BuildClientFeature( PartyClient client, ImmutableConfigurationSection configuration, BuildConfiguration model ) : base( client, configuration )
+    {
+        Model = model;
+    }
+
+    public BuildConfiguration Model { get; }
 }
 
 /// <summary>

@@ -142,7 +142,7 @@ public class PartyClientOptionsTests
     {
         // DerivedOnly is an option of FakeDerivedClientFeature, not of FakeClientFeature (that has no model): the key is refused.
         var texts = await FailAsync( c => c["Local:PartyClient:A:Fake:DerivedOnly"] = "true" );
-        texts.ShouldContain( t => t.Contains( "Unknown key \"CK-AppIdentity:Local:PartyClient:A:Fake:DerivedOnly\": the client feature 'Fake' has no configuration of its own" ) );
+        texts.ShouldContain( t => t.Contains( "Unknown key \"CK-AppIdentity:Local:PartyClient:A:Fake:DerivedOnly\": the client feature 'Fake' has no configuration model" ) );
         texts = await FailAsync( c => c["Local:PartyClient:A:Unknown"] = "true" );
         texts.ShouldContain( t => t.Contains( "Unknown \"CK-AppIdentity:Local:PartyClient:A:Unknown\": the keys of a client are its features" ) );
         texts = await FailAsync( c => c["Local:PartyClient:A:Types:0"] = "Some.Type, Some.Assembly" );
@@ -193,12 +193,19 @@ public class PartyClientOptionsTests
     }
 
     [Test]
-    public async Task a_compile_time_key_is_unknown_at_run_time_Async()
+    public async Task a_Compile_value_is_a_key_of_the_model_at_run_time_Async()
     {
-        // Build has no configuration model: only its options are accepted. The keys of its compile time model are the
-        // build's: the host's "appsettings.json" never has them.
-        var texts = await FailAsync( c => c["Local:PartyClient:App:Build:Port"] = "3000" );
-        texts.ShouldContain( t => t.Contains( "Unknown key \"CK-AppIdentity:Local:PartyClient:App:Build:Port\"" ) && t.Contains( "(Window)" ) );
+        // Build has one model: its [Compile] Port is read by the build and burnt; at run time the model reads it like any
+        // key (a host gets it from the generated code, this test from its configuration).
+        var (services, party) = await StartAsync( c => c["Local:PartyClient:App:Build:Port"] = "3000" );
+        await using( services )
+        {
+            Client( party, "App" ).GetFeature<BuildClientFeature>().ShouldNotBeNull().Model.Port.ShouldBe( 3000 );
+            await ((IHostedService)party).StopAsync( default );
+        }
+        // Another key is still unknown.
+        var texts = await FailAsync( c => c["Local:PartyClient:App:Build:Nope"] = "1" );
+        texts.ShouldContain( t => t.Contains( "Unknown key 'CK-AppIdentity:Local:PartyClient:App:Build:Nope'" ) );
     }
 
     [Test]
