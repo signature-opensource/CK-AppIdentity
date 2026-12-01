@@ -33,8 +33,7 @@ public class PartyClientFeatureTests
         protected override Task TeardownAsync( FeatureLifetimeContext context ) => Task.CompletedTask;
     }
 
-    [ConfigurationModel]
-    public sealed class ServedConfiguration
+    public sealed class ServedConfiguration : IConfigurationModel
     {
         public string? Color { get; init; }
     }

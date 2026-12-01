@@ -5,7 +5,7 @@ namespace CK.AppIdentity;
 /// <summary>
 /// Base class for the drivers of a feature that has a configuration model: one driver for all the parties, one model
 /// per party (see <see cref="GetModel(IParty)"/>). The model is designated by the type of the driver: it is a
-/// <see cref="ConfigurationModelAttribute"/> class.
+/// configuration model (an <see cref="IConfigurationModel"/>).
 /// </summary>
 /// <typeparam name="TModel">The configuration model of the feature.</typeparam>
 [CKTypeDefiner]

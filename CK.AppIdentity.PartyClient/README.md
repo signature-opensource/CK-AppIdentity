@@ -77,7 +77,7 @@ The declarations are read on the party only: a "Defaults" section doesn't declar
 ## A client feature with a configuration model
 
 A client feature may have a configuration model: its public constructor takes it (a parameter whose type is a
-`[ConfigurationModel]` class), its driver specializes `ClientFeatureDriver<T, TModel>` and creates the feature from the
+configuration model, an `IConfigurationModel`), its driver specializes `ClientFeatureDriver<T, TModel>` and creates the feature from the
 model. `PartyClientFeatureDriver` reads it from the feature's section (a bare `true` is the defaults of the model), the
 names of the options of the feature reserved: an unknown key, a missing required one or an invalid value is an error
 before the driver is called.

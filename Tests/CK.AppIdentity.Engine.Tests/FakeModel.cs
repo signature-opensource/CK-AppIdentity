@@ -139,8 +139,7 @@ public interface IFakeBuild : IPartyComponentAbstraction
 /// <summary>
 /// The model of the <see cref="BuildClientFeature"/>: its Compile key is read by the build and burnt.
 /// </summary>
-[ConfigurationModel]
-public sealed class BuildConfiguration
+public sealed class BuildConfiguration : IConfigurationModel
 {
     [Compile]
     public int? Port { get; init; }
@@ -168,8 +167,7 @@ public sealed class WindowOption : IPartyComponentOption<BuildClientFeature>
     public WindowOptionConfiguration Configuration { get; }
 }
 
-[ConfigurationModel]
-public sealed class WindowOptionConfiguration
+public sealed class WindowOptionConfiguration : IConfigurationModel
 {
     public string Title { get; init; } = "Window";
 }
@@ -221,8 +219,7 @@ public sealed class NeedsFakeClientFeatureDriver : ClientFeatureDriver<NeedsFake
 /// <summary>
 /// The configuration of the <see cref="ModeledOption"/>.
 /// </summary>
-[ConfigurationModel]
-public sealed class ModeledOptionConfiguration
+public sealed class ModeledOptionConfiguration : IConfigurationModel
 {
     public required string Name { get; init; }
 

@@ -188,7 +188,7 @@ public static class PartyComponentAnalysis
     ///   <item>a feature driver (one for all the parties, a model per party) designates it by its base type,
     ///   <see cref="ApplicationIdentityFeatureDriver{TModel}"/> or <see cref="ApplicationIdentityStaticFeatureDriver{TModel}"/>;</item>
     ///   <item>a client feature or an option by its public constructor (a parameter whose type is a
-    ///   <see cref="ConfigurationModelAttribute"/> class).</item>
+    ///   configuration model, an <see cref="IConfigurationModel"/>).</item>
     /// </list>
     /// A party component is configured by a model, never by its own properties.
     /// </summary>

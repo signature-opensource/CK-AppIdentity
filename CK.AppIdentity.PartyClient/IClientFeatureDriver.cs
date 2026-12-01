@@ -7,7 +7,7 @@ namespace CK.AppIdentity;
 /// Creates the client features of a kind (a <see cref="ClientFeature"/> type) for the clients that declare them. A
 /// package that brings a client feature implements one, by specializing <see cref="ClientFeatureDriver{T}"/>, or
 /// <see cref="ClientFeatureDriver{T, TModel}"/> when the feature has a configuration model (designated by its public
-/// constructor: a parameter whose type is a <see cref="ConfigurationModelAttribute"/> class).
+/// constructor: a parameter whose type is a configuration model, an <see cref="IConfigurationModel"/>).
 /// </summary>
 [IsMultiple]
 public interface IClientFeatureDriver : ISingletonAutoService

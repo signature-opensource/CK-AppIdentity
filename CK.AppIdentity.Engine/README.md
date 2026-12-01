@@ -66,7 +66,7 @@ test with it):
 - **Their model** (`PartyComponentAnalysis.TryGetModelType`, `PartyComponentInfo.Model`, its description generated):
   a feature driver designates it by its base type (`ApplicationIdentityFeatureDriver<TModel>`,
   `ApplicationIdentityStaticFeatureDriver<TModel>`), a client feature and an option by their public constructor (a
-  parameter whose type is a `[ConfigurationModel]` class). A party component is never configured by its own properties.
+  parameter whose type is a configuration model, an `IConfigurationModel`). A party component is never configured by its own properties.
   The `[Compile]` values of a model are read by the build and burnt: never in the host's `appsettings.json`, the model
   gets them from the generated code.
 

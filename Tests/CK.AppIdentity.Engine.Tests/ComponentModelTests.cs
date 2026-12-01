@@ -16,8 +16,7 @@ using static CK.Testing.MonitorTestHelper;
 
 namespace CK.AppIdentity.Engine.Tests.Modeled
 {
-    [ConfigurationModel]
-    public sealed class ModeledFeatureConfiguration
+    public sealed class ModeledFeatureConfiguration : IConfigurationModel
     {
         public required string Name { get; init; }
 
@@ -87,8 +86,7 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
         protected override Task TeardownAsync( FeatureLifetimeContext context ) => Task.CompletedTask;
     }
 
-    [ConfigurationModel]
-    public sealed class ModeledClientConfiguration
+    public sealed class ModeledClientConfiguration : IConfigurationModel
     {
         public string? Title { get; init; }
 
