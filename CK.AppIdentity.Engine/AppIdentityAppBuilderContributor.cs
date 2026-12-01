@@ -495,67 +495,18 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         bool success = true;
         foreach( var a in context.Apps )
         {
-            // The keys of the party are the ones of the root of an AppIdentity configuration: an App without any of them
-            // is not a party.
-            var keys = a.Configuration.GetChildren().Where( c => ApplicationIdentityServiceConfiguration.RootKeys.Contains( c.Key ) ).ToList();
-            if( keys.Count == 0 ) continue;
-            // The configuration of the party alone (the other keys of the App are not its own), with the paths of the
-            // "ckonf.json" (for the errors).
-            var party = new MutableConfigurationSection( a.Configuration.Path );
-            foreach( var k in keys )
-            {
-                a.ProjectInSection( k.Key, SectionName );
-                Copy( party, k.Key, k );
-            }
-            var section = new ImmutableConfigurationSection( party );
-            // A fleet App ("InstanceCount", "Instances" or "MaxInstanceCount"): its party is validated for each instance
-            // (and the first dynamic one of an Opened fleet), its placeholders resolved; the instances share the type sets,
-            // named after the templates ("$Trolley-{Name}").
-            if( !ConfigurationTemplate.TryReadInstances( monitor, a.Configuration, PlaceholderName( a.Name ), out var instances ) )
-            {
-                success = false;
-                continue;
-            }
-            string? rootSetName = null;
-            var checkedInstances = CheckedInstances( instances );
-            if( checkedInstances != null )
-            {
-                rootSetName = RawPartyName( section ) ?? $"{PartyOf( a.Name )}-{{Name}}";
-                if( checkedInstances.Count == 0
-                    || !ConfigurationTemplate.TryResolve( monitor, rootSetName, section.Path, checkedInstances[0], [], out var r )
-                    || r == rootSetName )
-                {
-                    monitor.Error( $"The party name '{rootSetName}' of the fleet {a} must use the \"{{Name}}\" or \"{{Index}}\" placeholder: its instances are different parties." );
-                    success = false;
-                    continue;
-                }
-            }
-            ApplicationIdentityServiceConfiguration? configuration = null;
-            using( monitor.OpenInfo( checkedInstances == null ? $"Checking the party of {a}." : $"Checking the {checkedInstances.Count} instances of the party of {a}." ) )
-            {
-                foreach( var i in (IEnumerable<ConfigurationInstance?>?)checkedInstances ?? [null] )
-                {
-                    var s = section;
-                    var defaultPartyName = PartyOf( a.Name ).TrimStart( '$' );
-                    if( i != null )
-                    {
-                        s = ConfigurationTemplate.Instantiate( monitor, section, i );
-                        ConfigurationTemplate.TryResolve( monitor, rootSetName!, section.Path, i, [], out defaultPartyName );
-                        defaultPartyName = defaultPartyName.TrimStart( '$' );
-                    }
-                    // The relative paths (StoreRootPath) are the host's: its content root is its project folder.
-                    var c = s != null
-                            ? ApplicationIdentityServiceConfiguration.Create( monitor, s, defaultPartyName: defaultPartyName, basePath: a.HostProjectPath )
-                            : null;
-                    if( c == null )
-                    {
-                        monitor.Error( i == null ? $"Invalid party in {a}." : $"Invalid party in {a} for its {i}." );
-                        success = false;
-                    }
-                    configuration ??= c;
-                }
-            }
-            if( configuration == null ) continue;
+            // The party that the App declares, validated (a fleet App: for each of its instances). An App without any key
+            // of a party is not a party. The relative paths (StoreRootPath) are the host's: its content root is its
+            // project folder.
+            success &= PartyDeclaration.TryRead( monitor, a.Configuration, a.Name, a.ToString(), a.HostProjectPath, out var declaration );
+            if( declaration == null ) continue;
+            var keys = declaration.Keys;
+            var section = declaration.Section;
+            var rootSetName = declaration.RootSetName;
+            foreach( var k in keys ) a.ProjectInSection( k.Key, SectionName );
+            if( declaration.Parties.Count == 0 ) continue;
+            // The first instance of a fleet: the instances share the type sets.
+            var configuration = declaration.Parties[0].Configuration;
             // The configuration levels: the keys of the party are read at start (Init), a "$LOCK" can restrict them; the
             // parties are the anchors of the "$LOCK" and of the packages' restrictions (their values may come from the
             // "Defaults" above them).
@@ -603,13 +554,6 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             AddArchitecture( a, configuration, local );
         }
         return success;
-
-        // In the order of the configuration (the order of the declared clients is the one of the file).
-        static void Copy( MutableConfigurationSection target, string path, ImmutableConfigurationSection s )
-        {
-            if( s.Value != null ) target[path] = s.Value;
-            foreach( var c in s.GetChildren() ) Copy( target, $"{path}:{c.Key}", c );
-        }
 
         // The unresolved party name of the template of a party (its section has the path of the template's), or null when
         // it is not the instance of a template.
@@ -757,10 +701,10 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     public const string GlobalDomainPrefixKey = CentralConfiguration.GlobalDomainPrefixKey;
 
     // The party of an App: the last segment of its name ("Customers.$Acme" -> "$Acme").
-    static string PartyOf( string appName ) => appName.Split( '.' )[^1];
+    internal static string PartyOf( string appName ) => appName.Split( '.' )[^1];
 
     // The placeholder of a fleet App in its templates: its party without the '$' ("{Worker.Name}").
-    static string PlaceholderName( string appName ) => PartyOf( appName ).TrimStart( '$' );
+    internal static string PlaceholderName( string appName ) => PartyOf( appName ).TrimStart( '$' );
 
     // The name of an App of a central configuration is its party name ("$Front"), possibly after the segments of its
     // domain relative to the "Domain" ("Customers.$Acme": "{Domain}/Customers"). An explicit party name ("PartyName",
@@ -787,7 +731,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         return true;
     }
 
-    static string? RawPartyName( IConfiguration s )
+    internal static string? RawPartyName( IConfiguration s )
     {
         var p = s["PartyName"];
         if( !string.IsNullOrWhiteSpace( p ) ) return p[0] == '$' ? p : '$' + p;

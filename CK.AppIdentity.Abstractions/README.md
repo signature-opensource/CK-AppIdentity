@@ -115,10 +115,29 @@ This package only exposes how a party carries them (`IParty.AddFeature`, `GetFea
 `GetRequiredFeature<T>`). The feature drivers that create and configure them are implemented by `CK.AppIdentity`,
 which depends on this package: see its [Features](../CK.AppIdentity/Features/README.md) documentation.
 
-**The party components.** `IPartyComponent` marks a configurable component of a party: the feature drivers
-(`IApplicationIdentityFeatureDriver` is one) and the clients of a party (the `PartyClient` of CK.AppIdentity.PartyClient).
-A party component is configured in its party's configuration and can receive options from other packages: an option
-implements `IPartyComponentOption<TOwner>`, and the option of a feature driver is decorated with `[PartyFeatureOption]`
-(its name, opt-in or `OptOut = true`). See
+## The party components
+
+[`IPartyComponent`](PartyComponents/IPartyComponent.cs) marks a configurable component of a party: a feature driver
+([`IApplicationIdentityFeatureDriver`](PartyComponents/IApplicationIdentityFeatureDriver.cs)) or a feature of a client
+of a party ([`IPartyClientFeature`](PartyComponents/IPartyClientFeature.cs)). A party component is configured in its
+party's configuration and can receive options from other packages.
+
+These are the two levels of the CKomposable configuration that have configurable packages (the configurable types
+themselves are declared in CK.Abstractions, see
+[its configuration](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.Abstractions/Configuration/README.md)).
+Each level has its configurable packages (a package decorated by the attribute of its level), their options (packages
+configured in the section of their owner) and an owner kind (what the options of the level attach to):
+
+| Level | Configurable package | Option attribute | Owner kind | Built by |
+|---|---|---|---|---|
+| Party features | [`[PartyFeature]`](PartyComponents/PartyFeatureAttribute.cs) | [`[PartyFeatureOption]`](PartyComponents/PartyFeatureOptionAttribute.cs) | [`IApplicationIdentityFeatureDriver`](PartyComponents/IApplicationIdentityFeatureDriver.cs) | the AppIdentity engine, per party |
+| Client features | [`[PartyClientFeature]`](PartyComponents/PartyClientFeatureAttribute.cs) | [`[PartyClientFeatureOption]`](PartyComponents/PartyClientFeatureOptionAttribute.cs) | [`IPartyClientFeature`](PartyComponents/IPartyClientFeature.cs) | the AppIdentity engine, per client of a party |
+
+An option implements [`IPartyComponentOption<TOwner>`](PartyComponents/IPartyComponentOption.cs) and is decorated with
+the option attribute of its level (its name, opt-in or `OptOut = true`). A client also states facts about itself with
+[`[PartyClientFact]`](PartyComponents/PartyClientFactAttribute.cs) (a key and an optional value).
+
+These declarations hold no logic: the engine of CK.AppIdentity, the App builder (CK.AppBuilder) and the tools (the
+configurator) give them their meaning. See
 [the options of the party components](../CK.AppIdentity/PartyComponentOptions/README.md).
 

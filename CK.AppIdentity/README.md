@@ -241,4 +241,5 @@ default one, served at `/`, when the name is null).
 
 - `CK.AppIdentity.Abstractions`: `CK.AppIdentity.Configuration` and `Microsoft.Extensions.Hosting.Abstractions` arrive
   through it.
-- `CK.StObj.Model`: the `PartyComponentOptionDirectory` is implemented by the engine (CK.AppIdentity.Engine).
+- `CK.ConfigurationModel`: the configuration models of the party components and of their options (read key by key
+  along the levels of the parties).

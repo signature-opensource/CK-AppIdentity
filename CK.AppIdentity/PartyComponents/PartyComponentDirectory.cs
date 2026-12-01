@@ -1,5 +1,4 @@
 using CK.Core;
-using CK.Setup;
 using System;
 using System.Collections.Generic;
 using System.Collections.Concurrent;
@@ -13,9 +12,13 @@ namespace CK.AppIdentity;
 /// engine: their requirements (<c>[Requires&lt;T&gt;]</c>), the abstractions they implement
 /// (<see cref="IPartyComponentAbstraction"/>) and their order (a required component comes before the components that
 /// require it; a required abstraction, after all its implementations). No runtime reflection.
+/// <para>
+/// Its content is generated: the engine (CK.AppIdentity.Engine) emits the code that creates the directory of the App
+/// (<see cref="Create"/>) and provides it to the services, before anyone gets it.
+/// </para>
 /// </summary>
-[ContextBoundDelegation( "CK.Setup.PartyComponentDirectoryImpl, CK.AppIdentity.Engine" )]
-public abstract class PartyComponentDirectory : ISingletonAutoService
+[PartyComponentDirectoryEngine]
+public sealed class PartyComponentDirectory : ISingletonAutoService
 {
     readonly IReadOnlyList<PartyComponentInfo> _components;
     readonly Dictionary<Type, PartyComponentInfo> _byType;
@@ -30,25 +33,38 @@ public abstract class PartyComponentDirectory : ISingletonAutoService
                                                     RegexOptions.CultureInvariant | RegexOptions.IgnoreCase );
 
     /// <summary>
-    /// Initializes a new directory. Called by the generated code.
+    /// Initializes an empty directory. The directory of an App is created by its generated code
+    /// (<see cref="Create"/>), with its components.
     /// </summary>
-    /// <param name="components">The components, in their order.</param>
-    /// <param name="multipleAbstractions">The abstractions that can be implemented more than once in a scope.</param>
-    protected PartyComponentDirectory( IReadOnlyList<PartyComponentInfo> components, IReadOnlySet<Type> multipleAbstractions )
-        : this( components, multipleAbstractions, new Dictionary<string, IReadOnlySet<Type>>() )
+    public PartyComponentDirectory()
+        : this( [], new HashSet<Type>(), new Dictionary<string, IReadOnlySet<Type>>() )
     {
     }
 
     /// <summary>
-    /// Initializes a new directory with the party components that are members of the type sets of the application (a
-    /// local party's set is named after its party name, a client's set after the client's name). Called by the generated code.
+    /// Creates a directory with its components and the ones that are members of the type sets of the application (a
+    /// local party's set is named after its party name, a client's set after the client's name). Called by the generated
+    /// code of the App (a test creates the directory of its components with it).
     /// </summary>
     /// <param name="components">The components, in their order.</param>
     /// <param name="multipleAbstractions">The abstractions that can be implemented more than once in a scope.</param>
-    /// <param name="typeSets">The components that are members of each type set, by the name of the set (case insensitive).</param>
-    protected PartyComponentDirectory( IReadOnlyList<PartyComponentInfo> components,
-                                       IReadOnlySet<Type> multipleAbstractions,
-                                       IReadOnlyDictionary<string, IReadOnlySet<Type>> typeSets )
+    /// <param name="typeSets">
+    /// The components that are members of each type set, by the name of the set (case insensitive). Without them, all the
+    /// components apply to every party and to every client.
+    /// </param>
+    /// <returns>The directory.</returns>
+    public static PartyComponentDirectory Create( IReadOnlyList<PartyComponentInfo> components,
+                                                  IReadOnlySet<Type> multipleAbstractions,
+                                                  IReadOnlyDictionary<string, IReadOnlySet<Type>>? typeSets = null )
+    {
+        Throw.CheckNotNullArgument( components );
+        Throw.CheckNotNullArgument( multipleAbstractions );
+        return new PartyComponentDirectory( components, multipleAbstractions, typeSets ?? new Dictionary<string, IReadOnlySet<Type>>() );
+    }
+
+    PartyComponentDirectory( IReadOnlyList<PartyComponentInfo> components,
+                             IReadOnlySet<Type> multipleAbstractions,
+                             IReadOnlyDictionary<string, IReadOnlySet<Type>> typeSets )
     {
         _components = components;
         _byType = components.ToDictionary( c => c.ComponentType );

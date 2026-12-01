@@ -4,15 +4,15 @@ using CK.TypeCache;
 using CK.TypeSet;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 
 namespace CK.Setup;
 
 /// <summary>
-/// The build time checks of the projection of the party (the "CK-AppIdentity" section of the host's "appsettings.json",
-/// written by the App builder before the engine runs). Without a projection (a test, a "CKSetup.xml"), there is nothing
-/// to check.
+/// The build time checks of the party that the configuration of an App declares (its section in the configuration that
+/// the run receives, <see cref="AppGenContext.Configuration"/>: the "ckonf.json" as the Builder read it). Without a
+/// configuration (a test, a "CKSetup.xml") or when the App is not a party, there is nothing to check. The party is read
+/// as the App builder reads it (<see cref="PartyDeclaration"/>): a fleet App is checked for each of its instances.
 /// <list type="bullet">
 ///   <item>
 ///   The types drive: a key that declares a party component must name a member of the type set of its party (or of its
@@ -27,84 +27,41 @@ namespace CK.Setup;
 ///   applies to the declared scope, not to the set (a set that nothing restricts has all the implementations).
 ///   </item>
 /// </list>
+/// A value that an App builder contributor deduces and projects in the host's "appsettings.json"
+/// (<c>AppConfiguration.ProjectValue</c>) is not in the configuration of the App: it is not checked here.
 /// </summary>
-static class ProjectionCheck
+static class PartyConfigurationCheck
 {
     const string PartyClientSectionName = "PartyClient";
 
     sealed record Option( string Name, Type Owner, Type Type, IReadOnlyList<Type> RequiredFeatures );
 
-    // The projected JSON with the burnt values (their configuration paths) set in it.
-    static string WithCompiledValues( string json, IReadOnlyDictionary<string, string?> compiled )
+    public static bool Run( IActivityMonitor monitor, AppGenContext app, PartyComponentAnalysis.Result result )
     {
-        if( compiled.Count == 0 ) return json;
-        var options = new System.Text.Json.JsonDocumentOptions { CommentHandling = System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas = true };
-        if( System.Text.Json.Nodes.JsonNode.Parse( json, documentOptions: options ) is not System.Text.Json.Nodes.JsonObject root ) return json;
-        foreach( var (path, value) in compiled )
+        var group = app.Group;
+        if( group.TypeSets.Count == 0 || app.Configuration is not { } configuration ) return true;
+        // The name of the App: its "Name" or, for the single "App" that doesn't write it, the name of its BinPath (its
+        // project without ".App": only its party, the last segment, is used here).
+        var appName = configuration["Name"]?.Trim();
+        if( string.IsNullOrEmpty( appName ) ) appName = group.Configurations[0].Name;
+        var hostProjectPath = group.Configurations[0].ProjectPath;
+        if( !PartyDeclaration.TryRead( monitor, configuration, appName, app.ToString(), hostProjectPath.IsEmptyPath ? null : hostProjectPath.Path, out var declaration ) )
         {
-            System.Text.Json.Nodes.JsonNode current = root;
-            var segments = path.Split( ':' );
-            for( int i = 0; i < segments.Length; ++i )
-            {
-                bool last = i == segments.Length - 1;
-                var key = segments[i];
-                if( current is System.Text.Json.Nodes.JsonArray a && int.TryParse( key, out var index ) && index >= 0 && index < a.Count )
-                {
-                    if( last ) a[index] = value;
-                    else current = a[index] ??= new System.Text.Json.Nodes.JsonObject();
-                }
-                else if( current is System.Text.Json.Nodes.JsonObject o )
-                {
-                    if( last ) o[key] = value;
-                    else
-                    {
-                        var next = o[key];
-                        if( next is not (System.Text.Json.Nodes.JsonObject or System.Text.Json.Nodes.JsonArray) ) o[key] = next = new System.Text.Json.Nodes.JsonObject();
-                        current = next!;
-                    }
-                }
-                else break;
-            }
+            return false;
         }
-        return root.ToJsonString();
-    }
-
-    public static bool Run( IActivityMonitor monitor, IRunningBinPathGroup group, PartyComponentAnalysis.Result result )
-    {
-        if( group.TypeSets.Count == 0 ) return true;
+        if( declaration == null ) return true;
         bool success = true;
-        foreach( var b in group.SimilarConfigurations )
+        foreach( var (i, c) in declaration.Parties )
         {
-            if( b.ProjectPath.IsEmptyPath ) continue;
-            var file = b.ProjectPath.AppendPart( "appsettings.json" );
-            if( !File.Exists( file ) ) continue;
-            // The burnt values (the Compile level: a "$LOCK", the full name of a party built for a deployment) are not in
-            // the projection: they are part of the configuration of the host at run time.
-            var appSettings = ImmutableConfigurationSection.CreateFromJson( "appsettings", WithCompiledValues( File.ReadAllText( file ), b.CompiledValues ) );
-            if( appSettings.TryGetSection( AppIdentityAppBuilderContributor.SectionName ) == null ) continue;
-            // A fleet (a template: "InstanceCount", "Instances" or "MaxInstanceCount"): each instance is checked (and the
-            // first dynamic one of an Opened fleet), its placeholders resolved (the App name is the host's without ".Host":
-            // the qualifier of its placeholders).
-            var appName = b.ProjectPath.LastPart;
-            if( appName.EndsWith( ".Host", StringComparison.OrdinalIgnoreCase ) ) appName = appName[..^5];
-            if( !ConfigurationTemplate.TryReadInstances( monitor, appSettings, appName, out var instances ) ) return false;
-            foreach( var i in (IEnumerable<ConfigurationInstance?>?)AppIdentityAppBuilderContributor.CheckedInstances( instances ) ?? [null] )
+            using( monitor.OpenTrace( $"Checking the type sets of the party of {app}{(i != null ? $" for its {i}" : "")}." ) )
             {
-                var s = i == null ? appSettings : ConfigurationTemplate.Instantiate( monitor, appSettings, i );
-                var section = s?.TryGetSection( AppIdentityAppBuilderContributor.SectionName );
-                if( section == null ) return false;
-                using( monitor.OpenTrace( $"Checking the type sets of the party projected in '{file}'{(i != null ? $" for its {i}" : "")}." ) )
-                {
-                    var c = ApplicationIdentityServiceConfiguration.Create( monitor, section );
-                    if( c == null ) return false;
-                    success &= Check( monitor, group, result, c );
-                }
+                success &= Check( monitor, group, result, c );
             }
         }
         return success;
     }
 
-    static bool Check( IActivityMonitor monitor, IRunningBinPathGroup group, PartyComponentAnalysis.Result result, ApplicationIdentityServiceConfiguration c )
+    static bool Check( IActivityMonitor monitor, BinPathTypeGroup group, PartyComponentAnalysis.Result result, ApplicationIdentityServiceConfiguration c )
     {
         var sets = group.TypeSets.ToDictionary( kv => kv.Key, kv => kv.Value.Select( t => t.Type ).ToHashSet(), StringComparer.OrdinalIgnoreCase );
         var drivers = result.Components.Where( i => typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( i.ComponentType ) ).ToList();
@@ -197,8 +154,8 @@ static class ProjectionCheck
                         var required = result.Components.FirstOrDefault( d => d.ComponentType == r );
                         var name = required?.FeatureName ?? r.ToCSharpName();
                         monitor.Error( typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( r )
-                                        ? $"\"{Trim( s.Path )}\": the option '{o.Name}' requires the party feature '{name}' that is not active in the party '{setName}'."
-                                        : $"\"{Trim( s.Path )}\": the option '{o.Name}' requires the client feature '{name}' that is not active in the client '{setName}'." );
+                                        ? $"\"{s.Path}\": the option '{o.Name}' requires the party feature '{name}' that is not active in the party '{setName}'."
+                                        : $"\"{s.Path}\": the option '{o.Name}' requires the client feature '{name}' that is not active in the client '{setName}'." );
                         success = false;
                     }
                 }
@@ -208,14 +165,12 @@ static class ProjectionCheck
         // The set of an instance of a template is the set of the template (see PartyComponentDirectory.FindTypeSetName).
         bool IsMember( string setName, Type t ) => PartyComponentDirectory.FindTypeSetName( sets.Keys, setName ) is not string n || sets[n].Contains( t );
 
+        // The paths are the ones of the configuration of the App ("ckonf:App:Local:...").
         void Error( string path, string text )
         {
-            monitor.Error( $"\"{Trim( path )}\": {text}. The types drive: a key doesn't bring its type in, add it to the \"Types\" of the set." );
+            monitor.Error( $"\"{path}\": {text}. The types drive: a key doesn't bring its type in, add it to the \"Types\" of the set." );
             success = false;
         }
-
-        // The paths are the ones of the projection ("CK-AppIdentity:Local:..."), without the root of the file.
-        static string Trim( string path ) => path.StartsWith( "appsettings:", StringComparison.Ordinal ) ? path.Substring( 12 ) : path;
     }
 
     // Whether a component is active given its declaration (true or a section, not false) or, without declaration, whether
@@ -229,11 +184,11 @@ static class ProjectionCheck
     static bool IsFalse( ImmutableConfigurationSection s ) => string.Equals( s.Value, "false", StringComparison.OrdinalIgnoreCase );
 
     // Returns null on error (an invalid relation of an option).
-    static List<Option>? CollectOptions( IActivityMonitor monitor, IRunningBinPathGroup group )
+    static List<Option>? CollectOptions( IActivityMonitor monitor, BinPathTypeGroup group )
     {
         var options = new List<Option>();
         bool success = true;
-        foreach( var cached in group.TypeSet )
+        foreach( var cached in group.ConfiguredTypes.AllTypes )
         {
             var t = cached.Type;
             if( !t.IsClass || t.IsAbstract ) continue;

@@ -48,14 +48,21 @@ public class TypeSetMembershipTests
         d.IsMember( "Unknown", typeof( FakeClientFeature ) ).ShouldBeTrue( "Without a set, all the components apply." );
     }
 
-    // The engine runs on a BinPath whose host (its ProjectPath, under obj: ignored) has the projection of the party.
-    static async Task<(RunStatus Status, string[] Texts)> RunWithProjectionAsync( string appsettings )
+    // The engine runs with the configuration of its AppContext (the "ckonf.json" of a Builder): the App declares its party.
+    static async Task<(RunStatus Status, string[] Texts)> RunAsync( EngineConfiguration configuration, string ckonf )
     {
-        var host = TestHelper.TestProjectFolder.Combine( "obj/MembershipHost" );
-        System.IO.Directory.CreateDirectory( host );
-        System.IO.File.WriteAllText( host.AppendPart( "appsettings.json" ), appsettings );
+        configuration.GeneratedAssemblyName = EngineConfiguration.GeneratedAssemblyNamePrefix + System.DateTime.UtcNow.ToString( ".yMMdHHmsfffff" );
+        var appContext = ImmutableConfigurationSection.CreateFromJson( "ckonf", ckonf );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            var r = await configuration.RunAsync( TestHelper.Monitor, appContextConfiguration: appContext );
+            return (r.ShouldNotBeNull().Status, texts.ToArray());
+        }
+    }
+
+    static Task<(RunStatus Status, string[] Texts)> RunWithPartyAsync( string ckonf, string partySetName = "$Host" )
+    {
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
-        configuration.FirstBinPath.ProjectPath = host;
         configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ),
                                               typeof( PartyComponentDirectory ),
                                               typeof( ApplicationIdentityService ),
@@ -67,47 +74,56 @@ public class TypeSetMembershipTests
                                               typeof( BuildClientFeature ),
                                               typeof( BuildClientFeatureDriver ) );
         // The party is restricted to FakeParty (its options are not rooted), its client "A" to Build.
-        var party = new TypeSetConfiguration( "$Host" );
+        var party = new TypeSetConfiguration( partySetName );
         party.Types.Add( typeof( FakePartyFeatureDriver ) );
         party.Types.Add( typeof( PartyClientFeatureDriver ) );
         configuration.FirstBinPath.AddTypeSet( party );
-        var client = new TypeSetConfiguration( "A" ) { Parent = "$Host" };
+        var client = new TypeSetConfiguration( "A" ) { Parent = partySetName };
         client.Types.Add( typeof( BuildClientFeature ) );
         configuration.FirstBinPath.AddTypeSet( client );
-        using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        {
-            var r = await configuration.RunAsync();
-            return (r.Status, texts.ToArray());
-        }
+        return RunAsync( configuration, ckonf );
     }
 
     [Test]
-    public async Task the_keys_of_the_projection_must_name_members_of_their_type_sets_Async()
+    public async Task the_keys_of_the_party_must_name_members_of_their_type_sets_Async()
     {
-        (await RunWithProjectionAsync( """{ "CK-AppIdentity": { "FullName": "Test/$Host", "Local": { "FakeParty": true, "PartyClient": { "A": { "Build": true } } } } }""" ))
+        (await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "FakeParty": true, "PartyClient": { "A": { "Build": true } } } } }""" ))
             .Status.ShouldNotBe( RunStatus.Failed );
 
-        var (status, texts) = await RunWithProjectionAsync( """{ "CK-AppIdentity": { "FullName": "Test/$Host", "Local": { "FakeParty": { "Main": true } } } }""" );
+        var (status, texts) = await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "FakeParty": { "Main": true } } } }""" );
         status.ShouldBe( RunStatus.Failed );
-        texts.ShouldContain( t => t.StartsWith( "\"CK-AppIdentity:Local:FakeParty:Main\": the option 'CK.AppIdentity.Engine.Tests.Fake.MainOption' is not a member of the type set of '$Host'." ) );
+        texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:Local:FakeParty:Main\": the option 'CK.AppIdentity.Engine.Tests.Fake.MainOption' is not a member of the type set of '$Host'." ) );
 
-        (status, texts) = await RunWithProjectionAsync( """{ "CK-AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Fake": true } } } } }""" );
+        (status, texts) = await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Fake": true } } } } }""" );
         status.ShouldBe( RunStatus.Failed );
-        texts.ShouldContain( t => t.StartsWith( "\"CK-AppIdentity:Local:PartyClient:A:Fake\": the client feature 'CK.AppIdentity.Engine.Tests.Fake.FakeClientFeature' is not a member of the type set of the client 'A'." ) );
+        texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:Local:PartyClient:A:Fake\": the client feature 'CK.AppIdentity.Engine.Tests.Fake.FakeClientFeature' is not a member of the type set of the client 'A'." ) );
 
         // false is fine: it doesn't use the feature.
-        (await RunWithProjectionAsync( """{ "CK-AppIdentity": { "FullName": "Test/$Host", "Local": { "FakeParty": { "Main": false }, "PartyClient": { "A": { "Build": true, "Fake": false } } } } }""" ))
+        (await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "FakeParty": { "Main": false }, "PartyClient": { "A": { "Build": true, "Fake": false } } } } }""" ))
+            .Status.ShouldNotBe( RunStatus.Failed );
+
+        // The other keys of the App are not the party's.
+        (await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Logging": { "FakeParty": { "Main": true } }, "Local": { "FakeParty": true } } }""" ))
             .Status.ShouldNotBe( RunStatus.Failed );
     }
 
-    // The sets are not restricted (the playground): the scopes declared by the projection are checked.
-    static async Task<(RunStatus Status, string[] Texts)> RunScopesAsync( string appsettings )
+    [Test]
+    public async Task a_fleet_App_is_checked_for_each_of_its_instances_Async()
     {
-        var host = TestHelper.TestProjectFolder.Combine( "obj/ScopeHost" );
-        System.IO.Directory.CreateDirectory( host );
-        System.IO.File.WriteAllText( host.AppendPart( "appsettings.json" ), appsettings );
+        // The instances of a fleet share the set of the template.
+        (await RunWithPartyAsync( """{ "App": { "Instances": [ "Red", "Blue" ], "FullName": "Test/$Host-{Name}", "Local": { "FakeParty": true } } }""", "$Host-{Name}" ))
+            .Status.ShouldNotBe( RunStatus.Failed );
+
+        var (status, texts) = await RunWithPartyAsync( """{ "App": { "Instances": [ "Red", "Blue" ], "FullName": "Test/$Host-{Name}", "Local": { "FakeParty": { "Main": true } } } }""", "$Host-{Name}" );
+        status.ShouldBe( RunStatus.Failed );
+        texts.ShouldContain( t => t.Contains( "the option 'CK.AppIdentity.Engine.Tests.Fake.MainOption' is not a member of the type set of '$Host-Red'." ) );
+        texts.ShouldContain( t => t.Contains( "the option 'CK.AppIdentity.Engine.Tests.Fake.MainOption' is not a member of the type set of '$Host-Blue'." ) );
+    }
+
+    // The sets are not restricted (the playground): the scopes declared by the party are checked.
+    static Task<(RunStatus Status, string[] Texts)> RunScopesAsync( string ckonf )
+    {
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
-        configuration.FirstBinPath.ProjectPath = host;
         configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ),
                                               typeof( PartyComponentDirectory ),
                                               typeof( ApplicationIdentityService ),
@@ -121,30 +137,26 @@ public class TypeSetMembershipTests
                                               typeof( NeedsFakeClientFeatureDriver ) );
         configuration.FirstBinPath.AddTypeSet( new TypeSetConfiguration( "$Host" ) );
         configuration.FirstBinPath.AddTypeSet( new TypeSetConfiguration( "A" ) { Parent = "$Host" } );
-        using( TestHelper.Monitor.CollectTexts( out var texts ) )
-        {
-            var r = await configuration.RunAsync();
-            return (r.Status, texts.ToArray());
-        }
+        return RunAsync( configuration, ckonf );
     }
 
     [Test]
-    public async Task the_scopes_declared_by_the_projection_are_checked_Async()
+    public async Task the_scopes_declared_by_the_party_are_checked_Async()
     {
         // The set of the client has both builds (they are members): declaring one of them is fine.
-        (await RunScopesAsync( """{ "CK-AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Build": true } } } } }""" ))
+        (await RunScopesAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Build": true } } } } }""" ))
             .Status.ShouldNotBe( RunStatus.Failed );
 
         // Declaring both is ambiguous: IFakeBuild is single.
-        var (status, texts) = await RunScopesAsync( """{ "CK-AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Build": true, "OtherBuild": true } } } } }""" );
+        var (status, texts) = await RunScopesAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Build": true, "OtherBuild": true } } } } }""" );
         status.ShouldBe( RunStatus.Failed );
         texts.ShouldContain( t => t.StartsWith( "the client 'A' has more than one 'IFakeBuild'" ) );
 
         // NeedsFake requires the FakeParty feature of its party: the party must declare it.
-        (status, texts) = await RunScopesAsync( """{ "CK-AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "NeedsFake": true } } } } }""" );
+        (status, texts) = await RunScopesAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "NeedsFake": true } } } } }""" );
         status.ShouldBe( RunStatus.Failed );
         texts.ShouldContain( t => t.StartsWith( "'NeedsFakeClientFeature' of the client 'A' requires 'FakePartyFeatureDriver' that the client 'A' doesn't have." ) );
-        (await RunScopesAsync( """{ "CK-AppIdentity": { "FullName": "Test/$Host", "Local": { "FakeParty": true, "PartyClient": { "A": { "NeedsFake": true } } } } }""" ))
+        (await RunScopesAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "FakeParty": true, "PartyClient": { "A": { "NeedsFake": true } } } } }""" ))
             .Status.ShouldNotBe( RunStatus.Failed );
     }
 }

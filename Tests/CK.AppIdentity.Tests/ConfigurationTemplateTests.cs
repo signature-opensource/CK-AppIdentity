@@ -56,18 +56,10 @@ public class ConfigurationTemplateTests
         }
     }
 
-    sealed class Directory : PartyComponentDirectory
-    {
-        public Directory( Dictionary<string, IReadOnlySet<Type>> sets )
-            : base( [], new HashSet<Type>(), sets )
-        {
-        }
-    }
-
     [Test]
     public void the_instances_of_a_template_use_the_set_of_the_template()
     {
-        var d = new Directory( new Dictionary<string, IReadOnlySet<Type>>
+        var d = PartyComponentDirectory.Create( [], new HashSet<Type>(), new Dictionary<string, IReadOnlySet<Type>>
         {
             { "$Center", new HashSet<Type> { typeof( int ) } },
             { "$Trolley-{Name}", new HashSet<Type> { typeof( string ) } },

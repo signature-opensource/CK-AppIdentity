@@ -1,15 +1,21 @@
 # CK.AppIdentity.Engine
 
-**The engine of CK.AppIdentity**: it generates the `PartyComponentOptionDirectory`, the options of each party component
-owner type of the application, in their order (see
-[the options of the party components](../CK.AppIdentity/PartyComponentOptions/README.md)), and the
+**The engine of CK.AppIdentity**: it generates the content of the `PartyComponentOptionDirectory`, the options of each
+party component owner type of the application, in their order (see
+[the options of the party components](../CK.AppIdentity/PartyComponentOptions/README.md)), and of the
 `PartyComponentDirectory`, the requirements, the abstractions and the order of the party components. The application
 knows them without any reflection at runtime.
 
+The two directories are sealed classes bound to their engine by an engine attribute (`[PartyComponentOptionDirectoryEngine]`,
+`[PartyComponentDirectoryEngine]`). Their implementations are engine handlers: in every App that contains the directory,
+they emit the code that creates it with its content (`PartyComponentOptionDirectory.Create`,
+`PartyComponentDirectory.Create`) and provides it to the registration of the services, before anyone gets it. The
+containers never create them.
+
 ## How it works
 
-[`PartyComponentOptionDirectoryImpl`](PartyComponentOptionDirectoryImpl.cs) implements the directory for each BinPath
-(steps 1 and 3 are `ConfigurableOptions.TryCollect` and `ConfigurableOptions.TryOrder` of CK.ResourceSpace, shared with
+[`PartyComponentOptionDirectoryEngineAttributeImpl`](PartyComponentOptionDirectoryEngineAttributeImpl.cs) computes the
+directory of each App (steps 1 and 3 are `ConfigurableOptions.TryCollect` and `ConfigurableOptions.TryOrder` of CK.ResourceSpace, shared with
 the options of the App builder's aspects):
 
 1. **The options** are the concrete classes of the BinPath that implement `IPartyComponentOption<TOwner>` (once), with
@@ -23,7 +29,7 @@ the options of the App builder's aspects):
    rule accepts the options of an owner type assignable from it (a relation to another class is ignored). The island
    orders the options by their topology attributes, and its non optional relations become the requirements of the
    options (`[Requires<T>]` on X: X requires T; `[RequiredBy<T>]` on X: T requires X).
-4. **The generated constructor** gives the directory the ordered options of each owner, with a factory per option that
+4. **The generated code** creates the directory with the ordered options of each owner, with a factory per option that
    passes its configuration and resolves the other constructor parameters from the owner's services.
 
 ## Errors
@@ -42,8 +48,8 @@ the options of the App builder's aspects):
 
 ## The party components
 
-[`PartyComponentDirectoryImpl`](PartyComponentDirectoryImpl.cs) implements the `PartyComponentDirectory` for each BinPath,
-from what [`PartyComponentAnalysis`](PartyComponentAnalysis.cs) computes (CK.Testing.AppIdentity builds the directory of a
+[`PartyComponentDirectoryEngineAttributeImpl`](PartyComponentDirectoryEngineAttributeImpl.cs) creates the
+`PartyComponentDirectory` of each App, from what [`PartyComponentAnalysis`](PartyComponentAnalysis.cs) computes (CK.Testing.AppIdentity builds the directory of a
 test with it):
 
 - **The components** are the concrete classes of the BinPath that implement `IPartyComponent` (the feature drivers, the
@@ -80,14 +86,18 @@ restricts has all the types of its App (the playground). The generated `PartyCom
 components that are members of each set (`IsMember`): a component that is not a member of the set of a party (of its
 local party for a remote) or of a client doesn't apply to it.
 
-**A key doesn't bring its type in.** The generator checks the projection of the party (the "CK-AppIdentity" section of
-the host's "appsettings.json", written by the App builder before the engine runs): a key that declares a feature of a
-party ("XXXRemote" on a remote: one of the two sides must be a member), a client feature or an option of a feature's
-section (`true` or a section) must name a member of its set; it is an engine error otherwise. `false` is fine, an
-unknown key is left to the run time (a warning). Without a projection (a test, a "CKSetup.xml"), there is nothing to
-check. The run time applies the same rule (`AppIdentityAgent`, the "PartyClient" feature).
+**A key doesn't bring its type in.** The engine checks the party that the configuration of the App declares
+([`PartyConfigurationCheck`](PartyConfigurationCheck.cs)): the section of the App in the configuration that the run
+receives (the "ckonf.json" as the Builder read it), read as the App builder reads it
+([`PartyDeclaration`](PartyDeclaration.cs): a fleet App is checked for each of its instances). A key that declares a
+feature of a party ("XXXRemote" on a remote: one of the two sides must be a member), a client feature or an option of a
+feature's section (`true` or a section) must name a member of its set; it is an engine error otherwise. `false` is fine,
+an unknown key is left to the run time (a warning). Without a configuration (a test, a "CKSetup.xml"), there is nothing
+to check. A value that an App builder contributor deduces and projects in the host's "appsettings.json"
+(`AppConfiguration.ProjectValue`) is not in the configuration of the App: it is not checked. The run time applies the
+same rule (`AppIdentityAgent`, the "PartyClient" feature).
 
-**The scopes.** The same projection gives what each local party and each client will have: its declared members
+**The scopes.** The same configuration gives what each local party and each client will have: its declared members
 (`true` or a section) and its opt-out members that are not turned off. Their requirements and the uniqueness of
 their abstractions are checked with the rules of the run time (`PartyComponentDirectory.CheckScope`): a required component
 or abstraction is there (a client's outer scope is the drivers of its party), a single abstraction (`[IsSingle]`) is

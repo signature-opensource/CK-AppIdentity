@@ -19,16 +19,6 @@ namespace CK.Testing;
 /// </summary>
 public static class AppIdentityTestHelper
 {
-    sealed class TestPartyComponentDirectory : PartyComponentDirectory
-    {
-        public TestPartyComponentDirectory( IReadOnlyList<PartyComponentInfo> components,
-                                            IReadOnlySet<Type> multipleAbstractions,
-                                            IReadOnlyDictionary<string, IReadOnlySet<Type>> typeSets )
-            : base( components, multipleAbstractions, typeSets )
-        {
-        }
-    }
-
     /// <summary>
     /// Creates the <see cref="PartyComponentDirectory"/> of party component types (the feature drivers, the client
     /// features...), as the engine computes it. Throws on error (see the logs).
@@ -50,9 +40,8 @@ public static class AppIdentityTestHelper
         var cache = new GlobalTypeCache();
         var result = PartyComponentAnalysis.Analyze( TestHelper.Monitor, components.Distinct().Select( cache.Get ) );
         Throw.CheckState( "Invalid party components (see the logs).", result != null );
-        var sets = typeSets?.ToDictionary( kv => kv.Key, kv => (IReadOnlySet<Type>)kv.Value.ToHashSet() )
-                   ?? new Dictionary<string, IReadOnlySet<Type>>();
-        return new TestPartyComponentDirectory( result.Components, result.MultipleAbstractions, sets );
+        var sets = typeSets?.ToDictionary( kv => kv.Key, kv => (IReadOnlySet<Type>)kv.Value.ToHashSet() );
+        return PartyComponentDirectory.Create( result.Components, result.MultipleAbstractions, sets );
     }
 
     /// <summary>
@@ -106,14 +95,6 @@ public static class AppIdentityTestHelper
         return services;
     }
 
-    sealed class TestPartyComponentOptionDirectory : PartyComponentOptionDirectory
-    {
-        public TestPartyComponentOptionDirectory( IReadOnlyDictionary<Type, IReadOnlyList<PartyComponentOptionInfo>> options )
-            : base( options )
-        {
-        }
-    }
-
     /// <summary>
     /// Registers a <see cref="PartyComponentOptionDirectory"/> of option types (<see cref="IPartyComponentOption{TOwner}"/>),
     /// as the engine generates it, but simpler: the options of an owner are in the given order (their topology attributes
@@ -164,7 +145,7 @@ public static class AppIdentityTestHelper
             if( !byOwner.TryGetValue( owner, out var list ) ) byOwner.Add( owner, list = new List<PartyComponentOptionInfo>() );
             list.Add( info );
         }
-        services.AddSingleton<PartyComponentOptionDirectory>( new TestPartyComponentOptionDirectory( byOwner.ToDictionary( kv => kv.Key, kv => (IReadOnlyList<PartyComponentOptionInfo>)kv.Value ) ) );
+        services.AddSingleton( PartyComponentOptionDirectory.Create( byOwner.ToDictionary( kv => kv.Key, kv => (IReadOnlyList<PartyComponentOptionInfo>)kv.Value ) ) );
         return services;
     }
 

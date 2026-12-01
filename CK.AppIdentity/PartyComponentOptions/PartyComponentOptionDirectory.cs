@@ -1,5 +1,4 @@
 using CK.Core;
-using CK.Setup;
 using Microsoft.Extensions.Configuration;
 using System;
 using System.Collections.Generic;
@@ -17,17 +16,38 @@ namespace CK.AppIdentity;
 /// feature driver holds the options of each party (see <c>ApplicationIdentityFeatureDriver.GetOptions</c>), a client
 /// feature its own ones.
 /// </para>
+/// <para>
+/// Its content is generated: the engine (CK.AppIdentity.Engine) emits the code that creates the directory of the App
+/// (<see cref="Create"/>) and provides it to the services, before anyone gets it.
+/// </para>
 /// </summary>
-[ContextBoundDelegation( "CK.Setup.PartyComponentOptionDirectoryImpl, CK.AppIdentity.Engine" )]
-public abstract class PartyComponentOptionDirectory : ISingletonAutoService
+[PartyComponentOptionDirectoryEngine]
+public sealed class PartyComponentOptionDirectory : ISingletonAutoService
 {
     readonly IReadOnlyDictionary<Type, IReadOnlyList<PartyComponentOptionInfo>> _options;
 
     /// <summary>
-    /// Initializes a new directory. Called by the generated code.
+    /// Initializes an empty directory. The directory of an App is created by its generated code
+    /// (<see cref="Create"/>), with its options.
+    /// </summary>
+    public PartyComponentOptionDirectory()
+    {
+        _options = new Dictionary<Type, IReadOnlyList<PartyComponentOptionInfo>>();
+    }
+
+    /// <summary>
+    /// Creates a directory with the options of its owner types. Called by the generated code of the App (a test creates
+    /// the directory of its options with it).
     /// </summary>
     /// <param name="options">The ordered options of each owner type.</param>
-    protected PartyComponentOptionDirectory( IReadOnlyDictionary<Type, IReadOnlyList<PartyComponentOptionInfo>> options )
+    /// <returns>The directory.</returns>
+    public static PartyComponentOptionDirectory Create( IReadOnlyDictionary<Type, IReadOnlyList<PartyComponentOptionInfo>> options )
+    {
+        Throw.CheckNotNullArgument( options );
+        return new PartyComponentOptionDirectory( options );
+    }
+
+    PartyComponentOptionDirectory( IReadOnlyDictionary<Type, IReadOnlyList<PartyComponentOptionInfo>> options )
     {
         _options = options;
     }

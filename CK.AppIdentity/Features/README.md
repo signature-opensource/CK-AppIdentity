@@ -28,7 +28,7 @@ Features.
 
 ![FeatureDriver](../docs/FeatureDriver.png)
 
-A driver declares its feature with its [`PartyFeatureAttribute`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.AppBuilder.Abstractions/Party/PartyFeatureAttribute.cs): its name and whether it is
+A driver declares its feature with its [`PartyFeatureAttribute`](../../CK.AppIdentity.Abstractions/PartyComponents/PartyFeatureAttribute.cs): its name and whether it is
 opt-out, explicitly (the attribute is not inherited, a driver without it is an error of the engine). A Feature is opt-in
 by default (a party has it only when it declares it), or opt-out with `OptOut = true` (a party has it unless it turns it
 off).
