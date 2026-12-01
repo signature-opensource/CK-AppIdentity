@@ -143,7 +143,7 @@ public class AppIdentityAppBuilderContributorTests
         var restriction = new PackageConfigurationLock( "KeyManagementFeatureDriver",
                                                         ["KeyManagement"],
                                                         new ConfigurationLockAttribute( "OpenedRemoteTemplate:AutoTrustKey", ConfigurationLevel.Compile ) { Value = "Never" } );
-        AppContextConfiguration.ApplyLocks( TestHelper.Monitor, app, [], [restriction] ).ShouldBeTrue();
+        AppContextConfiguration.ApplyLocks( TestHelper.Monitor, app, [restriction] ).ShouldBeTrue();
         app.BinPathConfiguration.CompiledValues.Count.ShouldBe( 1 );
         app.BinPathConfiguration.CompiledValues["CK-AppIdentity:Parties:1:KeyManagement:AutoTrustKey"].ShouldBe( "Never" );
         app.BurntKeys.ShouldBe( ["Parties:1:KeyManagement:AutoTrustKey"] );
