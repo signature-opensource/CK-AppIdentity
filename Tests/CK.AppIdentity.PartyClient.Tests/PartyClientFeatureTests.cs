@@ -326,21 +326,21 @@ public class PartyClientFeatureTests
 
     [Test]
     [CancelAfter( 10000 )]
-    public async Task a_client_feature_that_is_not_a_member_of_the_set_of_the_client_does_not_apply_Async( CancellationToken cancel )
+    public async Task declaring_a_client_feature_that_is_not_a_member_of_the_set_of_the_client_is_an_error_Async( CancellationToken cancel )
     {
-        // The set of the client "App" doesn't contain Always: the types drive.
-        var sets = new Dictionary<string, IEnumerable<Type>> { { "App", [typeof( ToolClientFeature ), typeof( MustClientFeature )] } };
-        using( var host = BuildHost( c => c["Local:PartyClient:App:Tool"] = "true", sets, _activationDrivers ) )
+        // The set of the client "App" doesn't contain Served: the types drive.
+        var sets = new Dictionary<string, IEnumerable<Type>> { { "App", [typeof( ToolClientFeature )] } };
+        using( var host = BuildHost( c => c["Local:PartyClient:App:Tool"] = "true", sets, _drivers ) )
         {
             await host.StartAsync( cancel );
-            FeatureNames( host ).ShouldBe( ["Must", "Tool"], "Always is there by default but not a member." );
+            FeatureNames( host ).ShouldBe( ["Tool"] );
             await host.StopAsync( cancel );
         }
         using( var logs = new AllMonitorsTexts() )
-        using( var host = BuildHost( c => c["Local:PartyClient:App:Always"] = "true", sets, _activationDrivers ) )
+        using( var host = BuildHost( c => c["Local:PartyClient:App:Served"] = "true", sets, _drivers ) )
         {
             await Should.ThrowAsync<CKException>( () => host.StartAsync( cancel ) );
-            (await logs.WaitForAsync( t => t.StartsWith( "The client feature \"CK-AppIdentity:Local:PartyClient:App:Always\" is not a member of the type set of the client 'App'" ) )).ShouldBeTrue();
+            (await logs.WaitForAsync( t => t.StartsWith( "The client feature \"CK-AppIdentity:Local:PartyClient:App:Served\" is not a member of the type set of the client 'App'" ) )).ShouldBeTrue();
         }
     }
 
