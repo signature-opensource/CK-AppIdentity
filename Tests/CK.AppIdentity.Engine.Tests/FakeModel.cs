@@ -9,7 +9,7 @@ namespace CK.AppIdentity.Engine.Tests.Fake;
 /// <summary>
 /// A fake feature driver: the owner of the options below.
 /// </summary>
-[PartyFeature( "FakeParty", TypeActivation.Optional )]
+[PartyFeature( "FakeParty" )]
 public sealed class FakePartyFeatureDriver : ApplicationIdentityFeatureDriver
 {
     public FakePartyFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
@@ -33,7 +33,7 @@ public sealed class FakeService
 
 // The order: Header (before Main, order only), Main, Compression (after Main, only with it).
 // Main reads its configuration: { "Level": 3 } (1 by default). An invalid level throws.
-[PartyFeatureOption( "Main", TypeActivation.Optional )]
+[PartyFeatureOption( "Main" )]
 public sealed class MainOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
     public MainOption( IConfiguration? configuration )
@@ -46,12 +46,12 @@ public sealed class MainOption : IPartyComponentOption<FakePartyFeatureDriver>
     public int Level { get; }
 }
 
-[PartyFeatureOption( "Header", TypeActivation.ByDefault ), OptionalRequiredBy<MainOption>]
+[PartyFeatureOption( "Header", OptOut = true ), OptionalRequiredBy<MainOption>]
 public sealed class HeaderOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
 }
 
-[PartyFeatureOption( "Compression", TypeActivation.ByDefault ), Requires<MainOption>]
+[PartyFeatureOption( "Compression", OptOut = true ), Requires<MainOption>]
 public sealed class CompressionOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
     public CompressionOption( FakeService service ) => Service = service;
@@ -61,7 +61,7 @@ public sealed class CompressionOption : IPartyComponentOption<FakePartyFeatureDr
 
 // Another party feature, and an option of FakeParty that requires it (outside the options of its owner: the party
 // feature of the party of its owner, "only with it"). Used only by its own test (not in the common model).
-[PartyFeature( "FakeMail", TypeActivation.Optional )]
+[PartyFeature( "FakeMail" )]
 public sealed class FakeMailFeatureDriver : ApplicationIdentityFeatureDriver
 {
     public FakeMailFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
@@ -75,14 +75,14 @@ public sealed class FakeMailFeatureDriver : ApplicationIdentityFeatureDriver
     protected override Task TeardownAsync( FeatureLifetimeContext context ) => Task.CompletedTask;
 }
 
-[PartyFeatureOption( "Notify", TypeActivation.ByDefault ), Requires<FakeMailFeatureDriver>]
+[PartyFeatureOption( "Notify", OptOut = true ), Requires<FakeMailFeatureDriver>]
 public sealed class NotifyOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
 }
 
 // A non optional [RequiredBy<T>]: Main requires Tracing (Tracing comes first and can be enabled alone).
 // Used only by its own test (not in the common model).
-[PartyFeatureOption( "Tracing", TypeActivation.Optional ), RequiredBy<MainOption>]
+[PartyFeatureOption( "Tracing" ), RequiredBy<MainOption>]
 public sealed class TracingOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
 }
@@ -90,25 +90,25 @@ public sealed class TracingOption : IPartyComponentOption<FakePartyFeatureDriver
 /// <summary>
 /// A fake client feature type and a client feature type derived from it ("Fake" and "FakeDerived").
 /// </summary>
-[PartyClientFeature( "Fake", TypeActivation.Optional )]
+[PartyClientFeature( "Fake" )]
 public class FakeClientFeature : ClientFeature
 {
     public FakeClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
 }
 
-[PartyClientFeature( "FakeDerived", TypeActivation.Optional )]
+[PartyClientFeature( "FakeDerived" )]
 public sealed class FakeDerivedClientFeature : FakeClientFeature
 {
     public FakeDerivedClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
 }
 
 // An option of every FakeClientFeature, and one of the derived feature only, that comes after it.
-[PartyClientFeatureOption( "Caching", TypeActivation.Optional )]
+[PartyClientFeatureOption( "Caching" )]
 public sealed class CachingOption : IPartyComponentOption<FakeClientFeature>
 {
 }
 
-[PartyClientFeatureOption( "DerivedOnly", TypeActivation.Optional ), Requires<CachingOption>]
+[PartyClientFeatureOption( "DerivedOnly" ), Requires<CachingOption>]
 public sealed class DerivedOnlyOption : IPartyComponentOption<FakeDerivedClientFeature>
 {
 }
@@ -145,7 +145,7 @@ public sealed class BuildConfiguration : IConfigurationModel
     public int? Port { get; init; }
 }
 
-[PartyClientFeature( "Build", TypeActivation.Optional )]
+[PartyClientFeature( "Build" )]
 public sealed class BuildClientFeature : ClientFeature, IFakeBuild
 {
     public BuildClientFeature( PartyClient client, ImmutableConfigurationSection configuration, BuildConfiguration model ) : base( client, configuration )
@@ -159,7 +159,7 @@ public sealed class BuildClientFeature : ClientFeature, IFakeBuild
 /// <summary>
 /// An option of "Build" that requires another feature of its client: "Serve" (created after "Build", that it requires).
 /// </summary>
-[PartyClientFeatureOption( "Window", TypeActivation.Optional ), Requires<ServeClientFeature>]
+[PartyClientFeatureOption( "Window" ), Requires<ServeClientFeature>]
 public sealed class WindowOption : IPartyComponentOption<BuildClientFeature>
 {
     public WindowOption( WindowOptionConfiguration configuration ) => Configuration = configuration;
@@ -172,14 +172,14 @@ public sealed class WindowOptionConfiguration : IConfigurationModel
     public string Title { get; init; } = "Window";
 }
 
-[PartyClientFeature( "OtherBuild", TypeActivation.Optional )]
+[PartyClientFeature( "OtherBuild" )]
 public sealed class OtherBuildClientFeature : ClientFeature, IFakeBuild
 {
     public OtherBuildClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
 }
 
 [Requires<IFakeBuild>]
-[PartyClientFeature( "Serve", TypeActivation.Optional )]
+[PartyClientFeature( "Serve" )]
 public sealed class ServeClientFeature : ClientFeature
 {
     public ServeClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
@@ -188,7 +188,7 @@ public sealed class ServeClientFeature : ClientFeature
 }
 
 [Requires<FakePartyFeatureDriver>]
-[PartyClientFeature( "NeedsFake", TypeActivation.Optional )]
+[PartyClientFeature( "NeedsFake" )]
 public sealed class NeedsFakeClientFeature : ClientFeature
 {
     public NeedsFakeClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
@@ -226,7 +226,7 @@ public sealed class ModeledOptionConfiguration : IConfigurationModel
     public int Count { get; init; } = 1;
 }
 
-[PartyFeatureOption( "Modeled", TypeActivation.Optional )]
+[PartyFeatureOption( "Modeled" )]
 public sealed class ModeledOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
     public ModeledOption( ModeledOptionConfiguration configuration ) => Configuration = configuration;

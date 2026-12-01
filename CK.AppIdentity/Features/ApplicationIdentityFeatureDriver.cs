@@ -18,7 +18,6 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     readonly ApplicationIdentityService _s;
     readonly string _featureName;
     readonly bool _isAllowedByDefault;
-    readonly TypeActivation _activation;
     // The party component of this driver (a generated specialization is described by its base type): the owner type of its options.
     readonly System.Type _componentType;
     // The options of each party (created before the setup of the party).
@@ -40,7 +39,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     }
 
     /// <summary>
-    /// Initializes a new <see cref="ApplicationIdentityFeatureDriver"/>. Its feature name, its activation and the
+    /// Initializes a new <see cref="ApplicationIdentityFeatureDriver"/>. Its feature name, whether it is opt-out and the
     /// side of an asymmetric feature are declared by its <see cref="PartyFeatureAttribute"/> and read in the
     /// <see cref="ApplicationIdentityService.ComponentDirectory"/> (the engine computes them).
     /// <para>
@@ -91,8 +90,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
         _options = new ConditionalWeakTable<IParty, IReadOnlyList<object>>();
         _models = new ConditionalWeakTable<IParty, object>();
         _model = info.Model;
-        _isAllowedByDefault = !info.IsOptional;
-        _activation = info.Activation;
+        _isAllowedByDefault = info.OptOut;
         _featureName = name;
         // Adding the builder to the list here captures the topological
         // dependency order of the feature builders.
@@ -154,14 +152,13 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
         return (local ?? p).PartyName;
     }
 
-    // A Required feature is always allowed ("false" is a start error, see AppIdentityAgent.CheckFeatureKeys).
-    bool IsAllowed( ApplicationIdentityConfiguration c, string name ) => _activation == TypeActivation.Required
-                                                                         || c.IsAllowedFeature( name, _isAllowedByDefault );
+    bool IsAllowed( ApplicationIdentityConfiguration c, string name ) => c.IsAllowedFeature( name, _isAllowedByDefault );
 
     /// <summary>
-    /// Gets the activation of this feature (declared by its <see cref="PartyFeatureAttribute"/>).
+    /// Gets whether this feature is opt-out (declared by its <see cref="PartyFeatureAttribute"/>): a party has it unless
+    /// it turns it off. An opt-in feature is on a party only when the party declares it.
     /// </summary>
-    public TypeActivation Activation => _activation;
+    public bool OptOut => _isAllowedByDefault;
 
     // A dynamic party that is the feature: a static feature cannot be allowed on it. For an asymmetric feature, a remote
     // is the feature when its local party is not (otherwise it uses the feature of its local party).

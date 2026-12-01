@@ -119,6 +119,6 @@ which depends on this package: see its [Features](../CK.AppIdentity/Features/REA
 (`IApplicationIdentityFeatureDriver` is one) and the clients of a party (the `PartyClient` of CK.AppIdentity.PartyClient).
 A party component is configured in its party's configuration and can receive options from other packages: an option
 implements `IPartyComponentOption<TOwner>`, and the option of a feature driver is decorated with `[PartyFeatureOption]`
-(its name and its activation). See
+(its name, opt-in or `OptOut = true`). See
 [the options of the party components](../CK.AppIdentity/PartyComponentOptions/README.md).
 

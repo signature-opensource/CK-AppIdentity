@@ -27,17 +27,17 @@ public class PartyComponentAnalysisTests
         protected override Task TeardownAsync( FeatureLifetimeContext context ) => Task.CompletedTask;
     }
 
-    [PartyFeature( "OptIn", TypeActivation.Optional )]
+    [PartyFeature( "OptIn" )]
     public sealed class OptInFeatureDriver : NoopDriver { public OptInFeatureDriver( ApplicationIdentityService s ) : base( s ) { } }
 
-    [PartyFeature( "ByDefault", TypeActivation.ByDefault )]
+    [PartyFeature( "ByDefault", OptOut = true )]
     public sealed class ByDefaultFeatureDriver : NoopDriver { public ByDefaultFeatureDriver( ApplicationIdentityService s ) : base( s ) { } }
 
-    [PartyFeature( "Center", TypeActivation.Optional, Side = FeatureSide.Local )]
+    [PartyFeature( "Center", Side = FeatureSide.Local )]
     [Requires<RemoteCenterFeatureDriver>]
     public sealed class LocalCenterFeatureDriver : NoopDriver { public LocalCenterFeatureDriver( ApplicationIdentityService s ) : base( s ) { } }
 
-    [PartyFeature( "Center", TypeActivation.Optional, Side = FeatureSide.Remote )]
+    [PartyFeature( "Center", Side = FeatureSide.Remote )]
     public sealed class RemoteCenterFeatureDriver : NoopDriver { public RemoteCenterFeatureDriver( ApplicationIdentityService s ) : base( s ) { } }
 
     static PartyComponentAnalysis.Result? Analyze( params Type[] types )
@@ -47,14 +47,15 @@ public class PartyComponentAnalysisTests
     }
 
     [Test]
-    public void the_names_the_activation_and_the_sides()
+    public void the_names_opt_in_or_opt_out_and_the_sides()
     {
         var r = Analyze( typeof( OptInFeatureDriver ), typeof( ByDefaultFeatureDriver ), typeof( LocalCenterFeatureDriver ), typeof( RemoteCenterFeatureDriver ) ).ShouldNotBeNull();
         var byType = r.Components.ToDictionary( c => c.ComponentType );
         byType[typeof( OptInFeatureDriver )].FeatureName.ShouldBe( "OptIn" );
         byType[typeof( OptInFeatureDriver )].IsOptional.ShouldBeTrue();
         byType[typeof( ByDefaultFeatureDriver )].IsOptional.ShouldBeFalse();
-        byType[typeof( ByDefaultFeatureDriver )].Activation.ShouldBe( TypeActivation.ByDefault );
+        byType[typeof( ByDefaultFeatureDriver )].OptOut.ShouldBeTrue();
+        byType[typeof( OptInFeatureDriver )].OptOut.ShouldBeFalse();
         // The two sides have the name of the feature (their configuration names are "Center" and "CenterRemote").
         byType[typeof( LocalCenterFeatureDriver )].FeatureName.ShouldBe( "Center" );
         byType[typeof( LocalCenterFeatureDriver )].Side.ShouldBe( FeatureSide.Local );
@@ -67,21 +68,21 @@ public class PartyComponentAnalysisTests
 
     public sealed class UndeclaredFeatureDriver : NoopDriver { public UndeclaredFeatureDriver( ApplicationIdentityService s ) : base( s ) { } }
 
-    [PartyFeature( "Mixed", TypeActivation.Optional, Side = FeatureSide.Local )]
+    [PartyFeature( "Mixed", Side = FeatureSide.Local )]
     public sealed class LocalMixedFeatureDriver : NoopDriver { public LocalMixedFeatureDriver( ApplicationIdentityService s ) : base( s ) { } }
 
-    [PartyFeature( "Mixed", TypeActivation.ByDefault, Side = FeatureSide.Remote )]
+    [PartyFeature( "Mixed", OptOut = true, Side = FeatureSide.Remote )]
     public sealed class RemoteMixedFeatureDriver : NoopDriver { public RemoteMixedFeatureDriver( ApplicationIdentityService s ) : base( s ) { } }
 
-    [PartyFeature( "OptIn", TypeActivation.Optional )]
+    [PartyFeature( "OptIn" )]
     public sealed class OtherOptInFeatureDriver : NoopDriver { public OtherOptInFeatureDriver( ApplicationIdentityService s ) : base( s ) { } }
 
     // The configuration name of the Remote side is "CenterRemote": it is in the same scope as the other features.
-    [PartyFeature( "CenterRemote", TypeActivation.Optional )]
+    [PartyFeature( "CenterRemote" )]
     public sealed class CenterRemoteFeatureDriver : NoopDriver { public CenterRemoteFeatureDriver( ApplicationIdentityService s ) : base( s ) { } }
 
     [TestCase( "Undeclared", "UndeclaredFeatureDriver' must declare its feature" )]
-    [TestCase( "Mixed", "must agree on their activation" )]
+    [TestCase( "Mixed", "must agree on OptOut (both opt-in or both opt-out)" )]
     [TestCase( "SameName", "have the same name 'OptIn': a name is unique among the features of a party" )]
     [TestCase( "SameAsRemote", "have the same name 'CenterRemote'" )]
     public void the_errors( string kind, string expected )

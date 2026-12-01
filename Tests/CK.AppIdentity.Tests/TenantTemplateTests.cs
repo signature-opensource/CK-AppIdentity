@@ -20,7 +20,7 @@ public class TenantTemplateTests
     static readonly TimeSpan _timeout = TimeSpan.FromSeconds( 10 );
 
     // Counts the calls to ForgetLocalPartyAsync: a removed tenant is forgotten by the drivers.
-    [PartyFeature( "Forgetful", TypeActivation.ByDefault )]
+    [PartyFeature( "Forgetful", OptOut = true )]
     public sealed class ForgetfulFeatureDriver : FeatureBuilderInitializationTests.NoopFeatureDriver
     {
         public ForgetfulFeatureDriver( ApplicationIdentityService s ) : base( s ) { }

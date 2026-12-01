@@ -118,7 +118,7 @@ public static class AppIdentityTestHelper
     /// Registers a <see cref="PartyComponentOptionDirectory"/> of option types (<see cref="IPartyComponentOption{TOwner}"/>),
     /// as the engine generates it, but simpler: the options of an owner are in the given order (their topology attributes
     /// are ignored, they have no requirements) and they are the options of their declared owner type only (not of the types
-    /// derived from it). Their name and their activation come from their attribute; they are created by
+    /// derived from it). Their name and whether they are opt-out come from their attribute; they are created by
     /// reflection: the <see cref="Microsoft.Extensions.Configuration.IConfiguration"/> parameter of their constructor is
     /// their configuration, the other ones are services.
     /// </summary>
@@ -144,7 +144,7 @@ public static class AppIdentityTestHelper
             {
                 Throw.CKException( $"Invalid option '{a.Name}' ('{t.Name}'). {modelError}" );
             }
-            var info = new PartyComponentOptionInfo( a.Name, t, a.Activation, [], ( sp, configuration ) =>
+            var info = new PartyComponentOptionInfo( a.Name, t, a.OptOut, [], ( sp, configuration ) =>
             {
                 var args = ctor.GetParameters()
                                .Select( p => p.ParameterType == typeof( Microsoft.Extensions.Configuration.IConfiguration ) || p.ParameterType == modelType

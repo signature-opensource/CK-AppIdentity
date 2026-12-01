@@ -16,14 +16,14 @@ public sealed class PartyComponentInfo
     /// <param name="requires">The required types (its <c>[Requires&lt;T&gt;]</c>): components or abstractions.</param>
     /// <param name="abstractions">The abstractions that it implements.</param>
     /// <param name="featureName">The name of the feature of this component (a feature driver, a client feature).</param>
-    /// <param name="activation">The activation of this component.</param>
+    /// <param name="optOut">Whether this component is opt-out (a feature driver); false for an opt-in one (a client feature is always opt-in).</param>
     /// <param name="side">The side of an asymmetric feature.</param>
     /// <param name="model">The description of the configuration model of the component (its <c>[Configuration&lt;TModel&gt;]</c>), if any.</param>
     public PartyComponentInfo( Type componentType,
                                IReadOnlyList<Type> requires,
                                IReadOnlyList<Type> abstractions,
                                string featureName,
-                               TypeActivation activation,
+                               bool optOut,
                                FeatureSide side,
                                ConfigurationModelDescription? model = null )
     {
@@ -32,7 +32,7 @@ public sealed class PartyComponentInfo
         Requires = requires;
         Abstractions = abstractions;
         FeatureName = featureName;
-        Activation = activation;
+        OptOut = optOut;
         Side = side;
     }
 
@@ -61,16 +61,15 @@ public sealed class PartyComponentInfo
     public string FeatureName { get; }
 
     /// <summary>
-    /// Gets the activation of this component: <see cref="TypeActivation.Optional"/>, a party (or a client) has it only when
-    /// it declares it; <see cref="TypeActivation.ByDefault"/>, it has it unless it turns it off; <see cref="TypeActivation.Required"/>,
-    /// it always has it.
+    /// Gets whether this component is opt-out: a party has it unless it turns it off (<c>"Name": false</c>). An opt-in
+    /// component (the default, and always for a client feature) is there only when a party (or a client) declares it.
     /// </summary>
-    public TypeActivation Activation { get; }
+    public bool OptOut { get; }
 
     /// <summary>
-    /// Gets whether this component is optional: its <see cref="Activation"/> is <see cref="TypeActivation.Optional"/>.
+    /// Gets whether this component is optional: it is opt-in (<see cref="OptOut"/> is false).
     /// </summary>
-    public bool IsOptional => Activation == TypeActivation.Optional;
+    public bool IsOptional => !OptOut;
 
     /// <summary>
     /// Gets the side of an asymmetric feature (see <see cref="PartyFeatureAttribute"/>).

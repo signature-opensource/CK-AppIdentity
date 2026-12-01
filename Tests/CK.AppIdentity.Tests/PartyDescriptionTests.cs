@@ -20,7 +20,7 @@ public class PartyDescriptionTests
 {
     // Contributes to the root party's description, once it has set it up: the description driver, that comes first,
     // describes the parties once all the drivers have set them up.
-    [PartyFeature( "TestContributor", TypeActivation.ByDefault )]
+    [PartyFeature( "TestContributor", OptOut = true )]
     public sealed class TestContributorFeatureDriver : FeatureBuilderInitializationTests.NoopFeatureDriver
     {
         bool _isSetup;
@@ -237,7 +237,7 @@ public class PartyDescriptionTests
     }
 
     // A driver announces a data.
-    [PartyFeature( "Region", TypeActivation.ByDefault )]
+    [PartyFeature( "Region", OptOut = true )]
     public sealed class RegionFeatureDriver : FeatureBuilderInitializationTests.NoopFeatureDriver
     {
         public RegionFeatureDriver( ApplicationIdentityService s ) : base( s ) { }

@@ -21,7 +21,7 @@ namespace CK.AppIdentity;
 /// timer, the contributors are never activated). It is allowed by default: <c>"DevRunningStatus": false</c> switches it off.
 /// </para>
 /// </summary>
-[PartyFeature( "DevRunningStatus", TypeActivation.ByDefault )]
+[PartyFeature( "DevRunningStatus", OptOut = true )]
 public sealed class DevRunningStatusFeatureDriver : ApplicationIdentityStaticFeatureDriver
 {
     /// <summary>

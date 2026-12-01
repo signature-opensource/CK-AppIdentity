@@ -508,8 +508,8 @@ public sealed partial class AppIdentityAgent : MicroAgent
     // of a registered feature (FeatureName, and FeatureName + "Remote" for an asymmetric feature), case insensitive. An
     // unknown key (a typo that would leave a feature allowed by default on, a setting misplaced at the root of a party
     // instead of its feature's section) is a warning, an error in StrictConfigurationMode.
-    // The declarations follow the activation of their feature: false on a Required feature is an error, a redundant
-    // true (ByDefault, Required) or false (Optional) is a warning.
+    // The declarations follow whether their feature is opt-in or opt-out: a redundant true (opt-out) or false (opt-in)
+    // is a warning.
     bool CheckFeatureKeys( IActivityMonitor monitor, IEnumerable<IParty> parties )
     {
         var known = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -520,7 +520,6 @@ public sealed partial class AppIdentityAgent : MicroAgent
         }
         Dictionary<string, List<IParty>>? unknown = null;
         Dictionary<(string Key, string Text), List<IParty>>? redundant = null;
-        Dictionary<string, List<IParty>>? requiredOff = null;
         Dictionary<string, List<IParty>>? notMember = null;
         foreach( var p in parties )
         {
@@ -554,15 +553,9 @@ public sealed partial class AppIdentityAgent : MicroAgent
                 var value = declaration.Value;
                 if( value == null ) continue;
                 bool isFalse = string.Equals( value, "false", StringComparison.OrdinalIgnoreCase );
-                if( isFalse && d.Activation == TypeActivation.Required )
+                if( isFalse != d.OptOut )
                 {
-                    requiredOff ??= new Dictionary<string, List<IParty>>( StringComparer.OrdinalIgnoreCase );
-                    if( !requiredOff.TryGetValue( key, out var list ) ) requiredOff.Add( key, list = new List<IParty>() );
-                    list.Add( p );
-                }
-                else if( isFalse ? d.Activation == TypeActivation.Optional : d.Activation != TypeActivation.Optional )
-                {
-                    var text = isFalse ? "false: the feature is optional, it is off unless declared" : $"true: the feature is {(d.Activation == TypeActivation.Required ? "required" : "allowed by default")}";
+                    var text = isFalse ? "false: the feature is opt-in, it is off unless declared" : "true: the feature is opt-out, it is on unless turned off";
                     redundant ??= new Dictionary<(string, string), List<IParty>>();
                     if( !redundant.TryGetValue( (key, text), out var list ) ) redundant.Add( (key, text), list = new List<IParty>() );
                     list.Add( p );
@@ -575,14 +568,6 @@ public sealed partial class AppIdentityAgent : MicroAgent
             foreach( var (key, list) in notMember )
             {
                 monitor.Error( $"The feature '{key}' is declared by '{list.Select( p => p.ToString() ).Concatenate( "', '" )}' but it is not a member of the type set of their party: the types drive, a key doesn't bring its feature in (add its type to the \"Types\" of the party)." );
-            }
-            success = false;
-        }
-        if( requiredOff != null )
-        {
-            foreach( var (key, list) in requiredOff )
-            {
-                monitor.Error( $"The feature '{key}' is required: it can't be turned off by '{list.Select( p => p.ToString() ).Concatenate( "', '" )}'." );
             }
             success = false;
         }

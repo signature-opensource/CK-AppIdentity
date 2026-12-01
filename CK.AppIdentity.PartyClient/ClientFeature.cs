@@ -9,7 +9,7 @@ namespace CK.AppIdentity;
 /// A feature of a <see cref="PartyClient"/>: a client is a bag of client features, as a party is a bag of features. A
 /// package that brings a client feature specializes this class and its <see cref="ClientFeatureDriver{T}"/>.
 /// <para>
-/// Its name is declared by its <see cref="PartyClientFeatureAttribute"/> (<c>[PartyClientFeature( "NgApp", TypeActivation.Optional )]</c>):
+/// Its name is declared by its <see cref="PartyClientFeatureAttribute"/> (<c>[PartyClientFeature( "NgApp" )]</c>):
 /// it is its key in the "Local:PartyClient:{Name}" section of its client. Its requirements are declared with <c>[Requires&lt;T&gt;]</c>: a
 /// feature driver of the party (<c>[Requires&lt;HttpEndpointFeatureDriver&gt;]</c>), an abstraction implemented by another
 /// feature of the client (<c>[Requires&lt;IWebAppBuild&gt;]</c>, see <see cref="IPartyComponentAbstraction"/>).

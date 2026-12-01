@@ -218,11 +218,10 @@ static class ProjectionCheck
         static string Trim( string path ) => path.StartsWith( "appsettings:", StringComparison.Ordinal ) ? path.Substring( 12 ) : path;
     }
 
-    // Whether a component is active given its declaration: a Required one always, otherwise its declaration (true or a
-    // section, not false) or, without declaration, its activation (ByDefault).
+    // Whether a component is active given its declaration (true or a section, not false) or, without declaration, whether
+    // it is opt-out.
     static bool IsActive( PartyComponentInfo i, ImmutableConfigurationSection? declaration )
-        => i.Activation == TypeActivation.Required
-           || (declaration != null ? !IsFalse( declaration ) : i.Activation == TypeActivation.ByDefault);
+        => declaration != null ? !IsFalse( declaration ) : i.OptOut;
 
     // The key of a feature driver in a party: its feature name, "XXXRemote" for an asymmetric feature on a remote.
     static string ConfigurationKey( PartyComponentInfo d, bool isLocal ) => !isLocal && d.Side != FeatureSide.None ? d.FeatureName + "Remote" : d.FeatureName;

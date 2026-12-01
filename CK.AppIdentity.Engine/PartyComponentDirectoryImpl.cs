@@ -1,4 +1,4 @@
-﻿using CK.AppIdentity;
+using CK.AppIdentity;
 using CK.CodeGen;
 using CK.Core;
 using System;
@@ -45,7 +45,7 @@ public sealed class PartyComponentDirectoryImpl : CSCodeGeneratorType
             scope.Append( "}, new global::System.Type[] {" );
             foreach( var a in i.Abstractions ) scope.Append( "typeof(" ).Append( a.ToGlobalTypeName() ).Append( ")," );
             scope.Append( "}, " ).AppendSourceString( i.FeatureName )
-                 .Append( ", global::CK.Core.TypeActivation." ).Append( i.Activation.ToString() )
+                 .Append( i.OptOut ? ", true" : ", false" )
                  .Append( ", global::CK.AppIdentity.FeatureSide." ).Append( i.Side.ToString() )
                  .Append( ", " ).Append( modelDescription ?? "null" );
             scope.Append( " )," ).NewLine();

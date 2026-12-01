@@ -14,7 +14,7 @@ the options of the App builder's aspects):
 
 1. **The options** are the concrete classes of the BinPath that implement `IPartyComponentOption<TOwner>` (once), with
    exactly one `IPartyComponentOptionAttribute` (`[PartyFeatureOption]` or `[PartyClientFeatureOption]`) whose kind of owner
-   matches `TOwner` (its name and its activation are checked by the type cache: `ICachedType.TryGetConfigurableType`), and
+   matches `TOwner` (its name is checked by the type cache: `ICachedType.TryGetConfigurableType`), and
    exactly one public constructor: its `IConfiguration` parameter (a plain one, at most one) is the
    option's configuration, the other ones are services.
 2. **The owners** are the concrete party components (`IPartyComponent`) of the BinPath to which at least one option
@@ -55,11 +55,11 @@ test with it):
   implemented more than once in a scope); declaring none is an error.
 - **Their order:** a required component before the ones that require it, the implementations of a required abstraction
   before the ones that require it, otherwise by full name. A cycle is an error.
-- **Their feature name and their activation** are declared by each concrete component (they are configurable types:
-  `ICachedType.TryGetConfigurableType`, not inherited): `[PartyFeature( "Name", TypeActivation.X )]` on a feature driver,
-  `[PartyClientFeature( "Name", TypeActivation.X )]` on a client feature. A component without it is an error. The side of
-  an asymmetric feature is the one of its `[PartyFeature]` (the configuration name of the Remote side is "XXXRemote"), the
-  two sides agree on their activation.
+- **Their feature name and whether they are opt-out** are declared by each concrete component (they are configurable
+  types: `ICachedType.TryGetConfigurableType`, not inherited): `[PartyFeature( "Name" )]` (opt-in) or
+  `[PartyFeature( "Name", OptOut = true )]` on a feature driver, `[PartyClientFeature( "Name" )]` on a client feature
+  (always opt-in). A component without it is an error. The side of an asymmetric feature is the one of its
+  `[PartyFeature]` (the configuration name of the Remote side is "XXXRemote"), the two sides agree on `OptOut`.
 - **The names are unique in their scope**: among the feature drivers (the keys of a party, the "XXXRemote" ones
   included) and among the client features (the keys of a client). A party feature and a client feature can have the
   same name.
@@ -88,7 +88,7 @@ unknown key is left to the run time (a warning). Without a projection (a test, a
 check. The run time applies the same rule (`AppIdentityAgent`, the "PartyClient" feature).
 
 **The scopes.** The same projection gives what each local party and each client will have: its declared members
-(`true` or a section) and its members that are not optional and not turned off. Their requirements and the uniqueness of
+(`true` or a section) and its opt-out members that are not turned off. Their requirements and the uniqueness of
 their abstractions are checked with the rules of the run time (`PartyComponentDirectory.CheckScope`): a required component
 or abstraction is there (a client's outer scope is the drivers of its party), a single abstraction (`[IsSingle]`) is
 implemented at most once. The uniqueness applies to the declared scope, not to the set: a set that nothing restricts has

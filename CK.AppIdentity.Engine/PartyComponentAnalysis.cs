@@ -26,8 +26,8 @@ namespace CK.Setup;
 ///   <item>The order: a required component before the ones that require it, the implementations of a required
 ///   abstraction before the ones that require it; otherwise by full name. A cycle is an error.</item>
 ///   <item>A component is a configurable type (see <see cref="ICachedType.TryGetConfigurableType"/>): a feature driver
-///   declares its <see cref="PartyFeatureAttribute"/> (its feature name, its activation and the side of an asymmetric
-///   feature: the two sides of a feature agree on their activation), a client feature its <c>PartyClientFeatureAttribute</c>.
+///   declares its <see cref="PartyFeatureAttribute"/> (its feature name, whether it is opt-out and the side of an asymmetric
+///   feature: the two sides of a feature agree on OptOut), a client feature its <c>PartyClientFeatureAttribute</c>.
 ///   The configuration names are unique in their scope: among the feature drivers (the keys of a party, "XXXRemote" for
 ///   the Remote side of an asymmetric feature) and among the client features (the keys of a client).</item>
 /// </list>
@@ -57,7 +57,7 @@ public static class PartyComponentAnalysis
         bool success = true;
         var requires = new Dictionary<Type, List<Type>>();
         var abstractions = new Dictionary<Type, List<Type>>();
-        var names = new Dictionary<Type, (string Name, string Key, TypeActivation Activation, FeatureSide Side)>();
+        var names = new Dictionary<Type, (string Name, string Key, bool OptOut, FeatureSide Side)>();
         var multiple = new HashSet<Type>();
         foreach( var c in cached )
         {
@@ -97,8 +97,8 @@ public static class PartyComponentAnalysis
             if( configurable == null )
             {
                 monitor.Error( isDriver
-                                ? $"The feature driver '{t:C}' must declare its feature: [PartyFeature( \"Name\", TypeActivation.Optional )] for instance."
-                                : $"The client feature '{t:C}' must declare its name: [PartyClientFeature( \"Name\", TypeActivation.Optional )] for instance." );
+                                ? $"The feature driver '{t:C}' must declare its feature: [PartyFeature( \"Name\" )] for instance."
+                                : $"The client feature '{t:C}' must declare its name: [PartyClientFeature( \"Name\" )] for instance." );
                 success = false;
                 continue;
             }
@@ -113,7 +113,7 @@ public static class PartyComponentAnalysis
             }
             // The feature name of a side is the name of the feature (the configuration name of the Remote side is "XXXRemote").
             var side = feature?.Side ?? FeatureSide.None;
-            names.Add( t, (feature?.FeatureName ?? configurable.Name, configurable.Name, configurable.Activation, side) );
+            names.Add( t, (feature?.FeatureName ?? configurable.Name, configurable.Name, configurable.OptOut, side) );
         }
         if( !success ) return null;
         // The scopes of the names: the keys of a party (the feature drivers) and the keys of a client (the client features).
@@ -127,9 +127,9 @@ public static class PartyComponentAnalysis
         }
         foreach( var g in names.Where( kv => kv.Value.Side != FeatureSide.None ).GroupBy( kv => kv.Value.Name, StringComparer.OrdinalIgnoreCase ) )
         {
-            if( g.Select( kv => kv.Value.Activation ).Distinct().Count() > 1 )
+            if( g.Select( kv => kv.Value.OptOut ).Distinct().Count() > 1 )
             {
-                monitor.Error( $"The two sides of the asymmetric feature '{g.Key}' ('{g.Select( kv => kv.Key.ToCSharpName() ).Concatenate( "', '" )}') must agree on their activation." );
+                monitor.Error( $"The two sides of the asymmetric feature '{g.Key}' ('{g.Select( kv => kv.Key.ToCSharpName() ).Concatenate( "', '" )}') must agree on OptOut (both opt-in or both opt-out)." );
                 success = false;
             }
         }
@@ -153,7 +153,7 @@ public static class PartyComponentAnalysis
                 success = false;
                 continue;
             }
-            infos.Add( new PartyComponentInfo( t, requires[t], abstractions[t], names[t].Name, names[t].Activation, names[t].Side, model ) );
+            infos.Add( new PartyComponentInfo( t, requires[t], abstractions[t], names[t].Name, names[t].OptOut, names[t].Side, model ) );
         }
         if( !success ) return null;
         return new Result( infos, multiple );

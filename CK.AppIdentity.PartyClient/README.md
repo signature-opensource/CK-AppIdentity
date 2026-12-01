@@ -13,12 +13,11 @@ A client is to its features what a party is to its features: [`PartyClient`](Par
 
 - **A package brings a client feature:** a class that specializes [`ClientFeature`](ClientFeature.cs), and its driver, a
   [`ClientFeatureDriver<T>`](IClientFeatureDriver.cs) (an `[IsMultiple]` auto service) that creates the feature of a
-  client from its configuration. A client feature declares its name and its activation:
-  `[PartyClientFeature( "NgApp", TypeActivation.Optional )]` ([`PartyClientFeatureAttribute`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.AppBuilder.Abstractions/PartyClient/PartyClientFeatureAttribute.cs),
+  client from its configuration. A client feature declares its name:
+  `[PartyClientFeature( "NgApp" )]` ([`PartyClientFeatureAttribute`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.AppBuilder.Abstractions/PartyClient/PartyClientFeatureAttribute.cs),
   not inherited: each concrete client feature declares its own). The engine reads it into the `PartyComponentDirectory`
-  (`ClientFeature.Name`); the names are unique among the client features. A client has an `Optional` feature when it
-  declares it (`true` or its section), a `ByDefault` one unless it says `false`, a `Required` one always (`false` is an
-  error); a redundant `true` or `false` is a warning.
+  (`ClientFeature.Name`); the names are unique among the client features. A client feature is always opt-in: a client
+  has it when it declares it (`true` or its section); a redundant `false` is a warning.
 - **A party declares its clients**, in its "Local:PartyClient" section: only the configuration says which party has which
   client. The keys of a client are its features (their section is their configuration) and its type set:
 
@@ -91,7 +90,7 @@ gets them from the generated code.
 
 ## The options of a client feature
 
-A package can add an option to a client feature: a class decorated with `[PartyClientFeatureOption( "Name", TypeActivation.X )]`
+A package can add an option to a client feature: a class decorated with `[PartyClientFeatureOption( "Name" )]` (opt-in, or `OptOut = true`)
 ([`PartyClientFeatureOptionAttribute`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.AppBuilder.Abstractions/PartyClient/PartyClientFeatureOptionAttribute.cs)) that implements `IPartyComponentOption<TFeature>`. It
 applies to `TFeature` and to the features derived from it. See
 [the options of the party components](../CK.AppIdentity/PartyComponentOptions/README.md).

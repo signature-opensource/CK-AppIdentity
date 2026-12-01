@@ -19,7 +19,7 @@ CK.Abstractions: the App aspects and the AppContext aspects have options too).
 | A client feature (`ClientFeature`) | `[PartyClientFeatureOption]` | CK.AppIdentity.PartyClient |
 
 ```csharp
-[PartyFeatureOption( "Compression", TypeActivation.ByDefault ), Requires<MainOption>]
+[PartyFeatureOption( "Compression", OptOut = true ), Requires<MainOption>]
 public sealed class CompressionOption : IPartyComponentOption<FakeFeatureDriver>
 {
     public CompressionOption( IConfiguration? configuration, FakeService service )
@@ -36,12 +36,12 @@ public sealed class CompressionOption : IPartyComponentOption<FakeFeatureDriver>
 ```
 
 - **An option is a configurable type** (`IConfigurableTypeAttribute`, CK.ResourceSpace.Abstractions): its attribute
-  declares its name and its activation explicitly.
+  declares its name explicitly, and whether it is opt-out.
 - **Its name** ("Compression") is its key in the owner's configuration section, unique among the options of an owner.
 - **An option applies to its owner type and to the types derived from it**: an option of a base client feature is an option of
   every client derived from it.
-- **Its activation**: `TypeActivation.Optional` makes it opt-in (enabled only when the owner's configuration says so),
-  `ByDefault` opt-out (enabled unless it says `false`), `Required` always enabled.
+- **Opt-in or opt-out**: an option is opt-in (enabled only when the owner's configuration says so); `OptOut = true`
+  makes it opt-out (enabled unless it says `false`), for an option whose "on" is the safe state.
 - **An option declares its data**: its single public constructor reads its configuration, its `IConfiguration`
   parameter (a plain one, at most one), into typed properties. The configuration is null when the option is enabled by
   default or by `true`. **An invalid value is an exception**: the configuration is meant to be validated before it is
@@ -86,7 +86,7 @@ see [CK.AppIdentity.Engine](../../CK.AppIdentity.Engine/README.md).
 
 - `OwnerTypes`: the owner types that have options.
 - `GetOptions( ownerType )`: the options of an owner type ([`PartyComponentOptionInfo`](PartyComponentOptionInfo.cs):
-  `Name`, `OptionType`, `Activation`, `Requires`), in their order. `PartyComponentOptionInfo.Create( services,
+  `Name`, `OptionType`, `OptOut`, `Requires`), in their order. `PartyComponentOptionInfo.Create( services,
   configuration )` creates an option, without reflection.
 - `IsOptionName( ownerType, key )`: whether a key of the owner's section is the name of one of its options.
 - `TrySelect( monitor, ownerType, ownerSection, out selected )`: the options that the owner's configuration enables, in
@@ -116,10 +116,9 @@ In the owner's configuration section, the key of an option is its name:
 
 | Case | Result |
 |---|---|
-| The key is absent | The option's default (enabled unless its `Activation` is `Optional`). |
-| `true` or `false` | Enabled or disabled. A redundant `true` (`ByDefault`, `Required`) or `false` (`Optional`) is a warning. |
-| `false` on a `Required` option | An error (a required option is always enabled). |
+| The key is absent | The option's default (enabled when it is opt-out). |
+| `true` or `false` | Enabled or disabled. A redundant `true` (opt-out) or `false` (opt-in) is a warning. |
 | A section | Enabled, with this section as its configuration. |
 | Any other value | An error. |
-| An option enabled in the configuration (or required) that requires a disabled one | An error. |
+| An option enabled in the configuration that requires a disabled one | An error. |
 | An option enabled by default that requires a disabled one | Disabled with it (an information is logged), and so on. |

@@ -79,28 +79,28 @@ public class StaticFeatureTests
         }
     }
 
-    [PartyFeature( "SA", TypeActivation.Optional )]
+    [PartyFeature( "SA" )]
     public class SAFeatureDriver : RecordingStaticFeatureDriver
     {
         public SAFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
     }
 
     // Depends on SA: comes after it.
-    [PartyFeature( "SB", TypeActivation.Optional )]
+    [PartyFeature( "SB" )]
     public class SBFeatureDriver : RecordingStaticFeatureDriver
     {
         public SBFeatureDriver( ApplicationIdentityService s, SAFeatureDriver a ) : base( s ) { }
     }
 
     // Allowed by default.
-    [PartyFeature( "SD", TypeActivation.ByDefault )]
+    [PartyFeature( "SD", OptOut = true )]
     public class SDFeatureDriver : RecordingStaticFeatureDriver
     {
         public SDFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
     }
 
     // The Local side of the "SC" asymmetric feature: the remotes that use it ("SCRemote") can be dynamic.
-    [PartyFeature( "SC", TypeActivation.Optional, Side = FeatureSide.Local )]
+    [PartyFeature( "SC", Side = FeatureSide.Local )]
     public class LocalSCFeatureDriver : RecordingStaticFeatureDriver
     {
         public LocalSCFeatureDriver( ApplicationIdentityService s ) : base( s ) { }

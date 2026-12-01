@@ -23,7 +23,7 @@ namespace CK.AppIdentity.Tests;
 [TestFixture]
 public class RuntimeRobustnessTests
 {
-    [PartyFeature( "Probe", TypeActivation.ByDefault )]
+    [PartyFeature( "Probe", OptOut = true )]
     public sealed class ProbeFeatureDriver : ApplicationIdentityFeatureDriver
     {
         readonly List<string> _log = new();

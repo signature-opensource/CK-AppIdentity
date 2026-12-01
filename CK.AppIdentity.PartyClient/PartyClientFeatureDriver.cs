@@ -29,7 +29,7 @@ namespace CK.AppIdentity;
 ///   only its options and its compile time keys (an unknown key is an error).</item>
 /// </list>
 /// </summary>
-[PartyFeature( "PartyClient", TypeActivation.ByDefault )]
+[PartyFeature( "PartyClient", OptOut = true )]
 public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
 {
     /// <summary>
@@ -211,9 +211,8 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
             if( _drivers.TryGetValue( k.Key, out var driver ) )
             {
                 keys.Add( k.Key );
-                // A feature is declared by its section, or by true when it has no configuration; false turns off a
-                // feature that is not optional (a Required one can't be turned off).
-                var activation = _componentDirectory.Find( driver.FeatureType )!.Activation;
+                // A feature is declared by its section, or by true when it has no configuration: a client feature is
+                // always opt-in (false is redundant).
                 // The types drive: a declared feature must be a member of the client's set.
                 if( !_componentDirectory.IsMember( client.Name, driver.FeatureType )
                     && !string.Equals( k.Value, "false", StringComparison.OrdinalIgnoreCase ) )
@@ -229,25 +228,16 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
                 {
                     if( b )
                     {
-                        if( activation != TypeActivation.Optional )
-                        {
-                            monitor.Warn( $"Redundant \"{k.Path}\" = true: the client feature is {(activation == TypeActivation.Required ? "required" : "there by default")}." );
-                        }
                         declared.Add( (driver, k) );
                     }
-                    else if( activation == TypeActivation.Required )
+                    else
                     {
-                        monitor.Error( $"The client feature \"{k.Path}\" is required: it can't be turned off." );
-                        success = false;
-                    }
-                    else if( activation == TypeActivation.Optional )
-                    {
-                        monitor.Warn( $"Redundant \"{k.Path}\" = false: the client feature is optional, it is off unless declared." );
+                        monitor.Warn( $"Redundant \"{k.Path}\" = false: a client feature is opt-in, it is off unless declared." );
                     }
                 }
                 else
                 {
-                    monitor.Error( $"Invalid \"{k.Path}\" = '{k.Value}': a client feature is declared by true or by its section (false turns off a feature that is there by default)." );
+                    monitor.Error( $"Invalid \"{k.Path}\" = '{k.Value}': a client feature is declared by true or by its section." );
                     success = false;
                 }
             }
@@ -258,16 +248,6 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
             }
         }
         if( !success ) return false;
-        // The features that are not optional are there without their key (their configuration is empty).
-        foreach( var (name, driver) in _drivers )
-        {
-            if( !keys.Contains( name )
-                && _componentDirectory.Find( driver.FeatureType )!.Activation != TypeActivation.Optional
-                && _componentDirectory.IsMember( client.Name, driver.FeatureType ) )
-            {
-                declared.Add( (driver, client.Configuration.GetSection( name )) );
-            }
-        }
         if( declared.Count == 0 )
         {
             monitor.Error( $"The {client} has no feature." );

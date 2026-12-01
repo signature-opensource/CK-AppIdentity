@@ -15,32 +15,26 @@ using static CK.Testing.MonitorTestHelper;
 namespace CK.AppIdentity.Tests;
 
 /// <summary>
-/// The declarations of the features follow their activation (<see cref="TypeActivation"/>): <c>false</c> on a required
-/// feature is a start error, a redundant <c>true</c> or <c>false</c> is a warning, a required feature is always allowed.
+/// The declarations of the features follow whether they are opt-in or opt-out (<see cref="PartyFeatureAttribute.OptOut"/>):
+/// <c>false</c> turns an opt-out feature off, a redundant <c>true</c> or <c>false</c> is a warning.
 /// </summary>
 [TestFixture]
 public class FeatureActivationTests
 {
-    [PartyFeature( "OptIn", TypeActivation.Optional )]
+    [PartyFeature( "OptIn" )]
     public sealed class OptInFeatureDriver : FeatureBuilderInitializationTests.NoopFeatureDriver
     {
         public OptInFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
     }
 
-    [PartyFeature( "OptOut", TypeActivation.ByDefault )]
+    [PartyFeature( "OptOut", OptOut = true )]
     public sealed class OptOutFeatureDriver : FeatureBuilderInitializationTests.NoopFeatureDriver
     {
         public OptOutFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
     }
 
-    [PartyFeature( "Must", TypeActivation.Required )]
-    public sealed class MustFeatureDriver : FeatureBuilderInitializationTests.NoopFeatureDriver
-    {
-        public MustFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
-    }
-
     // Needy requires OptIn: a party that has Needy must have OptIn.
-    [PartyFeature( "Needy", TypeActivation.Optional )]
+    [PartyFeature( "Needy" )]
     [Requires<OptInFeatureDriver>]
     public sealed class NeedyFeatureDriver : FeatureBuilderInitializationTests.NoopFeatureDriver
     {
@@ -64,11 +58,9 @@ public class FeatureActivationTests
         services.AddSingleton<IApplicationIdentityFeatureDriver>( sp => sp.GetRequiredService<OptInFeatureDriver>() );
         services.AddSingleton<OptOutFeatureDriver>();
         services.AddSingleton<IApplicationIdentityFeatureDriver>( sp => sp.GetRequiredService<OptOutFeatureDriver>() );
-        services.AddSingleton<MustFeatureDriver>();
-        services.AddSingleton<IApplicationIdentityFeatureDriver>( sp => sp.GetRequiredService<MustFeatureDriver>() );
         services.AddSingleton<NeedyFeatureDriver>();
         services.AddSingleton<IApplicationIdentityFeatureDriver>( sp => sp.GetRequiredService<NeedyFeatureDriver>() );
-        services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( [typeof( OptInFeatureDriver ), typeof( OptOutFeatureDriver ), typeof( MustFeatureDriver ), typeof( NeedyFeatureDriver )], typeSets ) );
+        services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( [typeof( OptInFeatureDriver ), typeof( OptOutFeatureDriver ), typeof( NeedyFeatureDriver )], typeSets ) );
         var sp = services.BuildServiceProvider();
         var s = sp.GetRequiredService<ApplicationIdentityService>();
         await ((IHostedService)s).StartAsync( cancel );
@@ -90,32 +82,33 @@ public class FeatureActivationTests
 
     [Test]
     [CancelAfter( 5000 )]
-    public async Task the_activation_gives_the_default_and_a_required_feature_is_always_allowed_Async( CancellationToken cancel )
+    public async Task opt_in_or_opt_out_gives_the_default_Async( CancellationToken cancel )
     {
         var (sp, s) = await StartAsync( c => { }, cancel );
         await using( sp )
         {
             await s.InitializationTask.WaitAsync( cancel );
-            sp.GetRequiredService<OptInFeatureDriver>().IsAllowedFeature( s ).ShouldBeFalse();
-            sp.GetRequiredService<OptOutFeatureDriver>().IsAllowedFeature( s ).ShouldBeTrue();
-            var must = sp.GetRequiredService<MustFeatureDriver>();
-            must.Activation.ShouldBe( TypeActivation.Required );
-            must.IsAllowedFeature( s ).ShouldBeTrue();
-            must.IsAllowedFeature( s.Remotes.Single() ).ShouldBeTrue();
+            var optIn = sp.GetRequiredService<OptInFeatureDriver>();
+            optIn.OptOut.ShouldBeFalse();
+            optIn.IsAllowedFeature( s ).ShouldBeFalse();
+            var optOut = sp.GetRequiredService<OptOutFeatureDriver>();
+            optOut.OptOut.ShouldBeTrue();
+            optOut.IsAllowedFeature( s ).ShouldBeTrue();
+            optOut.IsAllowedFeature( s.Remotes.Single() ).ShouldBeTrue();
         }
     }
 
     [Test]
     [CancelAfter( 5000 )]
-    public async Task a_required_feature_cannot_be_turned_off_Async( CancellationToken cancel )
+    public async Task false_turns_an_opt_out_feature_off_Async( CancellationToken cancel )
     {
-        using var logs = GrandOutput.Default.ShouldNotBeNull().CreateMemoryCollector( 200 );
-        var (sp, s) = await StartAsync( c => c["Parties:0:Must"] = "false", cancel );
+        var (sp, s) = await StartAsync( c => c["Parties:0:OptOut"] = "false", cancel );
         await using( sp )
         {
-            await Should.ThrowAsync<CKException>( () => s.InitializationTask.WaitAsync( cancel ) );
-            var texts = await CollectAsync( logs, "The feature 'Must' is required" );
-            texts.ShouldContain( t => t.StartsWith( "The feature 'Must' is required: it can't be turned off by '" ) && t.Contains( "Activation/$Remote" ) );
+            await s.InitializationTask.WaitAsync( cancel );
+            var optOut = sp.GetRequiredService<OptOutFeatureDriver>();
+            optOut.IsAllowedFeature( s ).ShouldBeTrue();
+            optOut.IsAllowedFeature( s.Remotes.Single() ).ShouldBeFalse();
         }
     }
 
@@ -128,15 +121,13 @@ public class FeatureActivationTests
         {
             c["Local:OptIn"] = "false";
             c["Local:OptOut"] = "true";
-            c["Local:Must"] = "true";
         }, cancel );
         await using( sp )
         {
             await s.InitializationTask.WaitAsync( cancel );
-            var texts = await CollectAsync( logs, "Redundant \"Must\"" );
-            texts.ShouldContain( t => t.StartsWith( "Redundant \"OptIn\": false: the feature is optional" ) );
-            texts.ShouldContain( t => t.StartsWith( "Redundant \"OptOut\": true: the feature is allowed by default" ) && !t.Contains( "Activation/$Remote" ) );
-            texts.ShouldContain( t => t.StartsWith( "Redundant \"Must\": true: the feature is required" ) );
+            var texts = await CollectAsync( logs, "Redundant \"OptOut\"" );
+            texts.ShouldContain( t => t.StartsWith( "Redundant \"OptIn\": false: the feature is opt-in, it is off unless declared" ) );
+            texts.ShouldContain( t => t.StartsWith( "Redundant \"OptOut\": true: the feature is opt-out, it is on unless turned off" ) && !t.Contains( "Activation/$Remote" ) );
         }
     }
 
@@ -160,7 +151,7 @@ public class FeatureActivationTests
     }
 
     // The set of "$App" doesn't contain OptOut: the types drive.
-    static readonly Dictionary<string, IEnumerable<Type>> _restricted = new() { { "$App", [typeof( OptInFeatureDriver ), typeof( MustFeatureDriver )] } };
+    static readonly Dictionary<string, IEnumerable<Type>> _restricted = new() { { "$App", [typeof( OptInFeatureDriver )] } };
 
     [Test]
     [CancelAfter( 5000 )]
@@ -174,7 +165,6 @@ public class FeatureActivationTests
             optOut.IsMember( s ).ShouldBeFalse();
             optOut.IsAllowedFeature( s ).ShouldBeFalse( "Allowed by default but not a member." );
             optOut.IsAllowedFeature( s.Remotes.Single() ).ShouldBeFalse( "A remote uses the set of its local party." );
-            sp.GetRequiredService<MustFeatureDriver>().IsAllowedFeature( s ).ShouldBeTrue();
         }
     }
 

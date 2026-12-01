@@ -28,18 +28,18 @@ Features.
 
 ![FeatureDriver](../docs/FeatureDriver.png)
 
-A driver declares its feature with its [`PartyFeatureAttribute`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.AppBuilder.Abstractions/Party/PartyFeatureAttribute.cs): its name and its activation,
-explicitly (the attribute is not inherited, a driver without it is an error of the engine). A Feature can be opt-in
-(`TypeActivation.Optional`: a party has it only when it declares it), opt-out (`TypeActivation.ByDefault`: a party has it
-unless it turns it off) or always there (`TypeActivation.Required`).
+A driver declares its feature with its [`PartyFeatureAttribute`](https://github.com/signature-opensource/CK-Abstractions/blob/stable/CK.AppBuilder.Abstractions/Party/PartyFeatureAttribute.cs): its name and whether it is
+opt-out, explicitly (the attribute is not inherited, a driver without it is an error of the engine). A Feature is opt-in
+by default (a party has it only when it declares it), or opt-out with `OptOut = true` (a party has it unless it turns it
+off).
 ```csharp
-[PartyFeature( "KeyManagement", TypeActivation.ByDefault )]
+[PartyFeature( "KeyManagement", OptOut = true )]
 public sealed class KeyManagementFeatureDriver : ApplicationIdentityFeatureDriver
 {
     public KeyManagementFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
 }
 ```
-The engine reads the feature names, the activation and the sides of the drivers (`PartyComponentAnalysis`,
+The engine reads the feature names, opt-in or opt-out and the sides of the drivers (`PartyComponentAnalysis`,
 CK.AppIdentity.Engine) into the generated `PartyComponentDirectory`: a driver reads them there (no reflection at run time).
 A test that assembles its services without the engine gets the same directory from CK.Testing.AppIdentity.
 
@@ -157,17 +157,16 @@ remotes that are not `IOwnedParty.IsDynamic`. Its lifetime is the host's. Its dr
 ## Feature configuration
 
 A party (a `Local` section, a remote) **declares a feature by its key**: `"AuthCenter": true`, or the section of the
-feature (`"HttpEndpoint": { ... }`); `"KeyManagement": false` turns off a feature that is allowed by default. The
+feature (`"HttpEndpoint": { ... }`); `"KeyManagement": false` turns off an opt-out feature. The
 declaration is the party's own key, otherwise the one of the nearest "Defaults" above it. Without declaration, the
-activation of the FeatureDriver (described above) applies.
+FeatureDriver's opt-in or opt-out (described above) applies.
 
-The declarations follow the activation, checked at start (and when a dynamic party is added):
+The declarations follow opt-in or opt-out, checked at start (and when a dynamic party is added):
 
-| Activation | No key | `true` | `false` | A section |
+| Feature | No key | `true` | `false` | A section |
 |---|---|---|---|---|
-| `Optional` | off | on | off, a warning (redundant) | on, configured |
-| `ByDefault` | on | on, a warning (redundant) | off | on, configured |
-| `Required` | on | on, a warning (redundant) | **an error**: the party doesn't start | on, configured |
+| opt-in | off | on | off, a warning (redundant) | on, configured |
+| opt-out (`OptOut = true`) | on | on, a warning (redundant) | off | on, configured |
 
 **The keys of a party are a closed set:** its own keys (`PublicUrl`, `Assemblies` and `DefaultAssembly` in a `Local`;
 the identity, `Address`, `Assemblies` and `DefaultAssembly` on a remote) or features. The settings of a feature are in

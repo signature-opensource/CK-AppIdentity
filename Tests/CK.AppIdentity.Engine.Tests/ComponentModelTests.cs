@@ -26,7 +26,7 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
     /// <summary>
     /// A feature driver with a configuration model: it captures the model of the root party at setup.
     /// </summary>
-    [PartyFeature( "ModeledFeature", TypeActivation.Optional )]
+    [PartyFeature( "ModeledFeature" )]
     public sealed class ModeledFeatureDriver : ApplicationIdentityFeatureDriver<ModeledFeatureConfiguration>
     {
         public ModeledFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
@@ -49,7 +49,7 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
     /// <summary>
     /// An option of the modeled feature: its name is a reserved key of the feature's section.
     /// </summary>
-    [PartyFeatureOption( "Extra", TypeActivation.Optional )]
+    [PartyFeatureOption( "Extra" )]
     public sealed class ExtraOption : IPartyComponentOption<ModeledFeatureDriver>
     {
     }
@@ -58,7 +58,7 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
     /// The two sides of an asymmetric feature: only the Local side has a model (the "AsymRemote" key of a remote is the
     /// Remote side's).
     /// </summary>
-    [PartyFeature( "Asym", TypeActivation.Optional, Side = FeatureSide.Local )]
+    [PartyFeature( "Asym", Side = FeatureSide.Local )]
     public sealed class AsymLocalDriver : ApplicationIdentityFeatureDriver<ModeledFeatureConfiguration>
     {
         public AsymLocalDriver( ApplicationIdentityService s ) : base( s ) { }
@@ -72,7 +72,7 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
         protected override Task TeardownAsync( FeatureLifetimeContext context ) => Task.CompletedTask;
     }
 
-    [PartyFeature( "Asym", TypeActivation.Optional, Side = FeatureSide.Remote )]
+    [PartyFeature( "Asym", Side = FeatureSide.Remote )]
     public sealed class AsymRemoteDriver : ApplicationIdentityFeatureDriver
     {
         public AsymRemoteDriver( ApplicationIdentityService s ) : base( s ) { }
@@ -93,7 +93,7 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
         public int Width { get; init; } = 800;
     }
 
-    [PartyClientFeature( "ModeledClient", TypeActivation.Optional )]
+    [PartyClientFeature( "ModeledClient" )]
     public sealed class ModeledClientFeature : ClientFeature
     {
         public ModeledClientFeature( PartyClient client, ImmutableConfigurationSection configuration, ModeledClientConfiguration model )

@@ -17,7 +17,7 @@ public sealed class PartyComponentOptionInfo : IConfigurationOption
     /// </summary>
     /// <param name="name">The option name (declared by its attribute: its key in the section of its owner).</param>
     /// <param name="optionType">The option type.</param>
-    /// <param name="activation">The activation of the option.</param>
+    /// <param name="optOut">Whether the option is opt-out (enabled unless the configuration of its owner turns it off).</param>
     /// <param name="requires">The options without which this one cannot be enabled (its non optional relations).</param>
     /// <param name="factory">Creates the option from the services of its owner and its configuration (its section, or its model when it has one).</param>
     /// <param name="model">The description of the option's configuration model (<c>[Configuration&lt;TModel&gt;]</c>), if any.</param>
@@ -28,7 +28,7 @@ public sealed class PartyComponentOptionInfo : IConfigurationOption
     /// </param>
     public PartyComponentOptionInfo( string name,
                                      Type optionType,
-                                     TypeActivation activation,
+                                     bool optOut,
                                      IReadOnlyList<string> requires,
                                      Func<IServiceProvider, object?, object> factory,
                                      ConfigurationModelDescription? model = null,
@@ -36,7 +36,7 @@ public sealed class PartyComponentOptionInfo : IConfigurationOption
     {
         Name = name;
         OptionType = optionType;
-        Activation = activation;
+        OptOut = optOut;
         Requires = requires;
         _factory = factory;
         Model = model;
@@ -90,22 +90,18 @@ public sealed class PartyComponentOptionInfo : IConfigurationOption
     public Type OptionType { get; }
 
     /// <summary>
-    /// Gets the activation of this option: <see cref="TypeActivation.Optional"/>, enabled only when the configuration of its
-    /// owner says so; <see cref="TypeActivation.ByDefault"/>, enabled unless it says <c>false</c>; <see cref="TypeActivation.Required"/>,
-    /// always enabled.
+    /// Gets whether this option is opt-out: enabled unless the configuration of its owner says <c>false</c>. An opt-in
+    /// option (the default) is enabled only when the configuration of its owner declares it (<c>true</c> or its section).
     /// </summary>
-    public TypeActivation Activation { get; }
+    public bool OptOut { get; }
 
     /// <summary>
-    /// Gets whether this option is enabled when the configuration of its owner doesn't say: its <see cref="Activation"/>
-    /// is not <see cref="TypeActivation.Optional"/>.
+    /// Gets whether this option is enabled when the configuration of its owner doesn't say: it is <see cref="OptOut"/>.
     /// </summary>
-    public bool IsEnabledByDefault => Activation != TypeActivation.Optional;
+    public bool IsEnabledByDefault => OptOut;
 
-    /// <summary>
-    /// Gets whether this option is always enabled: its <see cref="Activation"/> is <see cref="TypeActivation.Required"/>.
-    /// </summary>
-    public bool IsRequired => Activation == TypeActivation.Required;
+    // An option can always be turned off.
+    bool IConfigurationOption.IsRequired => false;
 
     /// <summary>
     /// Gets the names of the options without which this one cannot be enabled: the targets of its non optional relations

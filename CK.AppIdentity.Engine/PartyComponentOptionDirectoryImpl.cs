@@ -92,7 +92,7 @@ public sealed class PartyComponentOptionDirectoryImpl : CSCodeGeneratorType
                 scope.Workspace.EnsureAssemblyReference( t );
                 scope.Append( "new global::CK.AppIdentity.PartyComponentOptionInfo( " )
                      .AppendSourceString( o.Name ).Append( ", typeof(" ).Append( t.ToGlobalTypeName() ).Append( "), " )
-                     .Append( "global::CK.Core.TypeActivation." ).Append( o.Activation.ToString() ).Append( ", new string[] {" );
+                     .Append( o.OptOut ? "true" : "false" ).Append( ", new string[] {" );
                 foreach( var r in requires ) scope.AppendSourceString( r ).Append( "," );
                 // The model of the option (designated by its constructor): the factory receives it instead of the section.
                 if( !PartyComponentAnalysis.TryGetModelType( monitor, t, out var modelType ) ) return CSCodeGenerationResult.Failed;
