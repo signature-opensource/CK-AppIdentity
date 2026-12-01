@@ -94,7 +94,9 @@ public static class PartyComponentAnalysis
                 continue;
             }
             bool isDriver = typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t );
-            if( configurable == null )
+            // A party component is a configurable package (it has an activation), never a configurable real object or
+            // singleton.
+            if( configurable is not IConfigurablePackageAttribute package )
             {
                 monitor.Error( isDriver
                                 ? $"The feature driver '{t:C}' must declare its feature: [PartyFeature( \"Name\" )] for instance."
@@ -102,18 +104,18 @@ public static class PartyComponentAnalysis
                 success = false;
                 continue;
             }
-            var feature = configurable as PartyFeatureAttribute;
+            var feature = package as PartyFeatureAttribute;
             if( isDriver != (feature != null) )
             {
                 monitor.Error( isDriver
-                                ? $"The feature driver '{t:C}' must be decorated with [PartyFeature] (not [{configurable.GetType().ToCSharpName()}])."
+                                ? $"The feature driver '{t:C}' must be decorated with [PartyFeature] (not [{package.GetType().ToCSharpName()}])."
                                 : $"The client feature '{t:C}' cannot be decorated with [PartyFeature]: it is not a feature driver." );
                 success = false;
                 continue;
             }
             // The feature name of a side is the name of the feature (the configuration name of the Remote side is "XXXRemote").
             var side = feature?.Side ?? FeatureSide.None;
-            names.Add( t, (feature?.FeatureName ?? configurable.Name, configurable.Name, configurable.OptOut, side) );
+            names.Add( t, (feature?.FeatureName ?? package.Name, package.Name, package.OptOut, side) );
         }
         if( !success ) return null;
         // The scopes of the names: the keys of a party (the feature drivers) and the keys of a client (the client features).
@@ -213,14 +215,11 @@ public static class PartyComponentAnalysis
             }
             return true;
         }
-        if( !ConfigurationOwner.TryGet( t, out modelType, out var hasOwnProperties, out var error ) )
+        // A level ([Compile], [Init], [Run]) on a property of a component that is not a model is an error of the owner
+        // rule: a party component is configured by a model (a parameter of its public constructor).
+        if( !ConfigurationOwner.TryGet( t, out modelType, out var error ) )
         {
             monitor.Error( $"Invalid configuration of the party component '{t.ToCSharpName()}'. {error}" );
-            return false;
-        }
-        if( hasOwnProperties )
-        {
-            monitor.Error( $"The party component '{t.ToCSharpName()}' has its own configuration properties ([Compile], [Init], [Run]): a party component is configured by a model (a parameter of its public constructor)." );
             return false;
         }
         return true;

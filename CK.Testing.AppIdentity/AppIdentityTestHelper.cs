@@ -135,7 +135,7 @@ public static class AppIdentityTestHelper
             var a = t.GetCustomAttributes( inherit: false ).OfType<IPartyComponentOptionAttribute>().Single();
             var ctor = t.GetConstructors().Single();
             // The model of the option: designated by its constructor.
-            if( !ConfigurationOwner.TryGet( t, out var modelType, out _, out var ownerError ) )
+            if( !ConfigurationOwner.TryGet( t, out var modelType, out var ownerError ) )
             {
                 Throw.CKException( $"Invalid option '{a.Name}' ('{t.Name}'). {ownerError}" );
             }
