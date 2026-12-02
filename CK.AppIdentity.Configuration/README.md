@@ -71,9 +71,10 @@ their structure (the names, `Parties`, `Local`, `Defaults`, and at the root `Sto
 **A party declares a feature by its key** (`ApplicationIdentityConfiguration.GetFeatureDeclaration`): `true` or a
 section (`"HttpEndpoint": { ... }`) declares it, `false` turns off a feature that is allowed by default. The declaration
 is the party's own key, otherwise the one of the nearest `"Defaults"` above it. The assemblies combine along the levels (`AssemblyConfiguration.Resolve` of CK.Configuration, with its locking). The feature
-drivers read a local party in its `LocalConfiguration` and a remote in its configuration. Any other setting of a party
-is resolved with the `TryResolveValue` / `TryResolveSection` extension methods of CK.Configuration (the party's own key,
-then the `"Defaults"` above).
+drivers read a local party in its `LocalConfiguration` and a remote in its configuration. **Nothing reads the
+configuration of a party by hand:** its raw sections are internal (their `ConfigurationPath` gives the path for the
+messages), the settings of a feature are its model, read key by key along the levels by its driver; the code that runs
+before the drivers reads it the same way (`FeatureModelReader.TryReadFeatureModel<TModel>` of CK.AppIdentity).
 
 ### The templates of parties
 
@@ -156,8 +157,8 @@ This model shows the 3 main types of identity objects:
 - **ApplicationIdentity** is the root object.
 - It holds a collection of **TenantDomains** and a collection of **Remotes**.
 - A **TenantDomain** also holds a collection of **Remotes**.
-- All configurations are issued and expose their `ImmutableConfigurationSection` configuration and
-  a `AssemblyConfiguration` that captures possible "plugins/dynamic extension" assemblies.
+- All configurations keep their `ImmutableConfigurationSection` internal (`ConfigurationPath` for the messages) and
+  expose an `AssemblyConfiguration` that captures possible "plugins/dynamic extension" assemblies.
 
 The "runtime" model is initialized from these configuration objects. It is described by
 [CK.AppIdentity.Abstractions](../CK.AppIdentity.Abstractions/README.md), which depends on this package.

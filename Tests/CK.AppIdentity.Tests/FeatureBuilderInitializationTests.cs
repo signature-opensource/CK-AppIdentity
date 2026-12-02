@@ -481,14 +481,12 @@ public class FeatureBuilderInitializationTests
         var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "FakeDomain/$FakeApp";
-            // A local party can declare "AsymRemote": it has the Remote side (for the remotes added later).
-            c["Local:AsymRemote"] = "true";
             c["Parties:0:PartyName"] = "Other";
             c["Parties:0:Asym"] = "true";
-            // Declaring both names is fine (a "Defaults" applies to the local party and to the remotes).
-            c["Parties:1:PartyName"] = "Both";
-            c["Parties:1:Asym"] = "true";
-            c["Parties:1:AsymRemote"] = "true";
+            // Declaring both names in a "Defaults" is fine: it applies to the local party and to the remotes (the own
+            // keys of a party are checked by FeatureNamesTests).
+            c["Defaults:Asym"] = "false";
+            c["Defaults:AsymRemote"] = "false";
         } ).ShouldNotBeNull();
         var services = new ServiceCollection();
         services.AddApplicationIdentityForTests( c, [side == "Local" ? typeof( LocalAsymFeatureDriver ) : typeof( RemoteAsymFeatureDriver )] );
@@ -503,7 +501,7 @@ public class FeatureBuilderInitializationTests
                 return s.InitializationTask.WaitAsync( cancellation );
             } );
             ( await WaitForLogAsync( logs,
-                "'FakeDomain/$Other/#Dev' declares the 'Asym' feature: 'Asym' is declared in the \"Local\" of a local party that is the feature. The 'Asym' feature is asymmetric: a remote that is the 'Asym' (or that uses the local 'Asym') declares 'AsymRemote'." ) ).ShouldBeTrue();
+                "Invalid \"CK-AppIdentity:Parties:0:Asym\": \"Asym\" is the key of the Local side of the feature 'Asym', a remote declares \"AsymRemote\" (the settings of a local party are in its own \"Local\")." ) ).ShouldBeTrue();
         }
     }
 

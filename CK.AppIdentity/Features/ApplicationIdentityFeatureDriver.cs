@@ -301,9 +301,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
                 if( _models.TryGetValue( p, out _ ) || !IsAllowedFeature( p ) || !IsModelSide( p ) ) continue;
                 var c = GetConfiguration( p );
                 var key = GetFeatureName( p );
-                var collector = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
-                var model = ConfigurationModelReader.TryRead( _model, c.GetFeatureLevels( key ), $"{c.Configuration.Path}:{key}", collector, reserved, lenient );
-                collector.DumpLogs( monitor );
+                var model = FeatureModelReader.Read( monitor, _model, c, key, reserved, lenient );
                 if( model == null ) success = false;
                 else _models.Add( p, model );
             }
@@ -361,8 +359,8 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     }
 
     // Called before the setup of the first registered driver of an asymmetric feature: a remote that declares only "XXX"
-    // is an error ("XXX" is declared by a local party that is the feature). A local party can declare "XXXRemote": its
-    // set contains the Remote side (for the remotes added later).
+    // (its own key is refused by the check of the feature keys, this one sees the "Defaults" too) is an error ("XXX" is
+    // declared by a local party that is the feature).
     internal bool CheckAsymmetricNames( IActivityMonitor monitor, IEnumerable<IParty> parties )
     {
         Throw.DebugAssert( _asymmetric != null );

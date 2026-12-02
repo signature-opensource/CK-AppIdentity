@@ -896,6 +896,65 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                        .ToList();
     }
 
+    /// <summary>
+    /// Gets the kinds of the anchors that this contributor declares (see <see cref="DeclareAnchors"/>): "Party" and "Local"
+    /// (a local party: the root's or a tenant's), "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate",
+    /// "OpenedRemoteTemplate" and "Client" (the clients of the root party).
+    /// </summary>
+    public IEnumerable<string> AnchorKinds => _anchorKinds;
+
+    static readonly string[] _anchorKinds = ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate", "Client"];
+
+    /// <summary>
+    /// Resolves the configuration model of a party component (see <see cref="PartyComponentAnalysis.TryGetModelType"/>)
+    /// and the kind of the anchors where it is read: a symmetric feature in every "Party", the Local side of an
+    /// asymmetric feature in the "Local" parties, its Remote side in the "Remote" ones, a client feature in the "Client"
+    /// anchors, an option where its owner is. The builder declares its secrets and its values per deployment there.
+    /// </summary>
+    /// <param name="configurableType">The configurable type.</param>
+    /// <returns>The model and the kind of its anchors, null for a type without model or that is not a party component.</returns>
+    public (Type Model, string Kind)? ResolveModel( Type configurableType )
+    {
+        var kind = KindOf( configurableType );
+        if( kind == null ) return null;
+        Type? model = null;
+        if( typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( configurableType ) )
+        {
+            for( var b = configurableType.BaseType; b != null && model == null; b = b.BaseType )
+            {
+                if( b.IsGenericType
+                    && (b.GetGenericTypeDefinition() == typeof( ApplicationIdentityFeatureDriver<> )
+                        || b.GetGenericTypeDefinition() == typeof( ApplicationIdentityStaticFeatureDriver<> )) )
+                {
+                    model = b.GetGenericArguments()[0];
+                }
+            }
+        }
+        // An invalid declaration is the engine's error (PartyComponentAnalysis.TryGetModelType).
+        else if( !ConfigurationOwner.TryGet( configurableType, out model, out _ ) ) return null;
+        return model != null ? (model, kind) : null;
+
+        static string? KindOf( Type t )
+        {
+            var owner = t.GetInterfaces()
+                         .Where( i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof( IPartyComponentOption<> ) )
+                         .Select( i => i.GetGenericArguments()[0] )
+                         .FirstOrDefault();
+            if( owner != null ) return KindOf( owner );
+            if( typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) )
+            {
+                // A base driver without attribute: every party.
+                return t.GetCustomAttributes( inherit: false ).OfType<PartyFeatureAttribute>().FirstOrDefault()?.Side switch
+                {
+                    FeatureSide.Local => "Local",
+                    FeatureSide.Remote => "Remote",
+                    _ => "Party"
+                };
+            }
+            return typeof( IPartyComponent ).IsAssignableFrom( t ) ? "Client" : null;
+        }
+    }
+
     /// <inheritdoc />
     public bool OnContributed( IActivityMonitor monitor, AppBuilderContext context )
     {

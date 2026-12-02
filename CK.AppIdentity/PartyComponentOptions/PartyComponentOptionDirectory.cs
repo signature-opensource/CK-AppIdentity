@@ -12,7 +12,8 @@ namespace CK.AppIdentity;
 /// relations and the code that creates them. No runtime reflection.
 /// <para>
 /// The options of an owner are selected from its configuration section and created (<see cref="TryCreate(IActivityMonitor, Type, ImmutableConfigurationSection?, IServiceProvider, out IReadOnlyList{object})"/>),
-/// in their order: an option reads its configuration in its constructor (an <see cref="IConfiguration"/> parameter). A
+/// in their order: an option receives its configuration model (a parameter of its constructor), read along the levels
+/// of its owner's configuration, or nothing (an option without model is declared by <c>true</c> or <c>false</c>). A
 /// feature driver holds the options of each party (see <c>ApplicationIdentityFeatureDriver.GetOptions</c>), a client
 /// feature its own ones.
 /// </para>
@@ -92,7 +93,7 @@ public sealed class PartyComponentOptionDirectory : ISingletonAutoService
 
     /// <summary>
     /// Selects the options of an owner from its configuration section and creates them, in their order (see
-    /// <see cref="PartyComponentOptionInfo.Create(IServiceProvider, IConfiguration?)"/>). An option that can't be created
+    /// <see cref="PartyComponentOptionInfo.Create(IServiceProvider, object?)"/>). An option that can't be created
     /// (an invalid configuration throws) is an error.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
@@ -157,8 +158,32 @@ public sealed class PartyComponentOptionDirectory : ISingletonAutoService
         for( int i = 0; i < result.Length; i++ )
         {
             var (info, configuration) = selected[i];
-            object? arg = configuration;
-            if( info.Model != null )
+            // An option takes its model or nothing.
+            object? arg = null;
+            if( info.Model == null )
+            {
+                // No model, no configuration: a key in its section (at any level) configures nothing.
+                bool valid = true;
+                foreach( var k in findOptionLevels( info.Name ).Where( s => s != null ).SelectMany( s => s!.GetChildren() ) )
+                {
+                    var text = $"Unknown key \"{k.Path}\": the option '{info.Name}' has no configuration model, it is declared by true, false or an empty section.";
+                    if( lenient )
+                    {
+                        monitor.Warn( text + " It is ignored." );
+                    }
+                    else
+                    {
+                        monitor.Error( text );
+                        valid = false;
+                    }
+                }
+                if( !valid )
+                {
+                    success = false;
+                    continue;
+                }
+            }
+            else
             {
                 // The model is read key by key along the levels (a bare "true" has no section at its level).
                 var levels = findOptionLevels( info.Name ).Select( s => s != null && s.Value == null ? s : null ).ToArray();

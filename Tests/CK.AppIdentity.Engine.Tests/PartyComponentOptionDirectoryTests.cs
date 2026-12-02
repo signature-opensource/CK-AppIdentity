@@ -129,10 +129,13 @@ public class PartyComponentOptionDirectoryTests
         compression.OptionType.ShouldBe( typeof( CompressionOption ) );
         var o = compression.Create( auto.Services, null ).ShouldBeOfType<CompressionOption>();
         o.Service.ShouldBeSameAs( auto.Services.GetRequiredService<FakeService>() );
-        // The IConfiguration parameter of its constructor is its configuration.
+        // The configuration model parameter of its constructor is its configuration.
         var main = directory.GetOptions( typeof( FakePartyFeatureDriver ) ).Single( o => o.Name == "Main" );
-        main.Create( auto.Services, null ).ShouldBeOfType<MainOption>().Level.ShouldBe( 1 );
-        main.Create( auto.Services, Section( """{ "Level": 3 }""" ) ).ShouldBeOfType<MainOption>().Level.ShouldBe( 3 );
+        main.Model.ShouldNotBeNull().ModelType.ShouldBe( typeof( MainOptionConfiguration ) );
+        main.Create( auto.Services, new MainOptionConfiguration() ).ShouldBeOfType<MainOption>().Level.ShouldBe( 1 );
+        main.Create( auto.Services, new MainOptionConfiguration { Level = 3 } ).ShouldBeOfType<MainOption>().Level.ShouldBe( 3 );
+        // An option without model receives nothing.
+        compression.Model.ShouldBeNull();
     }
 
     [Test]
@@ -147,8 +150,15 @@ public class PartyComponentOptionDirectoryTests
         {
             directory.TryCreate( TestHelper.Monitor, typeof( FakePartyFeatureDriver ), Section( """{ "Main": { "Level": "high" } }""" ), auto.Services, out created ).ShouldBeFalse();
             created.ShouldBeEmpty();
-            texts.ShouldContain( t => t.StartsWith( "Unable to create the option 'Owner:Main': Level must be an integer, not 'high'." ) );
+            texts.ShouldContain( t => t.Contains( "Owner:Main:Level" ) );
         }
+        // An option without model takes nothing: a key in its section is unknown (a warning when lenient).
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            directory.TryCreate( TestHelper.Monitor, typeof( FakePartyFeatureDriver ), Section( """{ "Header": { "Level": 3 } }""" ), auto.Services, out created ).ShouldBeFalse();
+            texts.ShouldContain( "Unknown key \"Owner:Header:Level\": the option 'Header' has no configuration model, it is declared by true, false or an empty section." );
+        }
+        directory.TryCreate( TestHelper.Monitor, typeof( FakePartyFeatureDriver ), Section( """{ "Header": { "Level": 3 } }""" ), auto.Services, out created, lenient: true ).ShouldBeTrue();
     }
 
     [Test]
@@ -236,9 +246,9 @@ public class PartyComponentOptionDirectoryTests
                                      typeof( Bad.TwoConstructorsOption ) );
         await CheckEngineErrorAsync( "have the same name 'Main'.",
                                      typeof( MainOption ), typeof( Bad.MainOption ) );
-        await CheckEngineErrorAsync( "has more than one IConfiguration parameter: an option has one configuration.",
-                                     typeof( Bad.TwoConfigurationsOption ) );
-        await CheckEngineErrorAsync( "the configuration of an option is a plain IConfiguration.",
+        await CheckEngineErrorAsync( "an option takes its configuration model (an IConfigurationModel) or nothing, never a raw section.",
+                                     typeof( Bad.RawConfigurationOption ) );
+        await CheckEngineErrorAsync( "an option takes its configuration model (an IConfigurationModel) or nothing, never a raw section.",
                                      typeof( Bad.SectionOption ) );
     }
 }

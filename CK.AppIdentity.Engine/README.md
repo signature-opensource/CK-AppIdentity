@@ -40,8 +40,7 @@ the options of the App builder's aspects):
 | An option without its attribute, or with more than one | It must be decorated with the attribute of its kind of owner. |
 | An attribute of another kind of owner (`[PartyClientFeatureOption]` on an option of a feature driver) | Its attribute is the one of another kind of owner. |
 | No public constructor, or more than one | It must have exactly one public constructor. |
-| More than one `IConfiguration` parameter | An option has one configuration. |
-| A parameter of a derived configuration type (`IConfigurationSection`, `ImmutableConfigurationSection`) | The configuration of an option is a plain `IConfiguration`. |
+| An `IConfiguration` parameter (or `IConfigurationSection`, `ImmutableConfigurationSection`) | An option takes its configuration model or nothing, never a raw section. |
 | Two options of an owner with the same name (whatever their namespace) | They have the same name. |
 | A cycle between the options of an owner | Reported by the ResourceSpace. |
 | A requirement outside the options of the owner that is not a feature: a party feature driver, or another client feature for an option of a client feature | An option can require a feature only. |

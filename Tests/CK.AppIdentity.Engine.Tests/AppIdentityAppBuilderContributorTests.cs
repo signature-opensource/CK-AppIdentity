@@ -164,6 +164,26 @@ public class AppIdentityAppBuilderContributorTests
     }
 
     [Test]
+    public void the_kinds_of_the_anchors_are_declared_and_the_models_are_resolved_with_their_kind()
+    {
+        var c = new AppIdentityAppBuilderContributor();
+        // All of them, even the ones that an App may not have: a restriction that names another kind is an error.
+        c.AnchorKinds.ShouldBe( ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate", "Client"], ignoreOrder: true );
+        // A client feature and its option are read in the clients.
+        c.ResolveModel( typeof( Fake.BuildClientFeature ) ).ShouldBe( (typeof( Fake.BuildConfiguration ), "Client") );
+        c.ResolveModel( typeof( Fake.WindowOption ) ).ShouldBe( (typeof( Fake.WindowOptionConfiguration ), "Client") );
+        // An option of a symmetric feature is read in every party, as its feature.
+        c.ResolveModel( typeof( Fake.MainOption ) ).ShouldBe( (typeof( Fake.MainOptionConfiguration ), "Party") );
+        c.ResolveModel( typeof( Modeled.ModeledFeatureDriver ) ).ShouldBe( (typeof( Modeled.ModeledFeatureConfiguration ), "Party") );
+        // The Local side of an asymmetric feature is read in the local parties.
+        c.ResolveModel( typeof( Modeled.AsymLocalDriver ) ).ShouldBe( (typeof( Modeled.ModeledFeatureConfiguration ), "Local") );
+        // No model: nothing to declare.
+        c.ResolveModel( typeof( Fake.FakePartyFeatureDriver ) ).ShouldBeNull();
+        c.ResolveModel( typeof( Fake.CachingOption ) ).ShouldBeNull();
+        c.ResolveModel( typeof( string ) ).ShouldBeNull();
+    }
+
+    [Test]
     public void the_keys_of_the_party_are_projected_in_CK_AppIdentity()
     {
         var context = CreateContext( """

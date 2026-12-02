@@ -27,10 +27,10 @@ public sealed class MainOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
 }
 
-[PartyFeatureOption( "TwoConfigurations" )]
-public sealed class TwoConfigurationsOption : IPartyComponentOption<FakePartyFeatureDriver>
+[PartyFeatureOption( "RawConfiguration" )]
+public sealed class RawConfigurationOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
-    public TwoConfigurationsOption( Microsoft.Extensions.Configuration.IConfiguration a, Microsoft.Extensions.Configuration.IConfiguration b ) { }
+    public RawConfigurationOption( Microsoft.Extensions.Configuration.IConfiguration configuration ) { }
 }
 
 [PartyFeatureOption( "Section" )]

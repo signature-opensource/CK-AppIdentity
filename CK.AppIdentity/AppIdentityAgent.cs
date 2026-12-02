@@ -509,7 +509,8 @@ public sealed partial class AppIdentityAgent : MicroAgent
     // unknown key (a typo that would leave a feature allowed by default on, a setting misplaced at the root of a party
     // instead of its feature's section) is a warning, an error in StrictConfigurationMode.
     // The declarations follow whether their feature is opt-in or opt-out: a redundant true (opt-out) or false (opt-in)
-    // is a warning.
+    // is a warning. A declaration that is not true, false or a section is an error, and so is the key of the other side
+    // of an asymmetric feature in a party's own keys ("XXXRemote" in a "Local", "XXX" in a remote).
     bool CheckFeatureKeys( IActivityMonitor monitor, IEnumerable<IParty> parties )
     {
         var known = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -521,9 +522,32 @@ public sealed partial class AppIdentityAgent : MicroAgent
         Dictionary<string, List<IParty>>? unknown = null;
         Dictionary<(string Key, string Text), List<IParty>>? redundant = null;
         Dictionary<string, List<IParty>>? notMember = null;
+        // The invalid declarations, by their path (a "Defaults" is seen by all the parties below it).
+        var invalid = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
         foreach( var p in parties )
         {
             ApplicationIdentityConfiguration c = p is ILocalParty local ? local.LocalConfiguration : p.Configuration;
+            foreach( var d in _service._builders )
+            {
+                // A declaration is true, false or the section of the feature (a key with a value and keys is a section).
+                if( c.GetFeatureDeclarationSection( d.GetFeatureName( p ) ) is { Value: { } v } s
+                    && !s.GetChildren().Any()
+                    && !string.Equals( v, "true", StringComparison.OrdinalIgnoreCase )
+                    && !string.Equals( v, "false", StringComparison.OrdinalIgnoreCase ) )
+                {
+                    invalid.TryAdd( s.Path, $"Invalid \"{s.Path}\" = '{v}': a feature is declared by true, false or its section." );
+                }
+                // The key of the other side of an asymmetric feature means nothing in a party's own keys (a "Defaults" holds
+                // the keys of all the parties below it): "XXX" is the key of a local party, "XXXRemote" the one of a remote.
+                if( d.IsAsymmetric
+                    && c.Configuration.TryGetSection( p is ILocalParty ? d.FeatureName + "Remote" : d.FeatureName ) is { } other )
+                {
+                    invalid.TryAdd( other.Path,
+                                    p is ILocalParty
+                                        ? $"Invalid \"{other.Path}\": \"{other.Key}\" is the key of the Remote side of the feature '{d.FeatureName}', a local party declares \"{d.FeatureName}\" (a remote declares \"{other.Key}\" on its link)."
+                                        : $"Invalid \"{other.Path}\": \"{other.Key}\" is the key of the Local side of the feature '{d.FeatureName}', a remote declares \"{d.FeatureName}Remote\" (the settings of a local party are in its own \"Local\")." );
+                }
+            }
             foreach( var name in c.GetFeatureKeys() )
             {
                 if( known.Contains( name ) ) continue;
@@ -563,6 +587,11 @@ public sealed partial class AppIdentityAgent : MicroAgent
             }
         }
         bool success = true;
+        foreach( var text in invalid.Values )
+        {
+            monitor.Error( text );
+            success = false;
+        }
         if( notMember != null )
         {
             foreach( var (key, list) in notMember )

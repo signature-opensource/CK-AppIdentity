@@ -8,9 +8,10 @@ namespace CK.AppIdentity;
 /// or of a client feature (decorated with <see cref="PartyClientFeatureOptionAttribute"/>). It applies to its
 /// <typeparamref name="TOwner"/> and to the owners derived from it.
 /// <para>
-/// An option is a plain class (not an auto service) that declares its data: its single public constructor reads its
-/// configuration (its <c>IConfiguration</c> parameter, null when the option is enabled by default or by <c>true</c>) into
-/// typed properties, and throws on an invalid value; its other parameters are services. Its owner creates it and holds it
+/// An option is a plain class (not an auto service) that declares its data: its single public constructor receives its
+/// configuration model (a parameter whose type is an <see cref="IConfigurationModel"/>, read along the levels of its
+/// owner's configuration), or nothing (it is then declared by <c>true</c> or <c>false</c>, a key in its section is
+/// unknown), never a raw section; its other parameters are services. Its owner creates it and holds it
 /// (a feature driver per party, a client feature its own ones). What applying an option means is the owner's: an owner
 /// that acts on its options defines their base.
 /// </para>

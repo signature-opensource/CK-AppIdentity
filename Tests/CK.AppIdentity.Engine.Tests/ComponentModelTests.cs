@@ -96,8 +96,8 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
     [PartyClientFeature( "ModeledClient" )]
     public sealed class ModeledClientFeature : ClientFeature
     {
-        public ModeledClientFeature( PartyClient client, ImmutableConfigurationSection configuration, ModeledClientConfiguration model )
-            : base( client, configuration )
+        public ModeledClientFeature( PartyClient client, ModeledClientConfiguration model )
+            : base( client )
         {
             Model = model;
         }
@@ -107,9 +107,9 @@ namespace CK.AppIdentity.Engine.Tests.Modeled
 
     public sealed class ModeledClientFeatureDriver : ClientFeatureDriver<ModeledClientFeature, ModeledClientConfiguration>
     {
-        protected override ModeledClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration, ModeledClientConfiguration model )
+        protected override ModeledClientFeature? Create( IActivityMonitor monitor, PartyClient client, ModeledClientConfiguration model )
         {
-            return new ModeledClientFeature( client, configuration, model );
+            return new ModeledClientFeature( client, model );
         }
     }
 }

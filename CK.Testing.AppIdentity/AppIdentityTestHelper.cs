@@ -128,7 +128,7 @@ public static class AppIdentityTestHelper
             var info = new PartyComponentOptionInfo( a.Name, t, a.OptOut, [], ( sp, configuration ) =>
             {
                 var args = ctor.GetParameters()
-                               .Select( p => p.ParameterType == typeof( Microsoft.Extensions.Configuration.IConfiguration ) || p.ParameterType == modelType
+                               .Select( p => p.ParameterType == modelType
                                                 ? configuration
                                                 : sp.GetRequiredService( p.ParameterType ) )
                                .ToArray();

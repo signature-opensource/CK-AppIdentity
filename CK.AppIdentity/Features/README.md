@@ -107,9 +107,9 @@ The key is "*XXX*" in the `Local` of a local party (the root or a tenant domain)
   the local party doesn't declare "*XXX*") is an error. `TryGetFeatureRemote` gives this remote.
 - **The Local and the Remote sides can coexist in the same process:** the "*XXX*" of each local party gives its role
   in its tenant domain.
-- **A remote that declares only "*XXX*" is an error** ("*XXX*" is the key of a local party that is the feature): it fails
-  the setup of the feature. Declaring both names is not an error (a "Defaults" applies to the `Local` and to the
-  remotes). A `Local` can declare "*XXXRemote*": the party has the Remote side, for the remotes added later.
+- **The key of the other side is an error in a party's own keys:** "*XXX*" on a remote ("*XXX*" is the key of a local
+  party that is the feature), "*XXXRemote*" in a `Local` (it is the key of a remote). A "Defaults" can declare both
+  names: it applies to the `Local` and to the remotes below it.
 - **A remote added later can be the feature** of a local party that doesn't declare "*XXX*": the Remote side handles it
   like a remote of the initial configuration.
 - **The roles are announced:** the [description of a local party](../README.md#the-description-of-a-party) carries the
@@ -168,6 +168,9 @@ The declarations follow opt-in or opt-out, checked at start (and when a dynamic 
 | opt-in | off | on | off, a warning (redundant) | on, configured |
 | opt-out (`OptOut = true`) | on | on, a warning (redundant) | off | on, configured |
 
+Another value (`"AuthCenter": "yes"`) is an error: a key is `true`, `false` or a section (a key that has a value and keys
+is a section).
+
 **The keys of a party are a closed set:** its own keys (`PublicUrl`, `Assemblies` and `DefaultAssembly` in a `Local`;
 the identity, `Address`, `Assemblies` and `DefaultAssembly` on a remote) or features. The settings of a feature are in
 its section (`"KeyManagement": { "KeyRotationDays": 30 }`), and what a package brings to a feature is an option of the
@@ -201,8 +204,9 @@ A feature driver may have the configuration model of its feature (CK.Configurati
 section, it gets the model of each party, `ApplicationIdentityFeatureDriver<TModel>.GetModel( party )`. Its `[Compile]`
 values are read by the build and burnt: the model gets them from the generated code.
 The model is read before the driver sets the party up (with its options), from the feature's section **key by key along
-the levels** (the party's section, then the one of each "Defaults" above it: `ApplicationIdentityConfiguration.GetFeatureLevels`),
-the names of the options of the feature reserved (an option is a key of its owner's section). The model is closed: an
+the levels** (the party's section, then the one of each "Defaults" above it), the names of the options of the feature
+reserved (an option is a key of its owner's section). The code that needs a model before the drivers run reads it the
+same way: `FeatureModelReader.TryReadFeatureModel<TModel>( configuration, monitor, featureName, optionNames, lenient )`. The model is closed: an
 unknown key, a missing required one or an invalid value is an error (all of them are logged) and the setup fails; a
 party without section gets the defaults of the model. The model of an asymmetric feature is the one of its side: the
 Local side has the model of the local parties ("XXX"), the Remote side the one of the remotes ("XXXRemote"). The engine

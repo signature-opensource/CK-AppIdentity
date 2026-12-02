@@ -19,7 +19,8 @@ namespace CK.Setup;
 /// <list type="bullet">
 ///   <item>An option is a concrete class that implements <see cref="IPartyComponentOption{TOwner}"/> (once), decorated
 ///   with the <see cref="IPartyComponentOptionAttribute"/> of its kind of owner, with one public constructor: its
-///   <see cref="IConfiguration"/> parameter (at most one) is its configuration, the other ones are services.</item>
+///   configuration model parameter (if any) is its configuration, the other ones are services (an
+///   <see cref="IConfiguration"/> parameter is an error: an option takes its model or nothing).</item>
 ///   <item>The owners are the concrete party components of the App to which an option applies (its owner type or a
 ///   type derived from it).</item>
 ///   <item>The island of an owner: its options are the allowed types, the compatible types are the options of an owner
@@ -126,12 +127,6 @@ public sealed class PartyComponentOptionDirectoryEngineAttributeImpl : EngineAtt
                 {
                     if( !first ) provide.Append( ", " );
                     first = false;
-                    // The option's configuration (null when it is enabled by default or by true), not a service.
-                    if( p.ParameterType == typeof( IConfiguration ) )
-                    {
-                        provide.Append( "(global::Microsoft.Extensions.Configuration.IConfiguration?)configuration" );
-                        continue;
-                    }
                     if( modelType != null && p.ParameterType == modelType )
                     {
                         provide.Append( "(" ).Append( modelType.ToGlobalTypeName() ).Append( ")configuration!" );

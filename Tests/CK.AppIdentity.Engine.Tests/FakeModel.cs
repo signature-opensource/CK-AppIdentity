@@ -32,18 +32,21 @@ public sealed class FakeService
 }
 
 // The order: Header (before Main, order only), Main, Compression (after Main, only with it).
-// Main reads its configuration: { "Level": 3 } (1 by default). An invalid level throws.
+// Main has a configuration model: { "Level": 3 } (1 by default).
 [PartyFeatureOption( "Main" )]
 public sealed class MainOption : IPartyComponentOption<FakePartyFeatureDriver>
 {
-    public MainOption( IConfiguration? configuration )
-    {
-        var level = configuration?["Level"];
-        if( level != null && !int.TryParse( level, out _ ) ) Throw.ArgumentException( nameof( configuration ), $"Level must be an integer, not '{level}'." );
-        Level = level != null ? int.Parse( level ) : 1;
-    }
+    public MainOption( MainOptionConfiguration configuration ) => Level = configuration.Level;
 
     public int Level { get; }
+}
+
+/// <summary>
+/// The configuration model of <see cref="MainOption"/>.
+/// </summary>
+public sealed class MainOptionConfiguration : IConfigurationModel
+{
+    public int Level { get; init; } = 1;
 }
 
 [PartyFeatureOption( "Header", OptOut = true ), OptionalRequiredBy<MainOption>]
@@ -93,13 +96,13 @@ public sealed class TracingOption : IPartyComponentOption<FakePartyFeatureDriver
 [PartyClientFeature( "Fake" )]
 public class FakeClientFeature : ClientFeature
 {
-    public FakeClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
+    public FakeClientFeature( PartyClient client ) : base( client ) { }
 }
 
 [PartyClientFeature( "FakeDerived" )]
 public sealed class FakeDerivedClientFeature : FakeClientFeature
 {
-    public FakeDerivedClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
+    public FakeDerivedClientFeature( PartyClient client ) : base( client ) { }
 }
 
 // An option of every FakeClientFeature, and one of the derived feature only, that comes after it.
@@ -119,12 +122,12 @@ public sealed class DerivedOnlyOption : IPartyComponentOption<FakeDerivedClientF
 /// </summary>
 public sealed class FakeClientFeatureDriver : ClientFeatureDriver<FakeClientFeature>
 {
-    protected override FakeClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration ) => new( client, configuration );
+    protected override FakeClientFeature? Create( IActivityMonitor monitor, PartyClient client ) => new( client );
 }
 
 public sealed class FakeDerivedClientFeatureDriver : ClientFeatureDriver<FakeDerivedClientFeature>
 {
-    protected override FakeDerivedClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration ) => new( client, configuration );
+    protected override FakeDerivedClientFeature? Create( IActivityMonitor monitor, PartyClient client ) => new( client );
 }
 
 /// <summary>
@@ -148,7 +151,7 @@ public sealed class BuildConfiguration : IConfigurationModel
 [PartyClientFeature( "Build" )]
 public sealed class BuildClientFeature : ClientFeature, IFakeBuild
 {
-    public BuildClientFeature( PartyClient client, ImmutableConfigurationSection configuration, BuildConfiguration model ) : base( client, configuration )
+    public BuildClientFeature( PartyClient client, BuildConfiguration model ) : base( client )
     {
         Model = model;
     }
@@ -175,14 +178,14 @@ public sealed class WindowOptionConfiguration : IConfigurationModel
 [PartyClientFeature( "OtherBuild" )]
 public sealed class OtherBuildClientFeature : ClientFeature, IFakeBuild
 {
-    public OtherBuildClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
+    public OtherBuildClientFeature( PartyClient client ) : base( client ) { }
 }
 
 [Requires<IFakeBuild>]
 [PartyClientFeature( "Serve" )]
 public sealed class ServeClientFeature : ClientFeature
 {
-    public ServeClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
+    public ServeClientFeature( PartyClient client ) : base( client ) { }
 
     protected override void ContributeDescription( ClientDescriptionBuilder builder ) => builder.RequestPath = "/";
 }
@@ -191,29 +194,29 @@ public sealed class ServeClientFeature : ClientFeature
 [PartyClientFeature( "NeedsFake" )]
 public sealed class NeedsFakeClientFeature : ClientFeature
 {
-    public NeedsFakeClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
+    public NeedsFakeClientFeature( PartyClient client ) : base( client ) { }
 }
 
 public sealed class BuildClientFeatureDriver : ClientFeatureDriver<BuildClientFeature, BuildConfiguration>
 {
-    protected override BuildClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration, BuildConfiguration model ) => new( client, configuration, model );
+    protected override BuildClientFeature? Create( IActivityMonitor monitor, PartyClient client, BuildConfiguration model ) => new( client, model );
 }
 
 public sealed class OtherBuildClientFeatureDriver : ClientFeatureDriver<OtherBuildClientFeature>
 {
-    protected override OtherBuildClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration ) => new( client, configuration );
+    protected override OtherBuildClientFeature? Create( IActivityMonitor monitor, PartyClient client ) => new( client );
 }
 
 public sealed class ServeClientFeatureDriver : ClientFeatureDriver<ServeClientFeature>
 {
     // A feature finds the features that it requires (created before it).
-    protected override ServeClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration )
-        => client.GetFeature<IFakeBuild>() != null ? new( client, configuration ) : null;
+    protected override ServeClientFeature? Create( IActivityMonitor monitor, PartyClient client )
+        => client.GetFeature<IFakeBuild>() != null ? new( client ) : null;
 }
 
 public sealed class NeedsFakeClientFeatureDriver : ClientFeatureDriver<NeedsFakeClientFeature>
 {
-    protected override NeedsFakeClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration ) => new( client, configuration );
+    protected override NeedsFakeClientFeature? Create( IActivityMonitor monitor, PartyClient client ) => new( client );
 }
 
 /// <summary>

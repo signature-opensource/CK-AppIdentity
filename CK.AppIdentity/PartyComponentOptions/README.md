@@ -42,10 +42,11 @@ public sealed class CompressionOption : IPartyComponentOption<FakeFeatureDriver>
   every client derived from it.
 - **Opt-in or opt-out**: an option is opt-in (enabled only when the owner's configuration says so); `OptOut = true`
   makes it opt-out (enabled unless it says `false`), for an option whose "on" is the safe state.
-- **An option declares its data**: its single public constructor reads its configuration, its `IConfiguration`
-  parameter (a plain one, at most one), into typed properties. The configuration is null when the option is enabled by
-  default or by `true`. **An invalid value is an exception**: the configuration is meant to be validated before it is
-  used (by a "configurator"), a bad value at run time is exceptional. The other parameters are services of its owner.
+- **An option takes its model or nothing**: its single public constructor receives its configuration model (a
+  parameter whose type is an `IConfigurationModel`, read key by key along the levels of its owner's configuration: an
+  unknown key or an invalid value is an error before it is created), never a raw section. An option without model is
+  declared by `true` or `false`: a key in its section is unknown (an error, a warning when the configuration is not
+  strict). The other parameters are services of its owner.
 - **An option is not an auto service**: it is created with its owner's party (a feature driver) or with its owner (a
   client feature), and held by it.
 - **Every owner holds its options**: a feature driver holds the options of each party
@@ -60,7 +61,7 @@ public sealed class CompressionOption : IPartyComponentOption<FakeFeatureDriver>
 
 An option may have a configuration model (CK.ConfigurationModel): its constructor takes the model (a parameter whose
 type is a configuration model, an `IConfigurationModel`) instead of an `IConfiguration`. The model is read key by key along the levels of the party (its section in
-the feature's section of the party, then in each `"Defaults"` above it: `ApplicationIdentityConfiguration.GetFeatureSections`),
+the feature's section of the party, then in each `"Defaults"` above it),
 validated, and its errors logged (an invalid model is an error: the option is not created). The engine generates the description of
 the model and its creation (CK.ConfigurationModel.Engine): no reflection at run time; the model must be public. Its
 owner can have a model too ([a feature](../Features/README.md#a-feature-with-a-configuration-model), a client feature):

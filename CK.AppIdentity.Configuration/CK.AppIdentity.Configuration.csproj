@@ -17,6 +17,10 @@
         <InternalsVisibleTo Include="CK.AppIdentity" />
         <InternalsVisibleTo Include="CK.AppIdentity.Abstractions" />
         <InternalsVisibleTo Include="CK.AppIdentity.Tests" />
+        <InternalsVisibleTo Include="CK.AppIdentity.PartyClient" />
+        <InternalsVisibleTo Include="CK.AppIdentity.PartyClient.Tests" />
+        <InternalsVisibleTo Include="CK.AppIdentity.Engine" />
+        <InternalsVisibleTo Include="CK.AppIdentity.Engine.Tests" />
     </ItemGroup>
 
 </Project>

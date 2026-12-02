@@ -101,6 +101,37 @@ public class FeatureNamesTests
         }
     }
 
+    // A declaration is true, false or the section of the feature: another value is an error (it would declare the feature).
+    // The key of an asymmetric feature is "Asym" on a local party and "AsymRemote" on a remote: the key of the other side
+    // in a party's own keys is an error (it means nothing there). A "Defaults" holds the keys of all the parties below it.
+    [TestCase( "Local:OptOut", "yes", ":Local:OptOut\" = 'yes': a feature is declared by true, false or its section" )]
+    [TestCase( "Parties:0:Asym", "true", "\"Asym\" is the key of the Local side of the feature 'Asym'" )]
+    [TestCase( "Local:AsymRemote", "true", "\"AsymRemote\" is the key of the Remote side of the feature 'Asym'" )]
+    [TestCase( "Defaults:AsymRemote", "true", null )]
+    [CancelAfter( 5000 )]
+    public async Task a_declaration_is_a_boolean_or_a_section_with_the_key_of_the_party_side_Async( string key, string value, string? error, CancellationToken cancel )
+    {
+        using var logs = GrandOutput.Default.ShouldNotBeNull().CreateMemoryCollector( 200 );
+        var (sp, s) = await StartAsync( c =>
+        {
+            c[key] = value;
+            c["Defaults:Asym"] = "false";
+        }, cancel );
+        await using( sp )
+        {
+            if( error == null )
+            {
+                await s.InitializationTask.WaitAsync( cancel );
+            }
+            else
+            {
+                await Should.ThrowAsync<CKException>( () => s.InitializationTask.WaitAsync( cancel ) );
+                var texts = await CollectAsync( logs, error );
+                texts.ShouldContain( t => t.Contains( error ) );
+            }
+        }
+    }
+
     [Test]
     [CancelAfter( 5000 )]
     public async Task an_unknown_feature_name_fails_the_start_in_StrictConfigurationMode_Async( CancellationToken cancel )

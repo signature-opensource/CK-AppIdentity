@@ -24,13 +24,10 @@ public abstract class ClientFeature : IPartyClientFeature
     /// Initializes a new client feature.
     /// </summary>
     /// <param name="client">The client of this feature.</param>
-    /// <param name="configuration">Its "Local:PartyClient:{Name}:{FeatureName}" configuration section.</param>
-    protected ClientFeature( PartyClient client, ImmutableConfigurationSection configuration )
+    protected ClientFeature( PartyClient client )
     {
         Throw.CheckNotNullArgument( client );
-        Throw.CheckNotNullArgument( configuration );
         Client = client;
-        Configuration = configuration;
     }
 
     // Set by the PartyClientFeatureDriver once created (from the PartyComponentDirectory).
@@ -48,14 +45,9 @@ public abstract class ClientFeature : IPartyClientFeature
     public string Name => _name ?? Throw.InvalidOperationException<string>( $"The name of the client feature '{GetType().Name}' is set once it is created." );
 
     /// <summary>
-    /// Gets the "Local:PartyClient:{Name}:{FeatureName}" configuration section of this feature.
-    /// </summary>
-    public ImmutableConfigurationSection Configuration { get; }
-
-    /// <summary>
     /// Gets the options of this feature, in their order: the ones of its type (or of a base of it, see
     /// <see cref="PartyClientFeatureOptionAttribute"/>) enabled by its section. They are created once, with the feature: an option
-    /// reads its configuration in its constructor (an invalid one makes the client an error). Applying an option is the
+    /// receives its configuration model in its constructor (an invalid one makes the client an error). Applying an option is the
     /// feature's business.
     /// </summary>
     public IReadOnlyList<object> Options { get; internal set; } = [];

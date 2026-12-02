@@ -46,8 +46,8 @@ public class PartyClientFeatureTests
     [PartyClientFeature( "Served" )]
     public sealed class ServedClientFeature : ClientFeature
     {
-        public ServedClientFeature( PartyClient client, ImmutableConfigurationSection configuration, ServedConfiguration model )
-            : base( client, configuration )
+        public ServedClientFeature( PartyClient client, ServedConfiguration model )
+            : base( client )
         {
             Color = model.Color;
         }
@@ -62,9 +62,9 @@ public class PartyClientFeatureTests
 
     public sealed class ServedClientFeatureDriver : ClientFeatureDriver<ServedClientFeature, ServedConfiguration>
     {
-        protected override ServedClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration, ServedConfiguration model )
+        protected override ServedClientFeature? Create( IActivityMonitor monitor, PartyClient client, ServedConfiguration model )
         {
-            return new ServedClientFeature( client, configuration, model );
+            return new ServedClientFeature( client, model );
         }
     }
 
@@ -74,12 +74,12 @@ public class PartyClientFeatureTests
     [PartyClientFeature( "Tool" )]
     public sealed class ToolClientFeature : ClientFeature
     {
-        public ToolClientFeature( PartyClient client, ImmutableConfigurationSection configuration ) : base( client, configuration ) { }
+        public ToolClientFeature( PartyClient client ) : base( client ) { }
     }
 
     public sealed class ToolClientFeatureDriver : ClientFeatureDriver<ToolClientFeature>
     {
-        protected override ToolClientFeature? Create( IActivityMonitor monitor, PartyClient client, ImmutableConfigurationSection configuration ) => new( client, configuration );
+        protected override ToolClientFeature? Create( IActivityMonitor monitor, PartyClient client ) => new( client );
     }
 
     static IHost BuildHost( Action<MutableConfigurationSection> configure, params Type[] drivers ) => BuildHost( configure, null, drivers );

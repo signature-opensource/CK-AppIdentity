@@ -300,7 +300,7 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
                     continue;
                 }
             }
-            var f = driver.Create( monitor, client, section, model );
+            var f = driver.Create( monitor, client, model );
             if( f == null )
             {
                 success = false;

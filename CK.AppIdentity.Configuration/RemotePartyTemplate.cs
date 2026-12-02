@@ -42,9 +42,19 @@ public sealed class RemotePartyTemplate
     }
 
     /// <summary>
-    /// Gets the unresolved configuration of the template.
+    /// Gets the unresolved configuration of the template. Internal: read through typed readings, never by hand.
     /// </summary>
-    public ImmutableConfigurationSection Configuration => _configuration;
+    internal ImmutableConfigurationSection Configuration => _configuration;
+
+    /// <summary>
+    /// Gets the path of the configuration of the template, for the messages.
+    /// </summary>
+    public string ConfigurationPath => _configuration.Path;
+
+    /// <summary>
+    /// Gets the address of the template (with its placeholders, resolved for each instance), null when it has none.
+    /// </summary>
+    public string? Address => _configuration["Address"];
 
     /// <summary>
     /// Gets the configured instances and the bound of the dynamic ones.

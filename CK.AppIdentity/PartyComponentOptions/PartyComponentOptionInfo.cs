@@ -1,5 +1,4 @@
 using CK.Core;
-using Microsoft.Extensions.Configuration;
 using System;
 using System.Collections.Generic;
 
@@ -19,8 +18,8 @@ public sealed class PartyComponentOptionInfo : IConfigurationOption
     /// <param name="optionType">The option type.</param>
     /// <param name="optOut">Whether the option is opt-out (enabled unless the configuration of its owner turns it off).</param>
     /// <param name="requires">The options without which this one cannot be enabled (its non optional relations).</param>
-    /// <param name="factory">Creates the option from the services of its owner and its configuration (its section, or its model when it has one).</param>
-    /// <param name="model">The description of the option's configuration model (<c>[Configuration&lt;TModel&gt;]</c>), if any.</param>
+    /// <param name="factory">Creates the option from the services of its owner and its configuration model (null when it has none).</param>
+    /// <param name="model">The description of the option's configuration model, if any.</param>
     /// <param name="requiredFeatures">
     /// The features that this option requires (its non optional <c>[Requires]</c> to a party feature driver, or, for
     /// an option of a client feature, to another client feature): it is enabled only when their feature is allowed on
@@ -110,13 +109,11 @@ public sealed class PartyComponentOptionInfo : IConfigurationOption
     public IReadOnlyList<string> Requires { get; }
 
     /// <summary>
-    /// Creates the option: its <see cref="IConfiguration"/> constructor parameter, if any, is its configuration, the other
+    /// Creates the option: its configuration model constructor parameter, if any, is its configuration, the other
     /// ones are resolved from the services of its owner. An invalid configuration is an exception.
     /// </summary>
     /// <param name="services">The owner's services.</param>
-    /// <param name="configuration">
-    /// The option's section in the section of its owner. Null when the option is enabled by default or by <c>true</c>.
-    /// </param>
+    /// <param name="configuration">The option's configuration model, read along the levels of its owner's configuration. Null when it has none.</param>
     /// <returns>The option.</returns>
     public object Create( IServiceProvider services, object? configuration )
     {
@@ -125,9 +122,9 @@ public sealed class PartyComponentOptionInfo : IConfigurationOption
     }
 
     /// <summary>
-    /// Gets the description of the option's configuration model (<c>[Configuration&lt;TModel&gt;]</c>): the option receives
-    /// its model, read key by key along the levels of its owner's configuration. Null when the option reads its
-    /// <see cref="IConfiguration"/>.
+    /// Gets the description of the option's configuration model (designated by a parameter of its constructor): the
+    /// option receives its model, read key by key along the levels of its owner's configuration. Null when the option has
+    /// none: it is declared by <c>true</c> or <c>false</c>, it receives nothing.
     /// </summary>
     public ConfigurationModelDescription? Model { get; }
 

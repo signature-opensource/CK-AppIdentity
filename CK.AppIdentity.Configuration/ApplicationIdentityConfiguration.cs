@@ -33,9 +33,15 @@ public class ApplicationIdentityConfiguration
     }
 
     /// <summary>
-    /// Gets the configuration section for this object.
+    /// Gets the configuration section for this object. Internal: the configuration of a party is read through typed
+    /// readings (the models of its features), never by hand.
     /// </summary>
-    public ImmutableConfigurationSection Configuration => _configuration;
+    internal ImmutableConfigurationSection Configuration => _configuration;
+
+    /// <summary>
+    /// Gets the path of the configuration section of this object, for the messages.
+    /// </summary>
+    public string ConfigurationPath => _configuration.Path;
 
     /// <summary>
     /// Gets the <see cref="AssemblyConfiguration"/> that carries the external allowed assemblies
@@ -64,7 +70,7 @@ public class ApplicationIdentityConfiguration
     /// </summary>
     /// <param name="featureName">The feature name.</param>
     /// <returns>The declaring key or null.</returns>
-    public ImmutableConfigurationSection? GetFeatureDeclarationSection( string featureName )
+    internal ImmutableConfigurationSection? GetFeatureDeclarationSection( string featureName )
     {
         foreach( var level in _featureLevels )
         {
@@ -80,7 +86,7 @@ public class ApplicationIdentityConfiguration
     /// <param name="featureName">The feature name (its key).</param>
     /// <param name="path">The path in the feature's section.</param>
     /// <returns>The section, null when it is not configured.</returns>
-    public ImmutableConfigurationSection? TryGetFeatureSection( string featureName, string path )
+    internal ImmutableConfigurationSection? TryGetFeatureSection( string featureName, string path )
     {
         foreach( var level in _featureLevels )
         {
@@ -97,7 +103,7 @@ public class ApplicationIdentityConfiguration
     /// </summary>
     /// <param name="featureName">The feature name (its key).</param>
     /// <returns>The sections, the nearest first.</returns>
-    public IReadOnlyList<ImmutableConfigurationSection?> GetFeatureLevels( string featureName )
+    internal IReadOnlyList<ImmutableConfigurationSection?> GetFeatureLevels( string featureName )
     {
         var result = new ImmutableConfigurationSection?[_featureLevels.Length];
         for( int i = 0; i < result.Length; i++ )
@@ -116,7 +122,7 @@ public class ApplicationIdentityConfiguration
     /// <param name="featureName">The feature name (its key).</param>
     /// <param name="path">The path in the feature's section.</param>
     /// <returns>The sections, the nearest first.</returns>
-    public IReadOnlyList<ImmutableConfigurationSection?> GetFeatureSections( string featureName, string path )
+    internal IReadOnlyList<ImmutableConfigurationSection?> GetFeatureSections( string featureName, string path )
     {
         var result = new ImmutableConfigurationSection?[_featureLevels.Length];
         for( int i = 0; i < result.Length; i++ ) result[i] = _featureLevels[i].TryGetSection( $"{featureName}:{path}" );
