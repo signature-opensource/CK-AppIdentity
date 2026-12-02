@@ -109,7 +109,9 @@ The key is "*XXX*" in the `Local` of a local party (the root or a tenant domain)
   in its tenant domain.
 - **The key of the other side is an error in a party's own keys:** "*XXX*" on a remote ("*XXX*" is the key of a local
   party that is the feature), "*XXXRemote*" in a `Local` (it is the key of a remote). A "Defaults" can declare both
-  names: it applies to the `Local` and to the remotes below it.
+  names: it applies to the `Local` and to the remotes below it. A remote that inherits "*XXX*" from a "Defaults" without
+  declaring "*XXXRemote*" is an error: its own `"XXX": false` switches it off (false is the only value of the other
+  side's key that a party's own keys accept).
 - **A remote added later can be the feature** of a local party that doesn't declare "*XXX*": the Remote side handles it
   like a remote of the initial configuration.
 - **The roles are announced:** the [description of a local party](../README.md#the-description-of-a-party) carries the

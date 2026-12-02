@@ -510,7 +510,8 @@ public sealed partial class AppIdentityAgent : MicroAgent
     // instead of its feature's section) is a warning, an error in StrictConfigurationMode.
     // The declarations follow whether their feature is opt-in or opt-out: a redundant true (opt-out) or false (opt-in)
     // is a warning. A declaration that is not true, false or a section is an error, and so is the key of the other side
-    // of an asymmetric feature in a party's own keys ("XXXRemote" in a "Local", "XXX" in a remote).
+    // of an asymmetric feature in a party's own keys ("XXXRemote" in a "Local", "XXX" in a remote) unless it is false: it
+    // declares nothing, it switches off the key that a "Defaults" above gives the party.
     bool CheckFeatureKeys( IActivityMonitor monitor, IEnumerable<IParty> parties )
     {
         var known = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -539,8 +540,12 @@ public sealed partial class AppIdentityAgent : MicroAgent
                 }
                 // The key of the other side of an asymmetric feature means nothing in a party's own keys (a "Defaults" holds
                 // the keys of all the parties below it): "XXX" is the key of a local party, "XXXRemote" the one of a remote.
+                // Its false is accepted: it switches off the key that a "Defaults" gives the party.
                 if( d.IsAsymmetric
-                    && c.Configuration.TryGetSection( p is ILocalParty ? d.FeatureName + "Remote" : d.FeatureName ) is { } other )
+                    && c.Configuration.TryGetSection( p is ILocalParty ? d.FeatureName + "Remote" : d.FeatureName ) is { } other
+                    && !(other.Value != null
+                         && !other.GetChildren().Any()
+                         && string.Equals( other.Value, "false", StringComparison.OrdinalIgnoreCase )) )
                 {
                     invalid.TryAdd( other.Path,
                                     p is ILocalParty
