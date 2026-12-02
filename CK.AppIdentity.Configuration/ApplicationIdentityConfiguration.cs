@@ -153,6 +153,19 @@ public class ApplicationIdentityConfiguration
     }
 
     /// <summary>
+    /// Gets whether this party declares a key itself: in its own section (the "Local" of a local party), not through a
+    /// "Defaults" above it. A "Defaults" holds the keys of all the parties below it, so a feature that has no meaning on
+    /// some parties (a feature of a local party on a remote) is refused on its own keys only.
+    /// </summary>
+    /// <param name="key">The key (case insensitive).</param>
+    /// <returns>True when the party's own section has the key.</returns>
+    public bool HasOwnKey( string key )
+    {
+        Throw.CheckNotNullOrEmptyArgument( key );
+        return !_featureLevels.IsDefaultOrEmpty && _featureLevels[0].TryGetSection( key ) != null;
+    }
+
+    /// <summary>
     /// Gets whether a key is a key of this party that is not a feature (<c>PublicUrl</c> of a local party, <c>Address</c>
     /// of a remote, the assemblies...).
     /// </summary>

@@ -99,6 +99,10 @@ public class ConfigurationDefaultsTests
         config.LocalConfiguration.GetFeatureDeclaration( "G" ).ShouldBeNull();
         // The keys of a party are its own ones (PublicUrl...) or features.
         config.LocalConfiguration.GetFeatureKeys().ShouldBe( ["L", "A", "Z"], ignoreOrder: true );
+        // Its own keys are the ones of its section, not the ones of the "Defaults" above it.
+        config.LocalConfiguration.HasOwnKey( "l" ).ShouldBeTrue();
+        config.LocalConfiguration.HasOwnKey( "A" ).ShouldBeFalse();
+        config.HasOwnKey( "A" ).ShouldBeFalse();
 
         var r1 = config.Remotes.Single( r => r.PartyName == "$R1" );
         r1.GetFeatureDeclaration( "A" ).ShouldBe( true );
@@ -115,6 +119,8 @@ public class ConfigurationDefaultsTests
         r2.GetFeatureDeclaration( "Z" ).ShouldBe( true );
 
         var r3 = config.Remotes.Single( r => r.PartyName == "$R3" );
+        r3.HasOwnKey( "A" ).ShouldBeTrue();
+        r3.HasOwnKey( "G" ).ShouldBeFalse();
         r3.GetFeatureDeclaration( "G" ).ShouldBe( true );
         r3.GetFeatureDeclaration( "A" ).ShouldBe( false );
         r3.GetFeatureDeclaration( "Z" ).ShouldBe( false );
