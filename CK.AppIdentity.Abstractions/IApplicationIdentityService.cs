@@ -14,9 +14,77 @@ namespace CK.AppIdentity;
 public interface IApplicationIdentityService : ILocalParty, ISingletonAutoService
 {
     /// <summary>
-    /// Gets the <see cref="ApplicationIdentityServiceConfiguration"/> object.
+    /// Gets the configuration of the application: the "AppIdentity" configurable singleton.
     /// </summary>
-    new ApplicationIdentityServiceConfiguration Configuration { get; }
+    AppIdentityConfiguration Configuration { get; }
+
+    /// <summary>
+    /// Gets whether the configuration is strictly checked: warnings are errors. It is the configured
+    /// <see cref="AppIdentityConfiguration.StrictConfigurationMode"/>, otherwise true except in the "#Dev" environment:
+    /// in development, a configuration can have warnings, in any other environment (typically "#Production") it must be
+    /// perfectly valid.
+    /// </summary>
+    bool StrictConfigurationMode { get; }
+
+    /// <summary>
+    /// Gets the file storage root path (see <see cref="AppIdentityConfiguration.StoreRootPath"/>).
+    /// <para>
+    /// This folder is shared by all applications (parties) that use CK.AppIdentity, run on this computer
+    /// and use the same root. Such installed parties can use <see cref="ILocalParty.LocalFileStore"/> to store
+    /// any application specific data. All installed parties can use <see cref="IParty.SharedFileStore"/> to store
+    /// and share data related to parties.
+    /// </para>
+    /// <para>
+    /// The store holds trust anchors: anyone able to create, delete or rename files in it can repoint the trusted
+    /// identity of a remote. When it is not configured, the store is private (see <see cref="IsPrivateStore"/>):
+    /// it is restricted to the current account, which is anyway the only account that can share it since the default
+    /// root is in the user's profile. In Development, a host that runs from a solution uses the "#Dev/Store" of the solution
+    /// instead (see <see cref="IsDevStore"/>). A relative path (resolved against the content root of the host: a folder of
+    /// the application) is also a private store.
+    /// When configured with a fully qualified path, the store is shared and its permissions are managed by the
+    /// operator: on Unix, folders and files take the owner and group permissions of the root, never the "others" ones
+    /// (use a setgid group root like 2770); on Windows, they inherit the root's ACL as-is. Applications sharing a store
+    /// must run under accounts of this group.
+    /// </para>
+    /// <para>
+    /// A store writable by every local account is reported by a warning (an error in <see cref="StrictConfigurationMode"/>).
+    /// Note that writes in a shared store are not synchronized between processes.
+    /// </para>
+    /// </summary>
+    NormalizedPath StoreRootPath { get; }
+
+    /// <summary>
+    /// Gets whether the store is private: <see cref="StoreRootPath"/> is not configured (or is relative) and the
+    /// store is restricted to the current account. When false, the store is shared and its permissions are
+    /// managed by the operator.
+    /// </summary>
+    bool IsPrivateStore { get; }
+
+    /// <summary>
+    /// Gets whether <see cref="StoreRootPath"/> has been configured with a relative path, resolved against the content
+    /// root of the host: the store is a folder of the application, not the <see cref="AppIdentityConfiguration.DefaultStoreRootPath"/>
+    /// that all the applications of the user share. Such a store is private.
+    /// </summary>
+    bool IsRelativeStore { get; }
+
+    /// <summary>
+    /// Gets whether the store is the "#Dev/Store" of the development solution (see <see cref="AppIdentityConfiguration.DevFolderName"/>):
+    /// the host runs in Development from a solution and doesn't configure its <see cref="StoreRootPath"/>. Such a store is
+    /// private.
+    /// </summary>
+    bool IsDevStore { get; }
+
+    /// <summary>
+    /// Gets how long trashed files (see <c>IFileStore.TryTrash</c>) are kept in the trash bins (see
+    /// <see cref="AppIdentityConfiguration.TrashBinRetention"/>).
+    /// <para>
+    /// The trash bins are purged when the service starts, every 6 hours, when it shuts down and when a party is destroyed.
+    /// </para>
+    /// <para>
+    /// The trash bins may contain trashed trust anchors or keys: this should be kept short.
+    /// </para>
+    /// </summary>
+    TimeSpan TrashBinRetention { get; }
 
     /// <summary>
     /// Raised whenever a new party appears or disappears in <see cref="AllParties"/>.
@@ -39,7 +107,7 @@ public interface IApplicationIdentityService : ILocalParty, ISingletonAutoServic
     /// <summary>
     /// Gets the Opened tenant templates (see <see cref="TenantDomainTemplate"/>): their run-time instances are created by
     /// <see cref="AddTenantInstanceAsync"/>. Each one is a <see cref="TenantDomains"/> item whose
-    /// <see cref="TenantDomainPartyConfiguration.IsDynamicInstance"/> is true, kept in the store by its record (its index,
+    /// <see cref="ITenantDomainParty.IsDynamicInstance"/> is true, kept in the store by its record (its index,
     /// in "-Local/Instance.json") and created again at start.
     /// </summary>
     IReadOnlyList<TenantDomainTemplate> TenantTemplates { get; }

@@ -18,19 +18,19 @@ namespace CK.AppIdentity;
 /// file permissions don't prevent this: folder permissions do. Hence the two modes:
 /// <list type="bullet">
 ///     <item>
-///     A private store (the default <see cref="ApplicationIdentityServiceConfiguration.StoreRootPath"/>)
+///     A private store (the default <see cref="AppIdentityConfiguration.StoreRootPath"/>)
 ///     is owner-only. The root is restricted to the current account (Unix 0700, a protected DACL for
 ///     the current user, SYSTEM and Administrators on Windows), folders are created 0700 and files 0600.
 ///     </item>
 ///     <item>
-///     A shared store (an explicit <see cref="ApplicationIdentityServiceConfiguration.StoreRootPath"/>)
+///     A shared store (an explicit <see cref="AppIdentityConfiguration.StoreRootPath"/>)
 ///     leaves the root permissions to the operator. On Unix, folders and files take the owner and group
 ///     permissions of the root, never the "others" ones, and the root should be setgid (2770) so that
 ///     everything below it belongs to the shared group. On Windows, they inherit the root's ACL as-is.
 ///     </item>
 /// </list>
 /// In both modes, a root writable by every local account is reported by a warning (that fails
-/// the configuration in <see cref="ApplicationIdentityServiceConfiguration.StrictConfigurationMode"/>).
+/// the configuration in <see cref="AppIdentityConfiguration.StrictConfigurationMode"/>).
 /// </para>
 /// <para>
 /// The root has a ".gitignore" file with "*" (written when it is missing): the store is never committed, wherever it

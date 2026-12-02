@@ -17,7 +17,7 @@ namespace CK.AppIdentity.Engine.Tests;
 [TestFixture]
 public class PartyComponentOptionDirectoryTests
 {
-    static readonly Type[] _model = [typeof( PartyComponentOptionDirectory ), typeof( PartyComponentDirectory ), typeof( ApplicationIdentityService ),
+    static readonly Type[] _model = [typeof( PartyComponentOptionDirectory ), typeof( PartyComponentDirectory ), typeof( ApplicationIdentityService ), typeof( AppIdentityConfiguration ),
                                      typeof( FakePartyFeatureDriver ), typeof( MainOption ), typeof( HeaderOption ), typeof( CompressionOption ),
                                      typeof( FakeClientFeature ), typeof( FakeDerivedClientFeature ), typeof( CachingOption ), typeof( DerivedOnlyOption )];
 
@@ -26,11 +26,8 @@ public class PartyComponentOptionDirectoryTests
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
         configuration.FirstBinPath.Types.Add( _model );
         var r = await configuration.RunSuccessfullyAsync();
-        return r.LoadMap().CreateAutomaticServices( services =>
-        {
-            services.AddSingleton<FakeService>();
-            services.AddSingleton( ApplicationIdentityServiceConfiguration.CreateEmpty( "Test", "Options" ) );
-        } );
+        return r.LoadMap().CreateAutomaticServices( startupServices: TestStartup.Create( c => c["FullName"] = "Test/$Options" ),
+                                                    configureServices: services => services.AddSingleton<FakeService>() );
     }
 
     [Test]
@@ -64,13 +61,10 @@ public class PartyComponentOptionDirectoryTests
     public async Task RequiredBy_makes_the_target_require_the_declaring_option_Async()
     {
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
-        configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ), typeof( ApplicationIdentityService ),
+        configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ), typeof( ApplicationIdentityService ), typeof( AppIdentityConfiguration ),
                                               typeof( FakePartyFeatureDriver ), typeof( MainOption ), typeof( TracingOption ) );
         var r = await configuration.RunSuccessfullyAsync();
-        await using var auto = r.LoadMap().CreateAutomaticServices( services =>
-        {
-            services.AddSingleton( ApplicationIdentityServiceConfiguration.CreateEmpty( "Test", "Options" ) );
-        } );
+        await using var auto = r.LoadMap().CreateAutomaticServices( startupServices: TestStartup.Create( c => c["FullName"] = "Test/$Options" ) );
         var options = auto.Services.GetRequiredService<PartyComponentOptionDirectory>().GetOptions( typeof( FakePartyFeatureDriver ) );
         options.Select( o => o.Name ).ShouldBe( ["Tracing", "Main"] );
         // [RequiredBy<MainOption>] on Tracing: Main requires Tracing, Tracing requires nothing.
@@ -90,13 +84,10 @@ public class PartyComponentOptionDirectoryTests
     public async Task an_option_can_require_a_party_feature_Async()
     {
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
-        configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ), typeof( ApplicationIdentityService ),
+        configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ), typeof( ApplicationIdentityService ), typeof( AppIdentityConfiguration ),
                                               typeof( FakePartyFeatureDriver ), typeof( FakeMailFeatureDriver ), typeof( NotifyOption ) );
         var r = await configuration.RunSuccessfullyAsync();
-        await using var auto = r.LoadMap().CreateAutomaticServices( services =>
-        {
-            services.AddSingleton( ApplicationIdentityServiceConfiguration.CreateEmpty( "Test", "Options" ) );
-        } );
+        await using var auto = r.LoadMap().CreateAutomaticServices( startupServices: TestStartup.Create( c => c["FullName"] = "Test/$Options" ) );
         var directory = auto.Services.GetRequiredService<PartyComponentOptionDirectory>();
         var notify = directory.GetOptions( typeof( FakePartyFeatureDriver ) ).ShouldHaveSingleItem();
         // Outside the options of its owner: not a requirement between options, a required party feature.
@@ -167,18 +158,14 @@ public class PartyComponentOptionDirectoryTests
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
         configuration.FirstBinPath.Types.Add( _model );
         var r = await configuration.RunSuccessfullyAsync();
-        await using var auto = r.LoadMap().CreateAutomaticServices( services =>
-        {
-            services.AddSingleton<FakeService>();
-            services.AddSingleton( ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        await using var auto = r.LoadMap().CreateAutomaticServices( startupServices: TestStartup.Create( c =>
             {
                 c["StoreRootPath"] = TestHelper.TestProjectFolder.AppendPart( "OptionsStore" );
                 c["FullName"] = "Test/$OptionsOwner";
                 // Each option is looked up in the party's section, then in the "Defaults" above it.
                 c["Defaults:FakeParty:Main:Level"] = "5";
                 c["Local:FakeParty:Header"] = "false";
-            } ).ShouldNotBeNull() );
-        } );
+            } ), configureServices: services => services.AddSingleton<FakeService>() );
         var party = auto.Services.GetRequiredService<ApplicationIdentityService>();
         await ((IHostedService)party).StartAsync( default );
         await party.InitializationTask;
@@ -196,10 +183,7 @@ public class PartyComponentOptionDirectoryTests
         configuration.FirstBinPath.Types.Add( _model );
         configuration.FirstBinPath.Types.Add( typeof( ModeledOption ) );
         var r = await configuration.RunSuccessfullyAsync();
-        await using var auto = r.LoadMap().CreateAutomaticServices( services =>
-        {
-            services.AddSingleton<FakeService>();
-            services.AddSingleton( ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        await using var auto = r.LoadMap().CreateAutomaticServices( startupServices: TestStartup.Create( c =>
             {
                 c["StoreRootPath"] = TestHelper.TestProjectFolder.AppendPart( "OptionsStore" );
                 c["FullName"] = "Test/$OptionsOwner";
@@ -207,8 +191,7 @@ public class PartyComponentOptionDirectoryTests
                 c["Defaults:FakeParty:Modeled:Name"] = "FromDefaults";
                 c["Defaults:FakeParty:Modeled:Count"] = "2";
                 c["Local:FakeParty:Modeled:Count"] = "4";
-            } ).ShouldNotBeNull() );
-        } );
+            } ), configureServices: services => services.AddSingleton<FakeService>() );
         var party = auto.Services.GetRequiredService<ApplicationIdentityService>();
         await ((IHostedService)party).StartAsync( default );
         await party.InitializationTask;
@@ -225,7 +208,7 @@ public class PartyComponentOptionDirectoryTests
     static async Task CheckEngineErrorAsync( string expected, params Type[] options )
     {
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
-        configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ), typeof( ApplicationIdentityService ), typeof( FakePartyFeatureDriver ), typeof( FakeClientFeature ) );
+        configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ), typeof( ApplicationIdentityService ), typeof( AppIdentityConfiguration ), typeof( FakePartyFeatureDriver ), typeof( FakeClientFeature ) );
         configuration.FirstBinPath.Types.Add( options );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {

@@ -128,6 +128,9 @@ public sealed class FeatureLifetimeContext
         {
             _trampoline.Trampoline.Add( () => CheckAsymmetricNames( d ) && CreateOptions( d ) ? d.SetupAsync( this ) : Task.FromResult( false ) );
         }
+        // All the configured parties have read their configuration: the "Defaults" that nobody read are reported (an
+        // error undoes the setup).
+        _trampoline.Trampoline.Add( () => Task.FromResult( _agent.CheckUnreadDefaults( _monitor ) ) );
         if( described ) _trampoline.Trampoline.Add( () => describer.DescribeInitialAsync( _monitor, locals ) );
         await _trampoline.ExecuteAllAsync( _monitor );
         if( _trampoline.Result == TrampolineResult.TotalSuccess ) return null;

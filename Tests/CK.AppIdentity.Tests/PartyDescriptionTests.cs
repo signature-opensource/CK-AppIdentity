@@ -58,11 +58,12 @@ public class PartyDescriptionTests
 
     static IHost BuildHost( Action<MutableConfigurationSection>? configure = null, params Type[] drivers )
     {
-        var ckApp = new MutableConfigurationSection( "CK-AppIdentity" );
-        ckApp["FullName"] = "Descr/$App";
-        ckApp["Parties:0:PartyName"] = "Remote";
+        var ckApp = new MutableConfigurationSection( "AppIdentity" );
+        // The environment is written: the service resolves its names with the defaults of the host (#Production).
+        ckApp["FullName"] = "Descr/$App/#Dev";
+        ckApp["Remotes:Remote:PartyName"] = "Remote";
         configure?.Invoke( ckApp );
-        var configuration = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, ckApp ).ShouldNotBeNull();
+        var configuration = AppIdentityConfiguration.Create( TestHelper.Monitor, ckApp ).ShouldNotBeNull();
         var builder = Host.CreateEmptyApplicationBuilder( new HostApplicationBuilderSettings { DisableDefaults = true } );
         builder.Services.AddApplicationIdentityForTests( configuration, drivers.Prepend( typeof( TestContributorFeatureDriver ) ) );
         return builder.CKBuild();
@@ -387,7 +388,7 @@ public class PartyDescriptionTests
     [CancelAfter( 10000 )]
     public async Task a_remote_to_which_a_feature_is_relayed_must_announce_it_Async( CancellationToken cancel )
     {
-        using var host = BuildHost( c => c["Parties:0:AsymRemote"] = "true", typeof( FeatureBuilderInitializationTests.RemoteAsymFeatureDriver ) );
+        using var host = BuildHost( c => c["Remotes:Remote:AsymRemote"] = "true", typeof( FeatureBuilderInitializationTests.RemoteAsymFeatureDriver ) );
         await host.StartAsync( cancel );
         var remote = host.Services.GetRequiredService<ApplicationIdentityService>().Remotes.Single();
         remote.SharedFileStore.TryTrash( TestHelper.Monitor, remote.SharedFileStore.FolderPath.AppendPart( "PartyDescription.json" ), immediateDelete: true );

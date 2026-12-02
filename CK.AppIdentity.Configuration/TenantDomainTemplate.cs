@@ -1,27 +1,25 @@
 using CK.Core;
-using Microsoft.Extensions.Configuration;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace CK.AppIdentity;
 
 /// <summary>
-/// A tenant template: an entry of "Parties" with "InstanceCount", "Instances" or "MaxInstanceCount" (see
-/// <see cref="ConfigurationTemplate"/>) whose party name is the last part of its domain (the rule of a tenant domain, on
-/// the names with their placeholders): one tenant domain per instance. The qualifier of its placeholders is
-/// <see cref="QualifierName"/> ("{Tenant.Name}", "{Tenant.Index}") in its inner templates.
+/// A tenant template: an entry of <c>"Tenants"</c> with <c>"InstanceCount"</c>, <c>"Instances"</c> or <c>"MaxInstanceCount"</c>
+/// (see <see cref="ConfigurationTemplate"/>): one tenant domain per instance. Its key is the party name of its instances,
+/// with its placeholders (<c>"Shop-{Name}"</c>). The qualifier of its placeholders is <see cref="QualifierName"/>
+/// (<c>"{Tenant.Name}"</c>, <c>"{Tenant.Index}"</c>) in its inner templates.
 /// <para>
 /// A Closed template is expanded at start: its instances are configured tenant domains. An Opened one
-/// (<see cref="ConfigurationTemplateInstances.IsOpened"/>) is kept (<see cref="ApplicationIdentityServiceConfiguration.TenantTemplates"/>):
-/// its configured instances are expanded, and its run-time instances are created by the application, each one named by its
-/// creator (<see cref="ConfigurationTemplateInstances.CreateDynamic(int, string)"/>): its party is <c>{DomainPrefix}/{Name}/${Name}</c>.
+/// (<see cref="ConfigurationTemplateInstances.IsOpened"/>) is kept: its configured instances are expanded, and its
+/// run-time instances are created by the application, each one named by its creator
+/// (<see cref="ConfigurationTemplateInstances.CreateDynamic(int, string)"/>): its party is <c>{DomainPrefix}/{Name}/${Name}</c>.
 /// </para>
 /// <para>
-/// An Opened tenant template is written with a <c>"DomainName"</c> that ends with <c>"/{Name}"</c> and the
-/// <c>"PartyName"</c> <c>"${Name}"</c> (no "FullName"): the template owns its <see cref="DomainPrefix"/>, no other party of
-/// the System has its domain directly under it.
+/// An Opened tenant template is keyed <c>"{Name}"</c>, with a <c>"DomainName"</c> that ends with <c>"/{Name}"</c> (the
+/// default domain <c>"{the domain of the application}/{Name}"</c> does), not a <c>"FullName"</c>: the template owns its
+/// <see cref="DomainPrefix"/>, no other party of the System has its domain directly under it.
 /// </para>
 /// </summary>
 public sealed class TenantDomainTemplate
@@ -34,40 +32,41 @@ public sealed class TenantDomainTemplate
     // A placeholder of the index of the tenant: "{Tenant.Index}" or "{n+Tenant.Index}".
     static readonly Regex _tenantIndex = new Regex( @"\{(?:-?\d+\+)?Tenant\.Index\}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase );
 
-    readonly ImmutableConfigurationSection _configuration;
-    readonly ImmutableConfigurationSection _partiesSection;
+    readonly TenantConfiguration _configuration;
+    readonly ImmutableConfigurationSection _section;
+    readonly ImmutableConfigurationSection? _lookupParent;
+    readonly AppIdentityModels _models;
     readonly ConfigurationTemplateInstances _instances;
+    readonly string _key;
     readonly string _domainPrefix;
-    readonly string _partyNamePattern;
-    readonly string _inheritedDomainName;
+    readonly string _appDomainName;
     readonly string _environmentName;
 
-    TenantDomainTemplate( ImmutableConfigurationSection configuration,
-                          ImmutableConfigurationSection partiesSection,
+    TenantDomainTemplate( TenantConfiguration configuration,
+                          ImmutableConfigurationSection section,
+                          ImmutableConfigurationSection? lookupParent,
+                          AppIdentityModels models,
                           ConfigurationTemplateInstances instances,
+                          string key,
                           string domainPrefix,
-                          string partyNamePattern,
-                          string inheritedDomainName,
+                          string appDomainName,
                           string environmentName )
     {
         _configuration = configuration;
-        _partiesSection = partiesSection;
+        _section = section;
+        _lookupParent = lookupParent;
+        _models = models;
         _instances = instances;
+        _key = key;
         _domainPrefix = domainPrefix;
-        _partyNamePattern = partyNamePattern;
-        _inheritedDomainName = inheritedDomainName;
+        _appDomainName = appDomainName;
         _environmentName = environmentName;
     }
 
     /// <summary>
-    /// Gets the unresolved configuration of the template. Internal: read through typed readings, never by hand.
+    /// Gets the configuration of the template, with its placeholders.
     /// </summary>
-    internal ImmutableConfigurationSection Configuration => _configuration;
-
-    /// <summary>
-    /// Gets the path of the configuration of the template, for the messages.
-    /// </summary>
-    public string ConfigurationPath => _configuration.Path;
+    public TenantConfiguration Configuration => _configuration;
 
     /// <summary>
     /// Gets the configured instances and the bound of the run-time ones.
@@ -85,7 +84,7 @@ public sealed class TenantDomainTemplate
     /// Gets the party name of the template, with its placeholders: "${Name}". It names the type set of its tenant domains
     /// (one set per template): a tenant domain of this template uses it, never a set found by its own name.
     /// </summary>
-    public string PartyNamePattern => _partyNamePattern;
+    public string PartyNamePattern => '$' + _key;
 
     /// <summary>
     /// Gets the environment of the tenant domains of this template.
@@ -100,127 +99,97 @@ public sealed class TenantDomainTemplate
     public NormalizedPath GetFullName( string name ) => $"{_domainPrefix}/{name}/${name}/{_environmentName}";
 
     /// <summary>
-    /// Creates the configuration of an instance of this template: its placeholders resolved.
+    /// Creates the resolved tenant domain of an instance of this template: its placeholders resolved.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="instance">The instance (a configured or a run-time one).</param>
-    /// <returns>The tenant domain configuration or null on error.</returns>
-    public TenantDomainPartyConfiguration? CreateInstance( IActivityMonitor monitor, ConfigurationInstance instance )
+    /// <returns>The tenant domain or null on error.</returns>
+    internal ResolvedTenant? CreateInstance( IActivityMonitor monitor, ConfigurationInstance instance )
     {
         Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( instance );
-        var collector = new ApplicationIdentityPartyConfiguration.ProcessedConfiguration( new List<TenantDomainPartyConfiguration>(),
-                                                                                          new List<RemotePartyConfiguration>(),
-                                                                                          new List<RemotePartyTemplate>(),
-                                                                                          new List<TenantDomainTemplate>() );
-        var fullNameIndex = new Dictionary<string, ImmutableConfigurationSection>( StringComparer.OrdinalIgnoreCase );
-        if( !ReadInstance( monitor, instance, ref collector, fullNameIndex ) ) return null;
-        return collector.Tenants[^1];
+        return ReadInstance( new PartyReader( monitor, _models ), instance );
     }
 
-    bool ReadInstance( IActivityMonitor monitor,
-                       ConfigurationInstance instance,
-                       ref ApplicationIdentityPartyConfiguration.ProcessedConfiguration collector,
-                       Dictionary<string, ImmutableConfigurationSection> fullNameIndex )
+    ResolvedTenant? ReadInstance( PartyReader reader, ConfigurationInstance instance )
     {
-        var section = ConfigurationTemplate.Instantiate( monitor, _configuration, instance, _partiesSection );
-        if( section == null ) return false;
-        var local = new ApplicationIdentityPartyConfiguration.ProcessedConfiguration( new List<TenantDomainPartyConfiguration>(),
-                                                                                      new List<RemotePartyConfiguration>(),
-                                                                                      new List<RemotePartyTemplate>(),
-                                                                                      new List<TenantDomainTemplate>() );
-        if( !ApplicationIdentityServiceConfiguration.ReadParties( monitor, section, _inheritedDomainName, _environmentName, ref local, fullNameIndex ) )
-        {
-            return false;
-        }
-        if( local.Tenants.Count != 1 || local.Remotes.Count > 0 || local.TenantTemplates.Count > 0 )
-        {
-            monitor.Error( $"The {instance} of the tenant template '{_configuration.Path}' must be a single tenant domain (its \"Parties\" are its remotes)." );
-            return false;
-        }
-        var tenant = local.Tenants[0];
+        var monitor = reader.Monitor;
+        var section = ConfigurationTemplate.Instantiate( monitor, _section, instance, _lookupParent );
+        if( section == null ) return null;
+        var model = reader.ReadModel<TenantConfiguration>( _models.Tenant, section );
+        if( model == null ) return null;
+        if( !ConfigurationTemplate.TryResolve( monitor, _key, section.Path, instance, [], out var key ) ) return null;
+        var tenant = reader.ReadTenant( key, model, section.Path, _appDomainName, _environmentName, this, instance );
+        if( tenant == null ) return null;
         var expected = GetFullName( instance.Name );
-        if( _instances.IsOpened && !tenant.FullName.Path.Equals( expected.Path, StringComparison.OrdinalIgnoreCase ) )
+        if( _instances.IsOpened && !tenant.Names.FullName.Path.Equals( expected.Path, StringComparison.OrdinalIgnoreCase ) )
         {
-            monitor.Error( $"The {instance} of the tenant template '{_configuration.Path}' is '{tenant.FullName}': '{expected}' is expected." );
+            monitor.Error( $"The {instance} of the tenant template '{_section.Path}' is '{tenant.Names.FullName}': '{expected}' is expected." );
+            return null;
+        }
+        return tenant;
+    }
+
+    // Reads a tenant template entry of "Tenants": its configured instances are read into the collector; an Opened one is
+    // also collected (its first run-time instance is checked).
+    internal static bool Read( PartyReader reader,
+                               string key,
+                               TenantConfiguration configuration,
+                               string path,
+                               string appDomainName,
+                               string environmentName,
+                               List<ResolvedTenant> collector,
+                               List<TenantDomainTemplate> templates )
+    {
+        var monitor = reader.Monitor;
+        // The section of the entry: the parent of its "Local" (always read, even missing, when the entry has a section).
+        var section = configuration.Local.Features.Owner is { } local ? PartyReader.GetParent( local ) : null;
+        if( section == null )
+        {
+            monitor.Error( $"The tenant template '{path}' has no configuration section: a template is configured." );
             return false;
         }
-        tenant.SetInstance( this, instance );
-        collector.Tenants.Add( tenant );
-        return true;
-    }
-
-    // The names written by a party section, with their placeholders: its "DomainName" and "PartyName", or the parts of
-    // its "FullName" (a template's names have placeholders: they are not parsed as a full name).
-    static (string? Domain, string? Party) RawNames( IConfigurationSection s )
-    {
-        var full = s["FullName"];
-        if( full != null )
-        {
-            var parts = full.Split( '/' );
-            int iParty = Array.FindIndex( parts, p => p.StartsWith( '$' ) );
-            if( iParty <= 0 ) return (null, null);
-            return (string.Join( '/', parts, 0, iParty ), parts[iParty]);
-        }
-        var party = s["PartyName"];
-        if( party != null && party.Length > 0 && party[0] != '$' ) party = '$' + party;
-        return (s["DomainName"], party);
-    }
-
-    /// <summary>
-    /// Gets whether a template section is a tenant template: its party name (with its placeholders) is the last part of its
-    /// domain and it has no "Address" (the rule of a tenant domain, on the names with their placeholders).
-    /// </summary>
-    /// <param name="section">The template section.</param>
-    /// <returns>True for a tenant template.</returns>
-    public static bool IsTenantTemplate( IConfigurationSection section )
-    {
-        Throw.CheckNotNullArgument( section );
-        if( section["Address"] != null ) return false;
-        var (domain, party) = RawNames( section );
-        if( domain == null || party == null ) return false;
-        var last = domain.AsSpan( domain.LastIndexOf( '/' ) + 1 );
-        return party.AsSpan( 1 ).Equals( last, StringComparison.OrdinalIgnoreCase );
-    }
-
-    // Reads a tenant template entry of "Parties": its configured instances are read into the collector; an Opened one is
-    // also collected (its first run-time instance is checked).
-    internal static bool Read( IActivityMonitor monitor,
-                               ImmutableConfigurationSection partiesSection,
-                               ImmutableConfigurationSection configuration,
-                               ConfigurationTemplateInstances instances,
-                               string domainName,
-                               string environmentName,
-                               ref ApplicationIdentityPartyConfiguration.ProcessedConfiguration collector,
-                               Dictionary<string, ImmutableConfigurationSection> fullNameIndex )
-    {
+        if( !ConfigurationTemplate.TryReadInstances( monitor, section, QualifierName, out var instances ) ) return false;
+        Throw.DebugAssert( instances != null );
         using var gLog = monitor.OpenInfo( instances.IsOpened
-                                            ? $"Tenant template '{configuration.Path}': {instances.Count} configured instance(s), at most {instances.MaxInstanceCount}."
-                                            : $"Tenant template '{configuration.Path}': {instances.Count} instance(s)." );
-        bool success = CheckInnerParties( monitor, configuration );
-        var (rawDomain, rawParty) = RawNames( configuration );
-        Throw.DebugAssert( rawDomain != null && rawParty != null );
+                                            ? $"Tenant template '{path}': {instances.Count} configured instance(s), at most {instances.MaxInstanceCount}."
+                                            : $"Tenant template '{path}': {instances.Count} instance(s)." );
+        bool success = CheckInnerParties( monitor, configuration, path );
+        // The domain with its placeholders.
+        string rawDomain;
+        if( configuration.FullName != null )
+        {
+            var parts = configuration.FullName.Split( '/' );
+            int iParty = Array.FindIndex( parts, p => p.StartsWith( '$' ) );
+            rawDomain = iParty > 0 ? string.Join( '/', parts, 0, iParty ) : configuration.FullName;
+        }
+        else
+        {
+            rawDomain = configuration.DomainName ?? $"{appDomainName}/{key}";
+        }
         string domainPrefix = rawDomain.Contains( '/' ) ? rawDomain.Substring( 0, rawDomain.LastIndexOf( '/' ) ) : string.Empty;
         if( instances.IsOpened )
         {
             // The names of the run-time instances are free: the domain ends with the name, the party is the name.
-            if( configuration["FullName"] != null
-                || !rawDomain.EndsWith( "/{Name}", StringComparison.OrdinalIgnoreCase )
-                || !rawParty.Equals( "${Name}", StringComparison.OrdinalIgnoreCase ) )
+            if( configuration.FullName != null
+                || !key.Equals( "{Name}", StringComparison.OrdinalIgnoreCase )
+                || !rawDomain.EndsWith( "/{Name}", StringComparison.OrdinalIgnoreCase ) )
             {
-                monitor.Error( $"The Opened tenant template '{configuration.Path}' must have a \"DomainName\" that ends with \"/{{Name}}\" and the \"PartyName\" \"${{Name}}\" (not a \"FullName\"): its run-time instances are named by their creator." );
+                monitor.Error( $"The Opened tenant template '{path}' must be keyed \"{{Name}}\" and have a domain that ends with \"/{{Name}}\" (not a \"FullName\"): its run-time instances are named by their creator." );
                 return false;
             }
             if( !CoreApplicationIdentity.IsValidDomainName( domainPrefix ) )
             {
-                monitor.Error( $"The domain of the Opened tenant template '{configuration.Path}' must be under a valid domain: '{domainPrefix}' is not." );
+                monitor.Error( $"The domain of the Opened tenant template '{path}' must be under a valid domain: '{domainPrefix}' is not." );
                 return false;
             }
         }
-        var template = new TenantDomainTemplate( configuration, partiesSection, instances, domainPrefix, rawParty, domainName, environmentName );
+        var template = new TenantDomainTemplate( configuration, section, PartyReader.GetParent( section ), reader.Models, instances, key, domainPrefix, appDomainName, environmentName );
         foreach( var i in instances )
         {
-            success &= template.ReadInstance( monitor, i, ref collector, fullNameIndex );
+            var tenant = template.ReadInstance( reader, i );
+            if( tenant == null ) success = false;
+            else collector.Add( tenant );
         }
         if( !instances.IsOpened ) return success;
         // The run-time instances differ only by their index and their name: the first one is checked.
@@ -229,53 +198,36 @@ public sealed class TenantDomainTemplate
             var check = instances.CreateDynamic( instances.Count + 1, instances.IsConfiguredName( "DynamicCheck" ) ? "DynamicCheckTenant" : "DynamicCheck" );
             if( template.CreateInstance( monitor, check ) == null )
             {
-                monitor.Error( $"Invalid run-time instance of the tenant template '{configuration.Path}'." );
+                monitor.Error( $"Invalid run-time instance of the tenant template '{path}'." );
                 success = false;
             }
         }
-        if( success ) collector.TenantTemplates.Add( template );
+        if( success ) templates.Add( template );
         return success;
     }
 
-    // The parties of a tenant template: a tenant template inside it is an error (one level of tenant templates), and the
-    // name of a party can't use the index of the tenant (it changes with SetTenantIndex: the party would change).
-    static bool CheckInnerParties( IActivityMonitor monitor, IConfigurationSection template )
+    // The name of a remote of a tenant template can't use the index of the tenant (it changes with SetTenantIndex: the
+    // party would change).
+    static bool CheckInnerParties( IActivityMonitor monitor, TenantConfiguration template, string path )
     {
         bool success = true;
-        foreach( var p in template.GetSection( "Parties" ).GetChildren() )
+        foreach( var (key, r) in template.Remotes )
         {
-            success &= Check( monitor, p );
-        }
-        return success;
-
-        static bool Check( IActivityMonitor monitor, IConfigurationSection p )
-        {
-            bool success = true;
-            if( ConfigurationTemplate.IsTemplate( p ) && IsTenantTemplate( p ) )
+            foreach( var (name, v) in new[] { ("key", (string?)key), ("FullName", r.FullName), ("DomainName", r.DomainName), ("PartyName", r.PartyName) } )
             {
-                monitor.Error( $"'{p.Path}' is a tenant template inside a tenant template: a tenant template can't contain another one." );
-                success = false;
-            }
-            foreach( var key in (string[])["FullName", "DomainName", "PartyName"] )
-            {
-                var v = p[key];
                 if( v != null && _tenantIndex.IsMatch( v ) )
                 {
-                    monitor.Error( $"'{p.Path}:{key}' uses the index of the tenant ('{v}'): a party name can't change with the index of its tenant. Use \"{{Tenant.Name}}\"." );
+                    monitor.Error( $"The {name} of '{path}:Remotes:{key}' uses the index of the tenant ('{v}'): a party name can't change with the index of its tenant. Use \"{{Tenant.Name}}\"." );
                     success = false;
                 }
             }
-            foreach( var c in p.GetSection( "Parties" ).GetChildren() )
-            {
-                success &= Check( monitor, c );
-            }
-            return success;
         }
+        return success;
     }
 
     /// <summary>
     /// Overridden to return the domain prefix and the path of the template.
     /// </summary>
     /// <returns>A readable string.</returns>
-    public override string ToString() => $"'{_domainPrefix}/{{Name}}' ({_configuration.Path})";
+    public override string ToString() => $"'{_domainPrefix}/{{Name}}' ({_section.Path})";
 }

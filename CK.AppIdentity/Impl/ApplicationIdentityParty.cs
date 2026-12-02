@@ -17,24 +17,38 @@ namespace CK.AppIdentity;
 public abstract class ApplicationIdentityParty : IParty
 {
     readonly ApplicationIdentityService _appIdentityService;
-    private protected readonly ApplicationIdentityPartyConfiguration _configuration;
+    readonly PartyNames _names;
+    readonly PartyFeatureConfiguration _features;
+    readonly StoreFileSystem _store;
     readonly FileStore _sharedStore;
-    object[] _features;
+    object[] _featureObjects;
     PartyDescription _description;
 
     // The folders of a dynamic party are not created by its constructor: they are created by the agent
     // (see CreateFolders) once the new parties have been checked.
-    internal ApplicationIdentityParty( ApplicationIdentityPartyConfiguration configuration, bool isDynamic, ApplicationIdentityService? appIdentityService )
+    // The root service is its own service: the store is given (its fields are not set yet).
+    internal ApplicationIdentityParty( PartyNames names,
+                                       PartyFeatureConfiguration features,
+                                       StoreFileSystem store,
+                                       bool isDynamic,
+                                       ApplicationIdentityService? appIdentityService )
     {
-        Throw.CheckNotNullArgument( configuration );
         _appIdentityService = appIdentityService ?? (ApplicationIdentityService)this;
-        _configuration = configuration;
-        _features = Array.Empty<object>();
+        _names = names;
+        _features = features;
+        _store = store;
+        _featureObjects = Array.Empty<object>();
         _description = PartyDescription.Empty;
-        _sharedStore = new FileStore( ApplicationIdentityService.Configuration.StoreFileSystem,
-                                      ApplicationIdentityService.ComputeSharedStorePath( configuration.FullName ),
+        _sharedStore = new FileStore( store,
+                                      ApplicationIdentityService.ComputeSharedStorePath( store.Root, names.FullName ),
                                       createFolder: !isDynamic );
     }
+
+    // The configuration of the features of this party (see ApplicationIdentityFeatureDriver).
+    internal PartyFeatureConfiguration FeatureConfiguration => _features;
+
+    // The file system of the store of the application.
+    internal StoreFileSystem Store => _store;
 
     /// <summary>
     /// Creates the folders of this party's stores (and of its remotes for a tenant domain).
@@ -52,19 +66,19 @@ public abstract class ApplicationIdentityParty : IParty
     public ApplicationIdentityService ApplicationIdentityService => _appIdentityService;
 
     /// <inheritdoc />
-    public ApplicationIdentityPartyConfiguration Configuration => _configuration;
+    public string DomainName => _names.DomainName;
 
     /// <inheritdoc />
-    public string DomainName => Configuration.DomainName;
+    public string EnvironmentName => _names.EnvironmentName;
 
     /// <inheritdoc />
-    public string EnvironmentName => Configuration.EnvironmentName;
+    public string PartyName => _names.PartyName;
 
     /// <inheritdoc />
-    public string PartyName => Configuration.PartyName;
+    public NormalizedPath FullName => _names.FullName;
 
-    /// <inheritdoc />
-    public NormalizedPath FullName => Configuration.FullName;
+    // The names of this party (the default domain and environment of its remotes for a local party).
+    internal PartyNames Names => _names;
 
     /// <inheritdoc />
     public PartyDescription Description => _description;
@@ -84,19 +98,19 @@ public abstract class ApplicationIdentityParty : IParty
     }
 
     /// <inheritdoc />
-    public IEnumerable<object> Features => _features;
+    public IEnumerable<object> Features => _featureObjects;
 
     /// <inheritdoc />
     public void AddFeature( object feature )
     {
-        Util.InterlockedAddUnique( ref _features, feature );
+        Util.InterlockedAddUnique( ref _featureObjects, feature );
     }
 
     /// <inheritdoc />
     public T? GetFeature<T>()
     {
         // A plain loop: this is called on per-command paths.
-        foreach( var f in _features )
+        foreach( var f in _featureObjects )
         {
             if( f is T t ) return t;
         }

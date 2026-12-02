@@ -13,7 +13,7 @@ public sealed partial class ApplicationIdentityService
     internal volatile UnloadedTenant[] _unloadedTenants = Array.Empty<UnloadedTenant>();
 
     /// <inheritdoc />
-    public IReadOnlyList<TenantDomainTemplate> TenantTemplates => Configuration.TenantTemplates;
+    public IReadOnlyList<TenantDomainTemplate> TenantTemplates => _resolution.TenantTemplates;
 
     /// <inheritdoc />
     public IReadOnlyList<UnloadedTenant> UnloadedTenants => _unloadedTenants;
@@ -24,7 +24,7 @@ public sealed partial class ApplicationIdentityService
         Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( template );
         Throw.CheckNotNullArgument( name );
-        if( !Configuration.TenantTemplates.Contains( template ) )
+        if( !_resolution.TenantTemplates.Contains( template ) )
         {
             monitor.Error( $"The tenant template {template} is not a template of '{FullName}'." );
             return null;
@@ -60,7 +60,7 @@ public sealed partial class ApplicationIdentityService
             monitor.Error( $"The index {index} is not an index of the run-time instances of the template {template}: {template.Instances.Count + 1} to {template.Instances.MaxInstanceCount}." );
             return false;
         }
-        int? previous = loaded?.Configuration.Instance!.Index;
+        int? previous = loaded?.Instance!.Index;
         if( previous == index ) return true;
         // The destruction is a job of the agent: it is awaited before the move (in the loop).
         if( loaded != null ) await loaded.DestroyAsync().ConfigureAwait( false );
@@ -94,10 +94,10 @@ public sealed partial class ApplicationIdentityService
                             out string name )
     {
         loaded = _domains.FirstOrDefault( d => d.FullName.Path.Equals( fullName.Path, StringComparison.OrdinalIgnoreCase ) );
-        if( loaded != null && loaded.Configuration.IsDynamicInstance && !loaded.IsDestroyed )
+        if( loaded != null && loaded.IsDynamicInstance && !loaded.IsDestroyed )
         {
-            template = loaded.Configuration.Template!;
-            name = loaded.Configuration.Instance!.Name;
+            template = loaded.Template!;
+            name = loaded.Instance!.Name;
             return true;
         }
         loaded = null;

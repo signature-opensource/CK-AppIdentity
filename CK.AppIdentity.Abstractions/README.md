@@ -1,6 +1,6 @@
 # Application identity model
 
-This "running" model is built from the immutable `ApplicationIdentityServiceConfiguration` 
+This "running" model is built from the `AppIdentityConfiguration` of the application, its `"AppIdentity"` section
 (you should first read the [Application identity model configuration](../CK.AppIdentity.Configuration/README.md)
 documentation before this one). This is why this package references `CK.AppIdentity.Configuration`, and not
 the reverse: the model is built from the configuration and nothing else - an identity object exists because a
@@ -19,9 +19,12 @@ holds remotes of its own. `IApplicationIdentityService` is local but owned by no
 `ISingletonAutoService`, so it is resolved rather than constructed.
 
 This model is "totally typed", there is no need for any property to be cast into a more precise
-type (this is why the 3 fundamental objects that are `IRemoteParty`, `ITenantDomainParty`
-and `IApplicationIdentityService` all expose their respective `RemotePartyConfiguration`,
-`TenantDomainPartyConfiguration` and `ApplicationIdentityServiceConfiguration` Configuration property.
+type: `IRemoteParty.Configuration` is its `RemotePartyConfiguration`, `ITenantDomainParty.Configuration` its
+`TenantConfiguration`, `IApplicationIdentityService.Configuration` the `AppIdentityConfiguration` and
+`ILocalParty.LocalConfiguration` the `LocalPartyConfiguration` of a local party (its `"Local"` section). These are what is
+written: the names of the parties are resolved (`IParty.DomainName`, `IParty.PartyName`, `IParty.EnvironmentName`,
+`IParty.FullName`), and the instance of a template has its template and its instance (`IRemoteParty.Template`,
+`IRemoteParty.Instance`, `ITenantDomainParty.Template`, `ITenantDomainParty.Instance`).
 
 The identity of a party across the System is its `FullName`: it is unique, and the keys of the party are bound to it.
 It is the identity of the party when it calls another one, or when it receives a command directly (the caller party of

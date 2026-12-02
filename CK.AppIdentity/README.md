@@ -24,6 +24,11 @@ Three things follow from that signature, and they are the whole shape of the pac
 own identity is the root object rather than an entry inside one. `Parties` are its remotes and tenant
 domains; `AllRemotes` and `AllParties` flatten the tenant domains into one enumeration.
 
+**It resolves its configuration when it is constructed.** It receives the configured `AppIdentityConfiguration` (the
+`"AppIdentity"` singleton) and resolves it in its constructor: the names (with the defaults of the host), the remotes,
+the tenant domains, the instances of the templates and the store. An invalid configuration throws an
+`InvalidOperationException` that lists the errors: an application doesn't run with a broken identity.
+
 **It participates in the host lifecycle.** `IHostedLifecycleService` is the extended interface, not just
 `IHostedService`, which is what lets the identity be fully initialized before anything that depends on
 it starts: `StartingAsync` runs before any plain `IHostedService.StartAsync` in the application.
@@ -65,7 +70,9 @@ guarantees is narrow and worth knowing before reusing it: it always accepts jobs
 ## Adding and destroying at runtime.
 
 A configured party is immutable and cannot be destroyed. A dynamic remote is added to a local party (the root
-or a tenant domain) through the same configuration shape, as a `MutableConfigurationSection` built in code:
+or a tenant domain) through the same configuration shape, a `"Remotes"` section built in code (a
+`MutableConfigurationSection`: the remotes keyed by their party name, `c["Back:Address"] = "..."`), anchored below the
+local party (the `"Defaults"` above it apply):
 
 ```csharp
 Task<IReadOnlyCollection<IRemoteParty>?> AddMultipleRemotesAsync( IActivityMonitor monitor, Action<MutableConfigurationSection> configuration );
@@ -75,7 +82,7 @@ Task<IRemoteParty?> AddRemoteAsync( IActivityMonitor monitor, Action<MutableConf
 Both return null on failure rather than throwing - the monitor carries the reason. Adding several remotes is all or
 nothing: if one fails to be set up, none is added.
 
-The tenant domains are configured (the `Parties` of the root that have a domain), or they are the run-time instances of
+The tenant domains are configured (the `"Tenants"` of the `"AppIdentity"` section), or they are the run-time instances of
 an Opened tenant template (see below): no public API adds a tenant domain from a free configuration.
 
 Destruction is `IOwnedParty.DestroyAsync`, and `SetDestroyed` is its two-phase companion: it marks the
@@ -174,7 +181,7 @@ ordered, possibly-failing steps.
 The "DevRunningStatus" feature ([`DevRunningStatusFeatureDriver`](DevRunningStatus/DevRunningStatusFeatureDriver.cs), a
 static feature allowed by default) writes `DevRunningStatus.json` in the root party's folder of its store
 (`IParty.SharedFileStore`) while the host runs. It does this only when the environment is `#Dev` **and** the store is
-the `#Dev/Store` of the development solution (`ApplicationIdentityServiceConfiguration.IsDevStore`: a host in Development
+the `#Dev/Store` of the development solution (`IApplicationIdentityService.IsDevStore`: a host in Development
 that doesn't configure its `StoreRootPath`).
 Otherwise it is dormant: it checks once and does nothing more. `"DevRunningStatus": false` switches it off.
 - **The file is written** when the host has started (`OnHostStartedAsync`), rewritten after a change (batched over

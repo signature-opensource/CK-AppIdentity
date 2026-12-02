@@ -31,7 +31,7 @@ public class PartyClientOptionsTests
             var configuration = TestHelper.CreateDefaultEngineConfiguration();
             configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ),
                                                   typeof( PartyComponentDirectory ),
-                                                  typeof( ApplicationIdentityService ),
+                                                  typeof( ApplicationIdentityService ), typeof( AppIdentityConfiguration ),
                                                   typeof( PartyClientFeatureDriver ),
                                                   typeof( FakePartyFeatureDriver ),
                                                   typeof( FakeClientFeatureDriver ),
@@ -59,15 +59,12 @@ public class PartyClientOptionsTests
     {
         var map = await GetMapAsync();
         var store = TestHelper.TestProjectFolder.AppendPart( "PartyClientStore" );
-        var services = map.CreateAutomaticServices( services =>
+        var services = map.CreateAutomaticServices( startupServices: TestStartup.Create( c =>
         {
-            services.AddSingleton( ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
-            {
-                c["StoreRootPath"] = store;
-                c["FullName"] = "Test/$OptionsHost";
-                clients( c );
-            } ).ShouldNotBeNull() );
-        } );
+            c["StoreRootPath"] = store;
+            c["FullName"] = "Test/$OptionsHost";
+            clients( c );
+        } ) );
         var party = services.Services.GetRequiredService<ApplicationIdentityService>();
         await ((IHostedService)party).StartAsync( default );
         await party.InitializationTask;
@@ -142,9 +139,9 @@ public class PartyClientOptionsTests
     {
         // DerivedOnly is an option of FakeDerivedClientFeature, not of FakeClientFeature (that has no model): the key is refused.
         var texts = await FailAsync( c => c["Local:PartyClient:A:Fake:DerivedOnly"] = "true" );
-        texts.ShouldContain( t => t.Contains( "Unknown key \"CK-AppIdentity:Local:PartyClient:A:Fake:DerivedOnly\": the client feature 'Fake' has no configuration model" ) );
+        texts.ShouldContain( t => t.Contains( "Unknown key \"AppIdentity:Local:PartyClient:A:Fake:DerivedOnly\": the client feature 'Fake' has no configuration model" ) );
         texts = await FailAsync( c => c["Local:PartyClient:A:Unknown"] = "true" );
-        texts.ShouldContain( t => t.Contains( "Unknown \"CK-AppIdentity:Local:PartyClient:A:Unknown\": the keys of a client are its features" ) );
+        texts.ShouldContain( t => t.Contains( "Unknown \"AppIdentity:Local:PartyClient:A:Unknown\": the keys of a client are its features" ) );
         texts = await FailAsync( c => c["Local:PartyClient:A:Types:0"] = "Some.Type, Some.Assembly" );
         texts.ShouldContain( t => t.Contains( "The client 'A' of 'Test/$OptionsHost" ) && t.Contains( "has no feature." ) );
     }
@@ -173,18 +170,15 @@ public class PartyClientOptionsTests
     {
         // What a desktop application needs before its host starts: the clients that enable an option and its model.
         var map = await GetMapAsync();
-        await using var services = map.CreateAutomaticServices( s =>
+        await using var services = map.CreateAutomaticServices( startupServices: TestStartup.Create( c =>
         {
-            s.AddSingleton( ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
-            {
-                c["StoreRootPath"] = TestHelper.TestProjectFolder.AppendPart( "PartyClientStore" );
-                c["FullName"] = "Test/$OptionsHost";
-                c["Local:PartyClient:App:Build:Window:Title"] = "The title";
-                c["Local:PartyClient:App:Serve"] = "true";
-                c["Local:PartyClient:Other:Build:Window"] = "false";
-                c["Local:PartyClient:Third:Build"] = "true";
-            } ).ShouldNotBeNull() );
-        } );
+            c["StoreRootPath"] = TestHelper.TestProjectFolder.AppendPart( "PartyClientStore" );
+            c["FullName"] = "Test/$OptionsHost";
+            c["Local:PartyClient:App:Build:Window:Title"] = "The title";
+            c["Local:PartyClient:App:Serve"] = "true";
+            c["Local:PartyClient:Other:Build:Window"] = "false";
+            c["Local:PartyClient:Third:Build"] = "true";
+        } ) );
         var driver = services.Services.GetRequiredService<PartyClientFeatureDriver>();
         driver.TryFindOptionModels( TestHelper.Monitor, typeof( WindowOption ), out var found ).ShouldBeTrue();
         var (name, model) = found.ShouldHaveSingleItem();
@@ -205,7 +199,7 @@ public class PartyClientOptionsTests
         }
         // Another key is still unknown.
         var texts = await FailAsync( c => c["Local:PartyClient:App:Build:Nope"] = "1" );
-        texts.ShouldContain( t => t.Contains( "Unknown key 'CK-AppIdentity:Local:PartyClient:App:Build:Nope'" ) );
+        texts.ShouldContain( t => t.Contains( "Unknown key 'AppIdentity:Local:PartyClient:App:Build:Nope'" ) );
     }
 
     [Test]

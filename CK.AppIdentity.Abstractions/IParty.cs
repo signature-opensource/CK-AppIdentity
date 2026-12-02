@@ -9,21 +9,6 @@ namespace CK.AppIdentity;
 public interface IParty
 {
     /// <summary>
-    /// Gets the configuration object.
-    /// <para>
-    /// It can be:
-    /// <list type="bullet">
-    ///  <item>A <see cref="RemotePartyConfiguration"/>.</item>
-    ///  <item>A <see cref="ApplicationIdentityServiceConfiguration"/>.</item>
-    ///  <item>A <see cref="TenantDomainPartyConfiguration"/>.</item>
-    /// </list>
-    /// The <see cref="ApplicationIdentityPartyConfiguration.Configuration"/> immutable configuration section contain any
-    /// possible feature configuration regardless of this object's type or the configuration type.
-    /// </para>
-    /// </summary>
-    ApplicationIdentityPartyConfiguration Configuration { get; }
-
-    /// <summary>
     /// Gets the root application identity service.
     /// </summary>
     IApplicationIdentityService ApplicationIdentityService { get; }

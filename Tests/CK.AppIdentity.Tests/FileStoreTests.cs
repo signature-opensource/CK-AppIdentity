@@ -30,22 +30,22 @@ public class FileStoreTests
         var root = CreateSharedRoot();
         try
         {
-            var defaultConfig = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "Test/$Private" );
+            var defaultConfig = TestConfiguration.Resolve( c => c["FullName"] = "Test/$Private" );
             Throw.DebugAssert( defaultConfig != null );
-            defaultConfig.IsPrivateStore.ShouldBeTrue();
-            defaultConfig.StoreRootPath.ShouldBe( ApplicationIdentityServiceConfiguration.DefaultStoreRootPath );
+            defaultConfig.Store.IsPrivate.ShouldBeTrue();
+            defaultConfig.Store.Root.ShouldBe( AppIdentityConfiguration.DefaultStoreRootPath );
 
-            var explicitConfig = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+            var explicitConfig = TestConfiguration.Resolve( c =>
             {
                 c["FullName"] = "Test/$Shared";
                 c["StoreRootPath"] = root;
             } );
             Throw.DebugAssert( explicitConfig != null );
-            explicitConfig.IsPrivateStore.ShouldBeFalse();
-            explicitConfig.StoreRootPath.ShouldBe( root );
+            explicitConfig.Store.IsPrivate.ShouldBeFalse();
+            explicitConfig.Store.Root.ShouldBe( root );
 
-            ApplicationIdentityServiceConfiguration.CreateEmpty().IsPrivateStore.ShouldBeTrue();
-            ApplicationIdentityServiceConfiguration.CreateEmpty( storeRootPath: root ).IsPrivateStore.ShouldBeFalse();
+            TestConfiguration.Resolve( new AppIdentityConfiguration { FullName = "Test/$Private" } ).ShouldNotBeNull().Store.IsPrivate.ShouldBeTrue();
+            TestConfiguration.Resolve( new AppIdentityConfiguration { FullName = "Test/$Shared", StoreRootPath = root } ).ShouldNotBeNull().Store.IsPrivate.ShouldBeFalse();
         }
         finally
         {
@@ -59,26 +59,26 @@ public class FileStoreTests
         var basePath = CreateSharedRoot();
         try
         {
-            var c = new MutableConfigurationSection( "CK-AppIdentity" );
+            var c = new MutableConfigurationSection( "AppIdentity" );
             c["FullName"] = "Test/$Relative";
             c["StoreRootPath"] = "../#Dev/Store";
-            var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c, basePath: basePath.AppendPart( "Host" ) );
+            var config = TestConfiguration.Resolve( AppIdentityConfiguration.Create( TestHelper.Monitor, c )!, new HostDefaults( null, "#Dev", basePath.AppendPart( "Host" ) ) );
             Throw.DebugAssert( config != null );
-            config.IsPrivateStore.ShouldBeTrue();
-            config.StoreRootPath.ShouldBe( basePath.Combine( "#Dev/Store" ) );
+            config.Store.IsPrivate.ShouldBeTrue();
+            config.Store.Root.ShouldBe( basePath.Combine( "#Dev/Store" ) );
             if( OperatingSystem.IsWindows() )
             {
-                CheckOwnerOnlyAccess( config.StoreRootPath );
+                CheckOwnerOnlyAccess( config.Store.Root );
             }
             else
             {
-                File.GetUnixFileMode( config.StoreRootPath ).ShouldBe( OwnerDirectory );
+                File.GetUnixFileMode( config.Store.Root ).ShouldBe( OwnerDirectory );
             }
             // Without a base path, a relative store is an error.
             using( TestHelper.Monitor.CollectTexts( out var logs ) )
             {
-                ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c ).ShouldBeNull();
-                logs.ShouldContain( "Invalid path 'CK-AppIdentity:StoreRootPath'. '../#Dev/Store' is relative: it requires the content root of the host." );
+                TestConfiguration.Resolve( AppIdentityConfiguration.Create( TestHelper.Monitor, c )! ).ShouldBeNull();
+                logs.ShouldContain( "Invalid path 'AppIdentity:StoreRootPath'. '../#Dev/Store' is relative: it requires the content root of the host." );
             }
         }
         finally
@@ -90,15 +90,15 @@ public class FileStoreTests
     [Test]
     public void private_store_root_is_restricted_to_its_owner()
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "Test/$Private" );
+        var config = TestConfiguration.Resolve( c => c["FullName"] = "Test/$Private" );
         Throw.DebugAssert( config != null );
         if( OperatingSystem.IsWindows() )
         {
-            CheckOwnerOnlyAccess( config.StoreRootPath );
+            CheckOwnerOnlyAccess( config.Store.Root );
         }
         else
         {
-            File.GetUnixFileMode( config.StoreRootPath ).ShouldBe( OwnerDirectory );
+            File.GetUnixFileMode( config.Store.Root ).ShouldBe( OwnerDirectory );
         }
     }
 
@@ -107,7 +107,7 @@ public class FileStoreTests
     {
         var root = TestHelper.TestProjectFolder.Combine( "obj/GitIgnoredStore" );
         if( Directory.Exists( root ) ) Directory.Delete( root, recursive: true );
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "Test/$GitIgnored";
             c["StoreRootPath"] = root;
@@ -118,7 +118,7 @@ public class FileStoreTests
 
         // An existing file is left as-is.
         File.WriteAllText( gitIgnore, "# Mine\n*\n" );
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "Test/$GitIgnored";
             c["StoreRootPath"] = root;
@@ -263,14 +263,16 @@ public class FileStoreTests
     }
 
     [Test]
-    public void CreateEmpty_validates_and_checks_the_store_root()
+    public void the_store_root_is_validated_and_checked()
     {
-        Should.Throw<ArgumentException>( () => ApplicationIdentityServiceConfiguration.CreateEmpty( storeRootPath: "Relative/Store" ) );
+        // Without host (no content root), a relative store is an error.
+        TestConfiguration.Resolve( new AppIdentityConfiguration { FullName = "Test/$Store", StoreRootPath = "Relative/Store" } ).ShouldBeNull();
 
         var root = CreateSharedRoot();
         try
         {
-            ApplicationIdentityServiceConfiguration.CreateEmpty( environmentName: "#Prod", storeRootPath: root ).StrictConfigurationMode.ShouldBeTrue();
+            TestConfiguration.Resolve( new AppIdentityConfiguration { FullName = "Test/$Store/#Prod", StoreRootPath = root } )
+                             .ShouldNotBeNull().StrictConfigurationMode.ShouldBeTrue();
             if( OperatingSystem.IsWindows() )
             {
                 GrantEveryoneWrite( root );
@@ -279,8 +281,9 @@ public class FileStoreTests
             {
                 File.SetUnixFileMode( root, OwnerDirectory | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute );
             }
-            Should.Throw<InvalidOperationException>( () => ApplicationIdentityServiceConfiguration.CreateEmpty( environmentName: "#Prod", storeRootPath: root ) );
-            ApplicationIdentityServiceConfiguration.CreateEmpty( storeRootPath: root ).StrictConfigurationMode.ShouldBeFalse( "#Dev: only a warning." );
+            TestConfiguration.Resolve( new AppIdentityConfiguration { FullName = "Test/$Store/#Prod", StoreRootPath = root } ).ShouldBeNull();
+            TestConfiguration.Resolve( new AppIdentityConfiguration { FullName = "Test/$Store", StoreRootPath = root } )
+                             .ShouldNotBeNull().StrictConfigurationMode.ShouldBeFalse( "#Dev: only a warning." );
         }
         finally
         {
@@ -360,9 +363,9 @@ public class FileStoreTests
             Directory.Delete( root, recursive: true );
         }
 
-        static ApplicationIdentityServiceConfiguration? CreateStrict( string root )
+        static AppIdentityResolution? CreateStrict( string root )
         {
-            return ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+            return TestConfiguration.Resolve( c =>
             {
                 c["FullName"] = "Test/$Shared";
                 c["StoreRootPath"] = root;
@@ -389,15 +392,15 @@ public class FileStoreTests
     static NormalizedPath CreateSharedRoot()
     {
         // Initializes (restricts) the private test store.
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "Test/$Private" ).ShouldNotBeNull();
-        var root = ApplicationIdentityServiceConfiguration.DefaultStoreRootPath.Combine( $"SharedRoots/{Guid.NewGuid()}" );
+        TestConfiguration.Resolve( c => c["FullName"] = "Test/$Private" ).ShouldNotBeNull();
+        var root = AppIdentityConfiguration.DefaultStoreRootPath.Combine( $"SharedRoots/{Guid.NewGuid()}" );
         Directory.CreateDirectory( root );
         return root;
     }
 
     static ApplicationIdentityService CreateService( NormalizedPath? storeRootPath )
     {
-        var config = ApplicationIdentityServiceConfiguration.CreateEmpty( "Test", "FileStore", storeRootPath: storeRootPath );
+        var config = new AppIdentityConfiguration { FullName = "Test/$FileStore", StoreRootPath = storeRootPath?.Path };
         return new ApplicationIdentityService( config, new ServiceCollection().BuildServiceProvider() );
     }
 }

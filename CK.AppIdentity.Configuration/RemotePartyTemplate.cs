@@ -1,15 +1,13 @@
 using CK.Core;
-using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace CK.AppIdentity;
 
 /// <summary>
-/// A remote template: an entry of "Parties" with "InstanceCount", "Instances" or "MaxInstanceCount" (see
-/// <see cref="ConfigurationTemplate"/>), one remote per instance. Its configured instances are expanded at start (they
-/// are in <see cref="ApplicationIdentityServiceConfiguration.Remotes"/> or <see cref="TenantDomainPartyConfiguration.Remotes"/>,
-/// with this template as their <see cref="RemotePartyConfiguration.Template"/>).
+/// A remote template: an entry of <c>"Remotes"</c> with <c>"InstanceCount"</c>, <c>"Instances"</c> or <c>"MaxInstanceCount"</c>
+/// (see <see cref="ConfigurationTemplate"/>), one remote per instance. Its configured instances are expanded at start
+/// (they are remotes of their local party, with this template as their template).
 /// <para>
 /// An Opened template (<see cref="ConfigurationTemplateInstances.IsOpened"/>) also accepts dynamic instances, numbered
 /// after the configured ones up to <see cref="ConfigurationTemplateInstances.MaxInstanceCount"/> and named by their
@@ -19,42 +17,46 @@ namespace CK.AppIdentity;
 /// </summary>
 public sealed class RemotePartyTemplate
 {
-    readonly ImmutableConfigurationSection _configuration;
-    readonly ImmutableConfigurationSection _partiesSection;
+    readonly RemotePartyConfiguration _configuration;
+    readonly ImmutableConfigurationSection _section;
+    readonly ImmutableConfigurationSection? _lookupParent;
+    readonly AppIdentityModels _models;
     readonly ConfigurationTemplateInstances _instances;
+    readonly string _key;
     readonly string _partyNamePattern;
     readonly string _domainName;
     readonly string _environmentName;
 
-    RemotePartyTemplate( ImmutableConfigurationSection configuration,
-                         ImmutableConfigurationSection partiesSection,
+    RemotePartyTemplate( RemotePartyConfiguration configuration,
+                         ImmutableConfigurationSection section,
+                         ImmutableConfigurationSection? lookupParent,
+                         AppIdentityModels models,
                          ConfigurationTemplateInstances instances,
+                         string key,
                          string partyNamePattern,
                          string domainName,
                          string environmentName )
     {
         _configuration = configuration;
-        _partiesSection = partiesSection;
+        _section = section;
+        _lookupParent = lookupParent;
+        _models = models;
         _instances = instances;
+        _key = key;
         _partyNamePattern = partyNamePattern;
         _domainName = domainName;
         _environmentName = environmentName;
     }
 
     /// <summary>
-    /// Gets the unresolved configuration of the template. Internal: read through typed readings, never by hand.
+    /// Gets the configuration of the template, with its placeholders.
     /// </summary>
-    internal ImmutableConfigurationSection Configuration => _configuration;
-
-    /// <summary>
-    /// Gets the path of the configuration of the template, for the messages.
-    /// </summary>
-    public string ConfigurationPath => _configuration.Path;
+    public RemotePartyConfiguration Configuration => _configuration;
 
     /// <summary>
     /// Gets the address of the template (with its placeholders, resolved for each instance), null when it has none.
     /// </summary>
-    public string? Address => _configuration["Address"];
+    public string? Address => _configuration.Address;
 
     /// <summary>
     /// Gets the configured instances and the bound of the dynamic ones.
@@ -75,8 +77,7 @@ public sealed class RemotePartyTemplate
 
     /// <summary>
     /// Finds the dynamic instance that a full name names (its party name is the <see cref="PartyNamePattern"/> resolved
-    /// by a dynamic index within the bound). The configuration of the instance (<see cref="CreateInstance"/>) must then
-    /// have this full name.
+    /// by a dynamic index within the bound). The configuration of the instance must then have this full name.
     /// </summary>
     /// <param name="fullName">The full name of a party.</param>
     /// <returns>The dynamic instance or null.</returns>
@@ -87,104 +88,89 @@ public sealed class RemotePartyTemplate
     }
 
     /// <summary>
-    /// Creates the configuration of an instance of this template: its placeholders resolved.
+    /// Creates the resolved remote of an instance of this template: its placeholders resolved.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="instance">The instance (a configured or a dynamic one).</param>
-    /// <returns>The remote configuration or null on error.</returns>
-    public RemotePartyConfiguration? CreateInstance( IActivityMonitor monitor, ConfigurationInstance instance )
+    /// <returns>The remote or null on error.</returns>
+    internal ResolvedRemote? CreateInstance( IActivityMonitor monitor, ConfigurationInstance instance )
     {
         Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( instance );
-        var collector = new ApplicationIdentityPartyConfiguration.ProcessedConfiguration( new List<TenantDomainPartyConfiguration>(),
-                                                                                          new List<RemotePartyConfiguration>(),
-                                                                                          new List<RemotePartyTemplate>(),
-                                                                                          new List<TenantDomainTemplate>() );
-        var fullNameIndex = new Dictionary<string, ImmutableConfigurationSection>( StringComparer.OrdinalIgnoreCase );
-        if( !ReadInstance( monitor, instance, ref collector, fullNameIndex ) ) return null;
-        if( collector.Tenants.Count > 0 || collector.Remotes.Count != 1 )
-        {
-            monitor.Error( $"The {instance} of the template '{_configuration.Path}' must be a single remote party." );
-            return null;
-        }
-        return collector.Remotes[0];
+        var collector = new List<ResolvedRemote>( 1 );
+        return ReadInstance( new PartyReader( monitor, _models ), instance, collector ) ? collector[0] : null;
     }
 
-    bool ReadInstance( IActivityMonitor monitor,
-                       ConfigurationInstance instance,
-                       ref ApplicationIdentityPartyConfiguration.ProcessedConfiguration collector,
-                       Dictionary<string, ImmutableConfigurationSection> fullNameIndex )
+    bool ReadInstance( PartyReader reader, ConfigurationInstance instance, List<ResolvedRemote> collector )
     {
-        var section = ConfigurationTemplate.Instantiate( monitor, _configuration, instance, _partiesSection );
+        var monitor = reader.Monitor;
+        var section = ConfigurationTemplate.Instantiate( monitor, _section, instance, _lookupParent );
         if( section == null ) return false;
-        int remoteCount = collector.Remotes.Count;
-        if( !ApplicationIdentityServiceConfiguration.ReadParties( monitor, section, _domainName, _environmentName, ref collector, fullNameIndex ) )
-        {
-            return false;
-        }
-        for( int i = remoteCount; i < collector.Remotes.Count; ++i )
-        {
-            collector.Remotes[i].SetInstance( this, instance );
-        }
-        return true;
+        var model = reader.ReadModel<RemotePartyConfiguration>( _models.Remote, section );
+        if( model == null ) return false;
+        if( !ConfigurationTemplate.TryResolve( monitor, _partyNamePattern, section.Path, instance, [], out var partyName ) ) return false;
+        return reader.ReadRemote( _key, model, section.Path, _domainName, _environmentName, partyName, this, instance, collector );
     }
 
-    // Reads a template entry of "Parties": its configured instances are read into the collector; an Opened remote
-    // template is also collected (its first dynamic instance is checked).
-    internal static bool Read( IActivityMonitor monitor,
-                               ImmutableConfigurationSection partiesSection,
-                               ImmutableConfigurationSection configuration,
-                               ConfigurationTemplateInstances instances,
+    // Reads a template entry of "Remotes": its configured instances are read into the collector; an Opened template is
+    // also collected (its first dynamic instance is checked).
+    internal static bool Read( PartyReader reader,
+                               string key,
+                               RemotePartyConfiguration configuration,
+                               string path,
                                string domainName,
                                string environmentName,
-                               ref ApplicationIdentityPartyConfiguration.ProcessedConfiguration collector,
-                               Dictionary<string, ImmutableConfigurationSection> fullNameIndex )
+                               List<ResolvedRemote> collector,
+                               List<RemotePartyTemplate> templates )
     {
-        var pattern = RawPartyName( configuration );
-        if( pattern == null || !ConfigurationTemplate.HasPlaceholder( pattern ) )
+        var monitor = reader.Monitor;
+        var section = configuration.Features.Owner;
+        if( section == null )
         {
-            monitor.Error( $"The party name '{pattern}' of the template '{configuration.Path}' must use the \"{{Name}}\" or \"{{Index}}\" placeholder: its instances are different parties." );
+            monitor.Error( $"The template '{path}' has no configuration section: a template is configured." );
             return false;
         }
-        var template = new RemotePartyTemplate( configuration, partiesSection, instances, pattern, domainName, environmentName );
+        if( !ConfigurationTemplate.TryReadInstances( monitor, section, null, out var instances ) ) return false;
+        Throw.DebugAssert( instances != null );
+        var pattern = RawPartyName( configuration ) ?? '$' + key;
+        if( !ConfigurationTemplate.HasPlaceholder( pattern ) )
+        {
+            monitor.Error( $"The party name '{pattern}' of the template '{path}' must use the \"{{Name}}\" or \"{{Index}}\" placeholder: its instances are different parties." );
+            return false;
+        }
+        var template = new RemotePartyTemplate( configuration, section, PartyReader.GetParent( section ), reader.Models, instances, key, pattern, domainName, environmentName );
         using var gLog = monitor.OpenInfo( instances.IsOpened
-                                            ? $"Party template '{configuration.Path}': {instances.Count} configured instance(s), at most {instances.MaxInstanceCount}."
-                                            : $"Party template '{configuration.Path}': {instances.Count} instance(s)." );
-        int tenantCount = collector.Tenants.Count;
+                                            ? $"Party template '{path}': {instances.Count} configured instance(s), at most {instances.MaxInstanceCount}."
+                                            : $"Party template '{path}': {instances.Count} instance(s)." );
         bool success = true;
         foreach( var i in instances )
         {
-            success &= template.ReadInstance( monitor, i, ref collector, fullNameIndex );
+            success &= template.ReadInstance( reader, i, collector );
         }
         if( !instances.IsOpened ) return success;
-        if( collector.Tenants.Count > tenantCount )
-        {
-            monitor.Error( $"The instances of the Opened template '{configuration.Path}' are tenant domains: a tenant template is recognized by its names (its \"PartyName\" is the last part of its \"DomainName\", with their placeholders)." );
-            return false;
-        }
         // The dynamic instances differ only by their index: the first one is checked.
         if( instances.MaxInstanceCount > instances.Count
             && template.CreateInstance( monitor, instances.CreateDynamic( instances.Count + 1 ) ) == null )
         {
-            monitor.Error( $"Invalid dynamic instance of the template '{configuration.Path}'." );
+            monitor.Error( $"Invalid dynamic instance of the template '{path}'." );
             return false;
         }
-        if( success ) collector.RemoteTemplates.Add( template );
+        if( success ) templates.Add( template );
         return success;
     }
 
-    // The party name written by a party section: its "PartyName", or the party of its "FullName" (a template's name
-    // has placeholders: it is not parsed as a full name).
-    static string? RawPartyName( ImmutableConfigurationSection s )
+    // The party name written by a template: its "PartyName", or the party of its "FullName" (a template's name has
+    // placeholders: it is not parsed as a full name).
+    static string? RawPartyName( RemotePartyConfiguration c )
     {
-        var p = s["PartyName"];
+        var p = c.PartyName;
         if( !string.IsNullOrWhiteSpace( p ) ) return p[0] == '$' ? p : '$' + p;
-        return s["FullName"]?.Split( '/' ).FirstOrDefault( part => part.StartsWith( '$' ) );
+        return c.FullName?.Split( '/' ).FirstOrDefault( part => part.StartsWith( '$' ) );
     }
 
     /// <summary>
     /// Overridden to return the path of the template and its party name.
     /// </summary>
     /// <returns>A readable string.</returns>
-    public override string ToString() => $"'{_partyNamePattern}' ({_configuration.Path})";
+    public override string ToString() => $"'{_partyNamePattern}' ({_section.Path})";
 }

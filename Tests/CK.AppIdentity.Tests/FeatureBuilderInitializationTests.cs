@@ -25,18 +25,18 @@ public class FeatureBuilderInitializationTests
     public async Task without_feature_builders_Async()
     {
         var config = new MutableConfigurationSection( "DontCare" );
-        var ckApp = config.GetMutableSection( "CK-AppIdentity" );
+        var ckApp = config.GetMutableSection( "AppIdentity" );
         ckApp["DomainName"] = "D";
         ckApp["EnvironmentName"] = "#Production";
         ckApp["PartyName"] = "MyApp";
-        ckApp["Parties:0:PartyName"] = "Remote1";
-        ckApp["Parties:1:PartyName"] = "Remote2";
+        ckApp["Remotes:Remote1:PartyName"] = "Remote1";
+        ckApp["Remotes:Remote2:PartyName"] = "Remote2";
         var builder = Host.CreateEmptyApplicationBuilder( new HostApplicationBuilderSettings { DisableDefaults = true } );
         builder.Configuration.Sources.Add( new ChainedConfigurationSource { Configuration = config } );
         builder.Services.AddSingleton<ApplicationIdentityService>();
         builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
 
-        using var app = builder.AddApplicationIdentityServiceConfiguration()
+        using var app = builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration()
                                .CKBuild();
 
         await app.StartAsync();
@@ -215,7 +215,7 @@ public class FeatureBuilderInitializationTests
         }
         builder.Services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( builderTypes ) );
 
-        using var app = builder.AddApplicationIdentityServiceConfiguration()
+        using var app = builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration()
                                .CKBuild();
 
         await app.StartAsync();
@@ -248,7 +248,7 @@ public class FeatureBuilderInitializationTests
 
         var r = await identityService.AddRemoteAsync( TestHelper.Monitor, c =>
         {
-            c["PartyName"] = "SomeDynamicRemote";
+            c["SomeDynamicRemote:PartyName"] = "SomeDynamicRemote";
         } );
         Throw.DebugAssert( r != null );
         CheckOrderFeatureDriver._dynamicSetupCount.ShouldBe( 7 );
@@ -266,7 +266,7 @@ public class FeatureBuilderInitializationTests
     [CancelAfter( 1000 )]
     public async Task duplicate_feature_builders_registration_error_detection_Async( CancellationToken cancellation )
     {
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "FakeDomain/$FakeApp" ).ShouldNotBeNull();
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "FakeDomain/$FakeApp" ).ShouldNotBeNull();
         var services = new ServiceCollection();
         services.AddSingleton( c );
         services.AddSingleton<ApplicationIdentityService>();
@@ -330,7 +330,7 @@ public class FeatureBuilderInitializationTests
     [CancelAfter( 1000 )]
     public async Task alien_implementation_feature_builders_registration_error_detection_Async( CancellationToken cancellation )
     {
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "FakeDomain/$FakeApp" ).ShouldNotBeNull();
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "FakeDomain/$FakeApp" ).ShouldNotBeNull();
         var services = new ServiceCollection();
         services.AddSingleton( c );
         services.AddSingleton<ApplicationIdentityService>();
@@ -387,7 +387,7 @@ public class FeatureBuilderInitializationTests
 
     static ApplicationIdentityService CreateService( Action<MutableConfigurationSection>? configure = null )
     {
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "FakeDomain/$FakeApp";
             configure?.Invoke( c );
@@ -404,10 +404,10 @@ public class FeatureBuilderInitializationTests
         var s = CreateService( c =>
         {
             c["Local:Asym"] = "true";
-            c["Parties:0:PartyName"] = "AllowsTheRemoteName";
-            c["Parties:0:AsymRemote"] = "true";
-            c["Parties:1:PartyName"] = "AllowsTheFeatureName";
-            c["Parties:1:Asym"] = "true";
+            c["Remotes:AllowsTheRemoteName:PartyName"] = "AllowsTheRemoteName";
+            c["Remotes:AllowsTheRemoteName:AsymRemote"] = "true";
+            c["Remotes:AllowsTheFeatureName:PartyName"] = "AllowsTheFeatureName";
+            c["Remotes:AllowsTheFeatureName:Asym"] = "true";
         } );
         var local = new LocalAsymFeatureDriver( s );
         var remote = new RemoteAsymFeatureDriver( s );
@@ -429,9 +429,9 @@ public class FeatureBuilderInitializationTests
         // The local party is not the "Asym": the remote that declares "AsymRemote" is the "Asym".
         s = CreateService( c =>
         {
-            c["Parties:0:PartyName"] = "TheAsym";
-            c["Parties:0:AsymRemote"] = "true";
-            c["Parties:1:PartyName"] = "Other";
+            c["Remotes:TheAsym:PartyName"] = "TheAsym";
+            c["Remotes:TheAsym:AsymRemote"] = "true";
+            c["Remotes:Other:PartyName"] = "Other";
         } );
         remote = new RemoteAsymFeatureDriver( s );
         remote.HasLocalSide.ShouldBeFalse();
@@ -441,13 +441,13 @@ public class FeatureBuilderInitializationTests
         theAsym.ShouldNotBeNull().PartyName.ShouldBe( "$TheAsym" );
 
         // Without any "AsymRemote", there is no feature remote.
-        s = CreateService( c => c["Parties:0:PartyName"] = "R" );
+        s = CreateService( c => c["Remotes:R:PartyName"] = "R" );
         remote = new RemoteAsymFeatureDriver( s );
         remote.TryGetFeatureRemote( TestHelper.Monitor, s, out theAsym ).ShouldBeTrue();
         theAsym.ShouldBeNull();
 
         // A symmetric feature has the same name everywhere.
-        s = CreateService( c => c["Parties:0:PartyName"] = "R" );
+        s = CreateService( c => c["Remotes:R:PartyName"] = "R" );
         var symmetric = new LocalStorageFeatureDriver( s );
         symmetric.IsAsymmetric.ShouldBeFalse();
         symmetric.GetFeatureName( s ).ShouldBe( "LocalStorage" );
@@ -461,8 +461,8 @@ public class FeatureBuilderInitializationTests
         var s = CreateService( c =>
         {
             c["Defaults:AsymRemote"] = "true";
-            c["Parties:0:PartyName"] = "A";
-            c["Parties:1:PartyName"] = "B";
+            c["Remotes:A:PartyName"] = "A";
+            c["Remotes:B:PartyName"] = "B";
         } );
         var remote = new RemoteAsymFeatureDriver( s );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
@@ -478,11 +478,11 @@ public class FeatureBuilderInitializationTests
     [CancelAfter( 2000 )]
     public async Task a_remote_that_declares_XXX_is_an_error_Async( string side, CancellationToken cancellation )
     {
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "FakeDomain/$FakeApp";
-            c["Parties:0:PartyName"] = "Other";
-            c["Parties:0:Asym"] = "true";
+            c["Remotes:Other:PartyName"] = "Other";
+            c["Remotes:Other:Asym"] = "true";
             // Declaring both names in a "Defaults" is fine: it applies to the local party and to the remotes (the own
             // keys of a party are checked by FeatureNamesTests).
             c["Defaults:Asym"] = "false";
@@ -501,7 +501,7 @@ public class FeatureBuilderInitializationTests
                 return s.InitializationTask.WaitAsync( cancellation );
             } );
             ( await WaitForLogAsync( logs,
-                "Invalid \"CK-AppIdentity:Parties:0:Asym\": \"Asym\" is the key of the Local side of the feature 'Asym', a remote declares \"AsymRemote\" (the settings of a local party are in its own \"Local\")." ) ).ShouldBeTrue();
+                "Invalid \"AppIdentity:Remotes:Other:Asym\": \"Asym\" is the key of the Local side of the feature 'Asym', a remote declares \"AsymRemote\" (the settings of a local party are in its own \"Local\")." ) ).ShouldBeTrue();
         }
     }
 
@@ -531,7 +531,7 @@ public class FeatureBuilderInitializationTests
     [Test]
     public void a_driver_that_is_not_in_the_directory_is_an_error()
     {
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "FakeDomain/$FakeApp" ).ShouldNotBeNull();
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "FakeDomain/$FakeApp" ).ShouldNotBeNull();
         var s = new ApplicationIdentityService( c, AppIdentityTestHelper.CreateServiceProvider( typeof( LocalStorageFeatureDriver ) ) );
         Should.Throw<InvalidOperationException>( () => new LocalAsymFeatureDriver( s ) )
               .Message.ShouldContain( "is not a party component of the application" );

@@ -73,10 +73,10 @@ sealed class PartyDescriber
     static bool TryReadPublicUrl( IActivityMonitor monitor, ILocalParty local, out Uri? url )
     {
         url = null;
-        var value = local.LocalConfiguration.Configuration[ApplicationIdentityLocalConfiguration.PublicUrlKey];
+        var value = local.LocalConfiguration.PublicUrl;
         if( value == null ) return true;
         if( PartyDescription.TryParsePublicUrl( value, out url, out var error ) ) return true;
-        monitor.Error( $"Invalid \"Local:{ApplicationIdentityLocalConfiguration.PublicUrlKey}\" of '{local.FullName}': {error}" );
+        monitor.Error( $"Invalid \"{((LocalParty)local).FeatureConfiguration.Path}:PublicUrl\" of '{local.FullName}': {error}" );
         return false;
     }
 

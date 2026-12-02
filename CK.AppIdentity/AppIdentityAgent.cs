@@ -443,7 +443,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
                                                 ? instances.CreateDynamic( instances.Count + 1 )
                                                 : instances[0] );
         if( probe == null ) yield break;
-        var parent = _service.ComputeSharedStorePath( probe.FullName ).RemoveLastPart();
+        var parent = _service.ComputeSharedStorePath( probe.Names.FullName ).RemoveLastPart();
         if( !Directory.Exists( parent ) ) yield break;
         foreach( var d in Directory.GetDirectories( parent ) )
         {
@@ -473,17 +473,17 @@ public sealed partial class AppIdentityAgent : MicroAgent
                     if( !instances.IsDynamicIndex( index ) )
                     {
                         monitor.Warn( $"'{folder}' pins the identity of the instance {index} of the template {t}, above its \"{ConfigurationTemplate.MaxInstanceCountKey}\" ({instances.MaxInstanceCount}): the pins are trashed." );
-                        LocalParty.TrashTrustFiles( monitor, new FileStore( _service.Configuration.StoreFileSystem, folder, createFolder: false ) );
+                        LocalParty.TrashTrustFiles( monitor, new FileStore( _service.Store, folder, createFolder: false ) );
                         continue;
                     }
                     var c = t.CreateInstance( monitor, instances.CreateDynamic( index ) );
                     if( c == null
-                        || _service.ComputeSharedStorePath( c.FullName ) != folder
-                        || local.Remotes.Any( r => r.FullName.Path.Equals( c.FullName.Path, StringComparison.OrdinalIgnoreCase ) ) )
+                        || _service.ComputeSharedStorePath( c.Names.FullName ) != folder
+                        || local.Remotes.Any( r => r.FullName.Path.Equals( c.Names.FullName.Path, StringComparison.OrdinalIgnoreCase ) ) )
                     {
                         continue;
                     }
-                    using( monitor.OpenInfo( $"Creating the approved dynamic instance '{c.FullName}' of the template {t}." ) )
+                    using( monitor.OpenInfo( $"Creating the approved dynamic instance '{c.Names.FullName}' of the template {t}." ) )
                     {
                         var r = new RemoteParty( c, local, true );
                         if( !await DoInitializeDynamicPartiesAsync( monitor, new AddedDynamicParties( new[] { r }, Array.Empty<TenantDomainParty>() ) ).ConfigureAwait( false ) )
@@ -504,10 +504,11 @@ public sealed partial class AppIdentityAgent : MicroAgent
         }
     }
 
-    // The keys of a party (and of the "Defaults" above it) are its own keys or features: a feature key must be the name
-    // of a registered feature (FeatureName, and FeatureName + "Remote" for an asymmetric feature), case insensitive. An
-    // unknown key (a typo that would leave a feature allowed by default on, a setting misplaced at the root of a party
-    // instead of its feature's section) is a warning, an error in StrictConfigurationMode.
+    // The own feature keys of a party (the keys that its model doesn't describe) must be the name of a registered feature
+    // (FeatureName, and FeatureName + "Remote" for an asymmetric feature), case insensitive. An unknown key (a typo that
+    // would leave a feature allowed by default on, a setting misplaced at the root of a party instead of its feature's
+    // section) is a warning, an error in StrictConfigurationMode. The keys of the "Defaults" are checked once, at the end
+    // of the setup, by their accesses (see CheckUnreadDefaults).
     // The declarations follow whether their feature is opt-in or opt-out: a redundant true (opt-out) or false (opt-in)
     // is a warning. A declaration that is not true, false or a section is an error, and so is the key of the other side
     // of an asymmetric feature in a party's own keys ("XXXRemote" in a "Local", "XXX" in a remote) unless it is false: it
@@ -527,11 +528,11 @@ public sealed partial class AppIdentityAgent : MicroAgent
         var invalid = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
         foreach( var p in parties )
         {
-            ApplicationIdentityConfiguration c = p is ILocalParty local ? local.LocalConfiguration : p.Configuration;
+            var c = ((ApplicationIdentityParty)p).FeatureConfiguration;
             foreach( var d in _service._builders )
             {
                 // A declaration is true, false or the section of the feature (a key with a value and keys is a section).
-                if( c.GetFeatureDeclarationSection( d.GetFeatureName( p ) ) is { Value: { } v } s
+                if( c.GetDeclaration( d.GetFeatureName( p ) ) is { Value: { } v } s
                     && !s.GetChildren().Any()
                     && !string.Equals( v, "true", StringComparison.OrdinalIgnoreCase )
                     && !string.Equals( v, "false", StringComparison.OrdinalIgnoreCase ) )
@@ -542,7 +543,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
                 // the keys of all the parties below it): "XXX" is the key of a local party, "XXXRemote" the one of a remote.
                 // Its false is accepted: it switches off the key that a "Defaults" gives the party.
                 if( d.IsAsymmetric
-                    && c.Configuration.TryGetSection( p is ILocalParty ? d.FeatureName + "Remote" : d.FeatureName ) is { } other
+                    && c.TryGetOwn( p is ILocalParty ? d.FeatureName + "Remote" : d.FeatureName ) is { } other
                     && !(other.Value != null
                          && !other.GetChildren().Any()
                          && string.Equals( other.Value, "false", StringComparison.OrdinalIgnoreCase )) )
@@ -553,7 +554,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
                                         : $"Invalid \"{other.Path}\": \"{other.Key}\" is the key of the Local side of the feature '{d.FeatureName}', a remote declares \"{d.FeatureName}Remote\" (the settings of a local party are in its own \"Local\")." );
                 }
             }
-            foreach( var name in c.GetFeatureKeys() )
+            foreach( var name in c.OwnKeys )
             {
                 if( known.Contains( name ) ) continue;
                 unknown ??= new Dictionary<string, List<IParty>>( StringComparer.OrdinalIgnoreCase );
@@ -564,7 +565,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
             // asymmetric feature read the same key ("XXXRemote" on a remote): one of them must be a member.
             foreach( var g in _service._builders.GroupBy( d => d.GetFeatureName( p ), StringComparer.OrdinalIgnoreCase ) )
             {
-                var declaration = c.GetFeatureDeclarationSection( g.Key );
+                var declaration = c.GetDeclaration( g.Key );
                 if( declaration != null
                     && !string.Equals( declaration.Value, "false", StringComparison.OrdinalIgnoreCase )
                     && !g.Any( d => d.IsMember( p ) ) )
@@ -577,7 +578,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
             foreach( var d in _service._builders )
             {
                 var key = d.GetFeatureName( p );
-                var declaration = c.GetFeatureDeclarationSection( key );
+                var declaration = c.GetDeclaration( key );
                 if( declaration == null || !d.IsMember( p ) ) continue;
                 var value = declaration.Value;
                 if( value == null ) continue;
@@ -613,7 +614,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
             }
         }
         if( unknown == null ) return success;
-        bool strict = _service.Configuration.StrictConfigurationMode;
+        bool strict = _service.StrictConfigurationMode;
         var knownNames = known.Order( StringComparer.Ordinal ).Concatenate( "', '" );
         foreach( var (name, list) in unknown )
         {
@@ -622,6 +623,121 @@ public sealed partial class AppIdentityAgent : MicroAgent
             else monitor.Warn( text );
         }
         return success && !strict;
+    }
+
+    // At the end of the setup of the configured parties: the values of the "Defaults" of the "AppIdentity" section that
+    // no reading accessed. The Opened templates have no party yet: a probe instance of each one reads its configuration
+    // first, as its instances will. The first key below its "Defaults" says what an unread value is:
+    //  - a key that a party can't take from a "Defaults" (its public URL, its address, its names, its instances): an error;
+    //  - an unknown feature, or an unknown key of a feature: a warning, an error in StrictConfigurationMode;
+    //  - another key: a warning (every party below it overrides it, or no party has its feature).
+    internal bool CheckUnreadDefaults( IActivityMonitor monitor )
+    {
+        var root = PartyReader.GetParent( _service.FeatureConfiguration.Anchor );
+        if( root == null ) return true;
+        if( _service._builders.Count > 0 ) ProbeTemplates();
+        var unread = _service.FeatureConfiguration.Tracker.GetUnaccessedDefaults( root );
+        if( unread.Count == 0 ) return true;
+        bool strict = _service.StrictConfigurationMode;
+        bool success = true;
+        var models = _service.Resolution.Models;
+        var local = models.Tenant.Find( "Local" )?.Model;
+        foreach( var path in unread )
+        {
+            var keys = KeysBelowDefaults( path );
+            var first = keys[0];
+            var partyKey = models.Remote.Find( first ) ?? local?.Find( first );
+            if( partyKey != null && partyKey.Kind != ConfigurationPropertyKind.Slots )
+            {
+                if( partyKey.IsNoDefaults )
+                {
+                    monitor.Error( $"Invalid \"{path}\": '{partyKey.Name}' is the value of one party, a \"Defaults\" can't set it." );
+                    success = false;
+                }
+                else
+                {
+                    monitor.Warn( $"\"{path}\" is never read: every party below it sets its '{partyKey.Name}'." );
+                }
+                continue;
+            }
+            var drivers = _service._builders.Where( d => d.GetFeatureNames().Contains( first, StringComparer.OrdinalIgnoreCase ) ).ToList();
+            string? problem = null;
+            if( drivers.Count == 0 )
+            {
+                var names = _service._builders.SelectMany( d => d.GetFeatureNames() ).Distinct( StringComparer.OrdinalIgnoreCase ).Order( StringComparer.Ordinal );
+                problem = $"Unknown feature '{first}' in \"{path}\" (the features are '{names.Concatenate( "', '" )}').";
+            }
+            else if( keys.Length > 1 && !drivers.Any( d => d.IsKnownKey( first, keys[1] ) ) )
+            {
+                problem = $"Unknown key '{keys[1]}' of the feature '{first}' in \"{path}\".";
+            }
+            if( problem != null )
+            {
+                if( strict )
+                {
+                    monitor.Error( problem + " StrictConfigurationMode is true." );
+                    success = false;
+                }
+                else monitor.Warn( problem );
+            }
+            else
+            {
+                monitor.Warn( $"\"{path}\" is never read: every party below it overrides it, or no party below it has the feature '{first}'." );
+            }
+        }
+        return success;
+
+        static string[] KeysBelowDefaults( string path )
+        {
+            var parts = path.Split( ':' );
+            int i = Array.FindIndex( parts, p => p.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase ) );
+            return parts.AsSpan( i + 1 ).ToArray();
+        }
+    }
+
+    // A probe instance of each Opened template (the remote templates of the local parties, the tenant templates and the
+    // remote templates of their instances) reads the configuration of the features as its instances will: only the
+    // accesses matter, the problems are the ones of the instances (the probe's messages are discarded).
+    void ProbeTemplates()
+    {
+        var silent = new ActivityMonitor( ActivityMonitorOptions.SkipAutoConfiguration );
+        var tracker = _service.FeatureConfiguration.Tracker;
+        foreach( var local in _service.TenantDomains.Cast<LocalParty>().Prepend( _service ) )
+        {
+            ProbeRemoteTemplates( local.RemoteTemplates, ApplicationIdentityFeatureDriver.TypeSetName( local ) );
+        }
+        foreach( var t in _service.TenantTemplates )
+        {
+            var instances = t.Instances;
+            if( instances.Count >= instances.MaxInstanceCount ) continue;
+            var probe = t.CreateInstance( silent, instances.CreateDynamic( instances.Count + 1, "Probe" ) );
+            if( probe == null ) continue;
+            var typeSet = t.PartyNamePattern;
+            Probe( new PartyFeatureConfiguration( probe.Local.Anchor, probe.Local.Configuration.Features, tracker ), typeSet, isLocal: true );
+            foreach( var r in probe.Remotes )
+            {
+                Probe( new PartyFeatureConfiguration( r.Anchor, r.Configuration.Features, tracker ), typeSet, isLocal: false );
+            }
+            ProbeRemoteTemplates( probe.RemoteTemplates, typeSet );
+        }
+
+        void ProbeRemoteTemplates( IEnumerable<RemotePartyTemplate> templates, string typeSet )
+        {
+            foreach( var t in templates )
+            {
+                var instances = t.Instances;
+                if( instances.Count >= instances.MaxInstanceCount ) continue;
+                if( t.CreateInstance( silent, instances.CreateDynamic( instances.Count + 1 ) ) is { } probe )
+                {
+                    Probe( new PartyFeatureConfiguration( probe.Anchor, probe.Configuration.Features, tracker ), typeSet, isLocal: false );
+                }
+            }
+        }
+
+        void Probe( PartyFeatureConfiguration c, string typeSet, bool isLocal )
+        {
+            foreach( var d in _service._builders ) d.ProbeReadings( c, typeSet, isLocal );
+        }
     }
 
     // The scope of a local party is its allowed features: a required feature (or abstraction) must be allowed too, a

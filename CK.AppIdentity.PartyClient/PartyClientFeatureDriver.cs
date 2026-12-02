@@ -92,7 +92,7 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
         var result = new List<(string, object?)>();
         found = result;
         if( _optionDirectory == null ) return true;
-        var clients = _s.LocalConfiguration.Configuration.TryGetSection( PartyClientSectionName );
+        var clients = _s.LocalConfiguration.Features.TryGetSlot( PartyClientSectionName );
         if( clients == null ) return true;
         bool success = true;
         foreach( var client in clients.GetChildren() )
@@ -129,7 +129,7 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
     }
 
     // Not strict ("#Dev" by default): an unknown key or an unreadable value is a warning (the key keeps its default).
-    bool Lenient => !_s.Configuration.StrictConfigurationMode;
+    bool Lenient => !_s.StrictConfigurationMode;
 
     /// <summary>
     /// The section of "PartyClient" is the set of the clients of the party: this driver reads it (the client features
@@ -184,7 +184,7 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
         // Declaring clients declares the feature (its section): a party without the feature has no clients.
         if( !IsAllowedFeature( local ) ) return true;
         // The declaration is read on the party only (no "Defaults"): a party declares its own clients.
-        var section = local.LocalConfiguration.Configuration.TryGetSection( PartyClientSectionName );
+        var section = local.LocalConfiguration.Features.TryGetSlot( PartyClientSectionName );
         var declared = section?.GetChildren() ?? [];
         bool success = true;
         var clients = new List<PartyClient>( declared.Count );

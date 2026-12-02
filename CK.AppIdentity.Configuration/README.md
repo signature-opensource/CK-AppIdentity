@@ -1,7 +1,7 @@
 # Application identity model configuration
 
 The goal of this configuration is to be the single central point of configuration for an application (called a Party)
-and its peers (its Parties) and to "carry" all the communication and interaction services with its parties:
+and its peers and to "carry" all the communication and interaction services with them:
 - It is as simple as possible to configure.
 - Once initially configured, no configuration change is possible during the execution **for what has been configured**.
 - Dynamic parties are supported (these are the non initially configured beasts).
@@ -17,22 +17,43 @@ The [configuration samples](docs/Samples.md) introduce the basic concepts of CK.
 parties, which side is the client and which is the server, tenant domains, the "Local" sections and the "Defaults"
 sections.
 
-## Configuration keys
+## The "AppIdentity" section
+
+The configuration of an application is its `"AppIdentity"` section: the `AppIdentityConfiguration` configurable
+singleton (`[ConfigurableSingleton( "AppIdentity" )]`), read once at start by the generated code. Its models are
+configuration models of CK.ConfigurationModel: the keys they describe are read strictly (an unknown key is an error), the
+other keys of a party are its **feature keys** (the `ConfigurationSlots Features` of `LocalPartyConfiguration` and
+`RemotePartyConfiguration`).
+
+```jsonc
+"AppIdentity": {
+  "FullName": "Sample/$Back",
+  "Defaults": { "KeyManagement": true },          // Pulled by the parties below (their features).
+  "Local": { "HttpEndpoint": { ... } },           // The local party: the application.
+  "Remotes": { "Front": { "Address": "..." } },   // The remotes, keyed by their party name.
+  "Tenants": { "Acme": { "Local": { ... } } }     // The tenant domains, keyed by their party name.
+}
+```
 
 | Key | Where | Description |
 |-----|-------|-------------|
-| `FullName` | root, parties | `"Domain/$Party/#Environment"`. The party and the environment can be omitted. |
-| `DomainName`, `PartyName`, `EnvironmentName` | root, parties | The 3 parts of the full name, when `FullName` doesn't define them (`DomainName` cannot be used with `FullName`). A party inherits the domain and environment names of its parent. |
-| `Parties` | root, tenant domains, groups | The parties. An item with no `PartyName` (nor `FullName`) is a group: its `Parties` are flattened into the enclosing list. An item with no `Address` whose `PartyName` is the last segment of its domain (`"AcmeCorp/$AcmeCorp"`) is a tenant domain; any other item is a remote party. |
-| `Address` | remote parties | Where the remote can be reached. The party that declares the address initiates the communication (the client); the other side listens (the server). |
-| `Local` | root, tenant domains | The configuration of the local party: the application (or the tenant), see the [samples](docs/Samples.md#the-local-and-the-defaults-configurations). |
-| `Defaults` | root, tenant domains, groups | The default values of the parties below this level (its `Local` included): see [the levels and the defaults](#the-structural-levels-and-the-defaults). |
-| `PublicUrl` | `Local`, `Defaults` | The public URL of a local party: the one it states in its description, when its endpoints are not reached directly (a reverse proxy). |
-| *a feature name* | parties (`Local`, remotes), `Defaults` | The declaration of a feature (case insensitive): `true` or its section declares it, `false` turns off a feature allowed by default; the settings of the feature and of its options are in its section. The party's own key, otherwise the nearest `Defaults` above the party. Any other key of a party is an error (a warning, unless `StrictConfigurationMode`). |
-| `DefaultAssembly`, `Assemblies` | parties (`Local`, remotes), `Defaults` | The [`AssemblyConfiguration`](https://github.com/signature-opensource/CK-Configuration/blob/stable/CK.Configuration/README.md#assemblyconfiguration) of CK.Configuration: the "plugins/dynamic extension" assemblies. Combined along the `Defaults` above the party. |
+| `FullName` | root, remotes, tenants | `"Domain/$Party/#Environment"`. The party and the environment can be omitted. |
+| `DomainName`, `PartyName`, `EnvironmentName` | root, remotes; `DomainName`, `EnvironmentName` for a tenant | The parts of the full name, when `FullName` doesn't give them (`DomainName` cannot be used with `FullName`). |
+| `Local` | root, tenants | The local party (`LocalPartyConfiguration`): the application, or the tenant. |
+| `Remotes` | root, tenants | The remotes (`RemotePartyConfiguration`), keyed by their party name without `$` (`"Front"`). A remote is in the domain and the environment of its level unless it writes them; its `PartyName` is its key unless it writes one. |
+| `Tenants` | root | The tenant domains (`TenantConfiguration`), keyed by their party name: the party of a tenant is its key, the last part of its domain, `"{the domain of the application}/{key}"` unless it writes its `DomainName`. A tenant has `Local`, `Defaults` and `Remotes`, no `Tenants`. |
+| `Address` | remotes | Where the remote can be reached (a value per deployment: `[ConfigurationPerDeployment]`). The party that declares the address initiates the communication (the client); the other side listens (the server). |
+| `InstanceCount`, `Instances`, `MaxInstanceCount` | remotes, tenants | Make the entry a template: see [the templates](#the-templates-of-parties). |
+| `PublicUrl` | `Local` | The public URL of a local party: the one it states in its description, when its endpoints are not reached directly (a reverse proxy). |
+| `Defaults` | root, `Remotes`, tenants | The bag of the values that the parties below pull: see [the defaults](#the-defaults). |
+| *a feature name* | `Local`, remotes, `Defaults` | The declaration of a feature (case insensitive): `true` or its section declares it, `false` turns off a feature allowed by default; the settings of the feature and of its options are in its section. |
+| `DefaultAssembly`, `Assemblies` | `Local`, remotes, `Defaults` | The [`AssemblyConfiguration`](https://github.com/signature-opensource/CK-Configuration/blob/stable/CK.Configuration/README.md#assemblyconfiguration) of CK.Configuration: the "plugins/dynamic extension" assemblies, combined along the `Defaults` above the party. |
 | `StrictConfigurationMode` | root | Whether warnings are errors (see [below](#strictly-checking-the-configuration-or-not)). |
-| `StoreRootPath` | root | When not configured, the store is private and defaults to `ApplicationIdentityServiceConfiguration.DefaultStoreRootPath` (the `CK-AppIdentity` folder in `Environment.SpecialFolder.LocalApplicationData`); a host in Development that runs from a solution uses the `#Dev/Store` of the solution instead (`IsDevStore`, see CK.AppIdentity.Hosting). A relative path is resolved against the content root of the host (`IHostEnvironment.ContentRootPath`): the store is private (`IsRelativeStore`). A fully qualified path is a shared store. Whatever its place, the root of a store has a `.gitignore` file (`*`, written when missing): a store holds private keys and trust anchors, it is never committed. |
+| `StoreRootPath` | root | When not configured, the store is private and defaults to `AppIdentityConfiguration.DefaultStoreRootPath` (the `CK-AppIdentity` folder in `Environment.SpecialFolder.LocalApplicationData`); a host in Development that runs from a solution uses the `#Dev/Store` of the solution instead (`IApplicationIdentityService.IsDevStore`). A relative path is resolved against the content root of the host (`IHostEnvironment.ContentRootPath`): the store is private (`IsRelativeStore`). A fully qualified path is a shared store. Whatever its place, the root of a store has a `.gitignore` file (`*`, written when missing): a store holds private keys and trust anchors, it is never committed. |
 | `TrashBinRetention` | root | How long trashed files are kept: a `TimeSpan` like `"7.00:00:00"` (the default, 7 days). |
+
+The keys of a remote that start with `$` are refused: such keys are the markers of the configuration files (`$LOCK`,
+`$PER_DEPLOYMENT`, `$schema`).
 
 The DomainName, PartyName and EnvironmentName are strictly defined
 (see [CK.Core.CoreApplicationIdentity](https://github.com/signature-opensource/CK-Core/tree/stable/CK.Core/CoreApplicationIdentity)).
@@ -44,95 +65,87 @@ party whose name differs only by case from an existing one is rejected. This is 
 case insensitive file systems. The file stores belong to the running model, which is built on this package: for their
 layout, see [The FileStore](../CK.AppIdentity.Abstractions/README.md#the-filestore) in CK.AppIdentity.Abstractions.
 
-## The structural levels and the defaults
+## The resolution
 
-The root, a tenant domain and a group of parties are **structural levels**: their own keys are only their identity and
-their structure (the names, `Parties`, `Local`, `Defaults`, and at the root `StoreRootPath`, `TrashBinRetention` and
-`StrictConfigurationMode`). Any other key on a level is an error: nothing is implicitly inherited from a level.
+`AppIdentityConfiguration` is what is written: its names are not resolved. The `ApplicationIdentityService` of
+CK.AppIdentity resolves it in its constructor (an invalid configuration throws): the names of the application (the
+defaults of the host: its application name and its environment), the names of the remotes and of the tenant domains,
+their full names and their unicity, the instances of the templates, the store and the strictness. The resolution is
+internal; the auto-configure of CK.AppIdentity.Hosting resolves the names only (to initialize the
+`CoreApplicationIdentity`), and the engine resolves the configuration of each App at build time.
+
+For the tests and the tools, `AppIdentityConfiguration.Create( monitor, IConfigurationSection )` and
+`AppIdentityConfiguration.Create( monitor, Action<MutableConfigurationSection> )` read an `"AppIdentity"` section (the
+model is described by reflection): an application receives its configured singleton.
+
+## The defaults
+
+A `"Defaults"` section is a bag: it holds the values that the parties below it pull, and nothing else reads it.
 
 - The configuration of a **local party** (the application, or a tenant) is its `"Local"` section.
-- The configuration of a **remote party** is its own entry (a remote has no `"Local"` and no `"Defaults"`).
-- A level's **`"Defaults"`** section holds the default values of all the parties below it, its `"Local"` included. A
-  value is the party's own key, otherwise the one of the nearest `"Defaults"` above it. `"Defaults"` cannot hold an
-  identity or a structure (names, `Parties`, `Local`, `Defaults`, `Address`...).
+- The configuration of a **remote party** is its own entry of `"Remotes"`.
+- A feature of a party is read in its own section first, then in the `"Defaults"` of the levels above it, the nearest
+  first: the declaration of a feature is the nearest one, its model is read key by key along the levels (the nearest
+  value wins). The `"Defaults"` of a level apply to the sections below it, not to the level's own keys:
+  `"AppIdentity:Defaults"` applies to the root's `"Local"`, its remotes and its tenants; `"Remotes:Defaults"` to the
+  remotes of its level only.
+- A value of a party itself can't come from a `"Defaults"` when it is the value of one party (`[ConfigurationNoDefaults]`:
+  its names, its `Address`, its `PublicUrl`, the instance keys).
 
 ```jsonc
-{
+"AppIdentity": {
   "FullName": "Acme/$App",
   "Defaults": { "KeyManagement": true },                // For all the parties below, the root's "Local" included.
   "Local": { "AuthCenter": true },                      // The application: KeyManagement and AuthCenter.
-  "Parties": [
-    { "PartyName": "Front" },                            // KeyManagement.
-    { "PartyName": "Box", "KeyManagement": false }
-  ]
+  "Remotes": {
+    "Front": { "Address": "..." },                      // KeyManagement.
+    "Box": { "KeyManagement": false }
+  }
 }
 ```
 
-**A party declares a feature by its key** (`ApplicationIdentityConfiguration.GetFeatureDeclaration`): `true` or a
-section (`"HttpEndpoint": { ... }`) declares it, `false` turns off a feature that is allowed by default. The declaration
-is the party's own key, otherwise the one of the nearest `"Defaults"` above it (`HasOwnKey` says whether the party
-declares a key itself: a check that refuses a feature on some parties, like a feature of a local party on a remote,
-looks at the own keys only, since a `"Defaults"` holds the keys of all the parties below it). The assemblies combine along the levels (`AssemblyConfiguration.Resolve` of CK.Configuration, with its locking). The feature
-drivers read a local party in its `LocalConfiguration` and a remote in its configuration. **Nothing reads the
-configuration of a party by hand:** its raw sections are internal (their `ConfigurationPath` gives the path for the
-messages), the settings of a feature are its model, read key by key along the levels by its driver; the code that runs
-before the drivers reads it the same way (`FeatureModelReader.TryReadFeatureModel<TModel>` of CK.AppIdentity).
+The readings are tracked: at the end of its start, the application reports the values of the `"Defaults"` that nobody
+read (see CK.AppIdentity): a value that a party can't take from a `"Defaults"` is an error, an unknown feature or an
+unknown key of a feature is a warning (an error in strict mode), a value that every party below overrides (or a feature
+that no party below has) is a warning.
 
-### The templates of parties
+## The templates of parties
 
-An entry of `"Parties"` with `"InstanceCount": n` or `"Instances": [ "Paris", "Lyon" ]` is a template (the
-`ConfigurationTemplate` of CK.Configuration): it is a tenant domain or a remote per instance, its placeholders resolved
-(`{Index}`, 1-based, `{Name}`, `{n+Index}`). The instances are then ordinary parties, with their template and instance
-(`RemotePartyConfiguration.Template`, `RemotePartyConfiguration.Instance` for the remotes,
-`TenantDomainPartyConfiguration.Template`, `TenantDomainPartyConfiguration.Instance` for the tenant domains of an Opened
-tenant template).
+An entry of `"Remotes"` or of `"Tenants"` with `"InstanceCount": n`, `"Instances": [ "Paris", "Lyon" ]` or
+`"MaxInstanceCount": n` is a template (the `ConfigurationTemplate` of CK.Configuration): it is a remote or a tenant domain
+per instance, its placeholders resolved (`{Index}`, 1-based, `{Name}`, `{n+Index}`). The instances are then ordinary
+parties, with their template and instance (`IRemoteParty.Template`, `IRemoteParty.Instance`, `ITenantDomainParty.Template`,
+`ITenantDomainParty.Instance`).
 
 ```jsonc
-"Parties": [
-  { "FullName": "Shop-{Name}/$Shop-{Name}", "Instances": [ "Paris", "Lyon" ] },          // two tenant domains
-  { "PartyName": "Trolley-{Name}", "InstanceCount": 3, "Address": "tcp:10.0.0.1:{37300+Index}" }, // three remotes
-  { "PartyName": "Worker-{Name}", "InstanceCount": 2, "MaxInstanceCount": 4 },            // two remotes, at most four
-  { "DomainName": "Sample/Customers/{Name}", "PartyName": "${Name}", "MaxInstanceCount": 10 } // run-time tenant domains
-]
+"Remotes": {
+  "Trolley-{Name}": { "InstanceCount": 3, "Address": "tcp:10.0.0.1:{37300+Index}" }, // three remotes
+  "Worker-{Name}": { "InstanceCount": 2, "MaxInstanceCount": 4 }                       // two remotes, at most four
+},
+"Tenants": {
+  "Shop-{Name}": { "Instances": [ "Paris", "Lyon" ] },                                 // two tenant domains
+  "{Name}": { "DomainName": "Sample/Customers/{Name}", "MaxInstanceCount": 10 }        // run-time tenant domains
+}
 ```
 
-A template whose party name is the last part of its domain, with their placeholders (`"Shop-{Name}/$Shop-{Name}"`), and
-that has no `"Address"`, is a **tenant template** (`TenantDomainTemplate.IsTenantTemplate`): one tenant domain per
-instance. In its inner templates, its placeholders are qualified by `Tenant` (`{Tenant.Name}`, `{n+Tenant.Index}`); a
-tenant template inside a tenant template is an error, and so is a party name inside it that uses `{Tenant.Index}` (the
-index of a run-time tenant can change, its name can't).
+The party name of a remote template is its `PartyName` (or the party of its `FullName`), otherwise its key: it must use
+`{Name}` or `{Index}`. The party name of a tenant template is its key. In the remotes of a tenant template, the
+placeholders of the tenant are qualified by `Tenant` (`{Tenant.Name}`, `{n+Tenant.Index}`); a remote of a tenant template
+whose name uses `{Tenant.Index}` is an error (the index of a run-time tenant can change, its name can't).
 
 A template with `"MaxInstanceCount"` is Opened: its dynamic instances are not configured.
 - **A remote template:** its dynamic instances (`$Worker-3`, `$Worker-4`, named by their index) are accepted at run time
-  (see CK.AppIdentity). Its party name must use `{Name}` or `{Index}`. The configuration keeps it as a
-  `RemotePartyTemplate` (`ApplicationIdentityServiceConfiguration.RemoteTemplates`,
-  `TenantDomainPartyConfiguration.RemoteTemplates`): `RemotePartyTemplate.MatchDynamic` recognizes the full name of a
-  dynamic instance, `RemotePartyTemplate.CreateInstance` creates its configuration.
-- **A tenant template:** its run-time instances are created by the application, each one named by its creator
-  (`Acme`), its index kept with it (see CK.AppIdentity). It is written with a `"DomainName"` that ends with `/{Name}` and
-  the `"PartyName"` `"${Name}"` (no `"FullName"`): the tenant domain of `Acme` is `Sample/Customers/Acme/$Acme`. The
-  template owns its `DomainPrefix` (`Sample/Customers`): no other party of the System has its domain directly under it
-  (checked by the central configuration). The configuration keeps it as a `TenantDomainTemplate`
-  (`ApplicationIdentityServiceConfiguration.TenantTemplates`): `TenantDomainTemplate.GetFullName` gives the full name of
-  an instance name, `TenantDomainTemplate.CreateInstance` creates its configuration.
+  (see CK.AppIdentity). It is a `RemotePartyTemplate` (`ILocalParty.RemoteTemplates`): `RemotePartyTemplate.MatchDynamic`
+  recognizes the full name of a dynamic instance.
+- **A tenant template:** its run-time instances are created by the application, each one named by its creator (`Acme`),
+  its index kept with it (see CK.AppIdentity). It is keyed `"{Name}"`, with a domain that ends with `/{Name}` (its
+  `"DomainName"`, or the default `"{the domain of the application}/{Name}"`; no `"FullName"`): the tenant domain of `Acme`
+  is `Sample/Customers/Acme/$Acme`. The template owns its `DomainPrefix` (`Sample/Customers`): no other party of the
+  System has its domain directly under it (checked by the central configuration). It is a `TenantDomainTemplate`
+  (`IApplicationIdentityService.TenantTemplates`): `TenantDomainTemplate.GetFullName` gives the full name of an instance
+  name.
 
-The configuration is provided by the .NET abstraction
-[IConfigurationSection](https://learn.microsoft.com/fr-fr/dotnet/api/microsoft.extensions.configuration.iconfigurationsection)
-that can originate from multiple configuration providers (the samples are in JSON).
-
-## Mutable and immutable IConfigurationSection helpers (from CK.Configuration).
-
-To manage this lower level of configuration (and guaranty its immutability), we use [CK.Configuration](https://github.com/signature-opensource/CK-Configuration/blob/stable/CK.Configuration/README.md).
-
-A `ImmutableConfigurationSection` is a `IConfigurationSection` that captures once for all the content and path of any other `IConfigurationSection`.
-
-Each application identity objects is bound and exposes its immutable configuration section.
-
-The `MutableConfigurationSection` acts as a builder for immutable configuration and hence is used to
-initialize dynamic parties.
-
-
-### Strictly checking the configuration (or not)
+## Strictly checking the configuration (or not)
 
 A `StrictConfigurationMode` boolean property drives whether warnings must be considered as errors.
 This defaults to false only when environment name is "#Dev" (the default, non configured environment
@@ -143,24 +156,12 @@ the global approach is to temporarily set the `StrictConfigurationMode` to false
 those annoying warning as "bugs" that must be fixed by emitting an Info instead of a Warn. Once done,
 strict mode can be set back to true.
 
+## Dynamic parties
 
-### The Configuration model
-A `ImmutableConfigurationSection` successfully analyzed results in multiple objects described below:
+`ILocalParty.AddMultipleRemotesAsync` and `ILocalParty.AddRemoteAsync` take a callback that configures a `"Remotes"`
+section keyed by name (`c["Back:Address"] = "..."`), anchored below the local party: the `"Defaults"` above it apply.
+The `MutableConfigurationSection` of [CK.Configuration](https://github.com/signature-opensource/CK-Configuration/blob/stable/CK.Configuration/README.md)
+acts as the builder of the immutable configuration.
 
-![Application Identity Configuration](docs/ApplicationIdentityConfiguration.png)
-
-Two things the diagram makes plain. `ApplicationIdentityLocalConfiguration` is **not** a party
-configuration - it derives straight from the base, which is why a `"Local"` section carries settings
-and not an identity. And the feature declarations (`GetFeatureDeclaration`) and the `AssemblyConfiguration` sit on the base
-class: they are resolved for the parties (a `"Local"`, a remote) and empty for the structural levels (the root and the
-tenant domains, whose local party is their `LocalConfiguration`).
-
-This model shows the 3 main types of identity objects:
-- **ApplicationIdentity** is the root object.
-- It holds a collection of **TenantDomains** and a collection of **Remotes**.
-- A **TenantDomain** also holds a collection of **Remotes**.
-- All configurations keep their `ImmutableConfigurationSection` internal (`ConfigurationPath` for the messages) and
-  expose an `AssemblyConfiguration` that captures possible "plugins/dynamic extension" assemblies.
-
-The "runtime" model is initialized from these configuration objects. It is described by
+The "runtime" model is initialized from the configuration. It is described by
 [CK.AppIdentity.Abstractions](../CK.AppIdentity.Abstractions/README.md), which depends on this package.

@@ -20,18 +20,20 @@ public class CentralProjectionTests
             "Auth3": {
               "RootPath": "Auth3",
               "App": {
-                "Defaults": { "Transport": { "ListeningAddress": { "tcp": "127.0.0.1:37300" } } },
-                "Local": { "AuthCenter": {} }
+                "AppIdentity": {
+                  "Defaults": { "Transport": { "ListeningAddress": { "tcp": "127.0.0.1:37300" } } },
+                  "Local": { "AuthCenter": {} }
+                }
               }
             },
-            "Front": { "RootPath": "Front", "App": { "Local": { "HttpEndpoint": { "Urls": "http://localhost:5300" } } } },
+            "Front": { "RootPath": "Front", "App": { "AppIdentity": { "Local": { "HttpEndpoint": { "Urls": "http://localhost:5300" } } } } },
             "Worker": {
               "RootPath": "Worker",
               "App": {
-                "Parties": [ { "PartyName": "$Outside", "Address": "tcp:10.0.0.1:1234" } ]
+                "AppIdentity": { "Remotes": { "Outside": { "Address": "tcp:10.0.0.1:1234" } } }
               }
             },
-            "Elsewhere": { "Apps": [ { "Name": "Elsewhere.$Other", "FullName": "Sample/Auth3/Elsewhere/$Other/#Prod" } ] }
+            "Elsewhere": { "Apps": [ { "Name": "Elsewhere.$Other", "AppIdentity": { "FullName": "Sample/Auth3/Elsewhere/$Other/#Prod" } } ] }
           },
           "Links": [
             { "From": "$Front", "To": "$Auth3", "Link": { "AuthCenterRemote": true, "Address": "tcp:127.0.0.1:37300", "KeyManagement": { "AutoTrustKey": "Once" } } },
@@ -74,31 +76,32 @@ public class CentralProjectionTests
         var (central, root) = Create( _graph );
 
         var front = Project( central, "Front" );
-        front.GetRequiredSection( "App" ).GetChildren().Select( c => c.Key ).ShouldBe( ["FullName", "Local", "AppProject", "HostProject", "Parties"] );
-        front["App:FullName"].ShouldBe( "Sample/Auth3/$Front/#Dev" );
+        front.GetRequiredSection( "App" ).GetChildren().Select( c => c.Key ).ShouldBe( ["AppIdentity", "AppProject", "HostProject"] );
+        front.GetRequiredSection( "App:AppIdentity" ).GetChildren().Select( c => c.Key ).ShouldBe( ["FullName", "Local", "Remotes"] );
+        front["App:AppIdentity:FullName"].ShouldBe( "Sample/Auth3/$Front/#Dev" );
         front["App:AppProject"].ShouldBe( "../Auth3.Front.App" );
-        front["App:Parties:0:PartyName"].ShouldBe( "$Auth3" );
-        front["App:Parties:0:AuthCenterRemote"].ShouldBe( "True" );
-        front["App:Parties:0:Address"].ShouldBe( "tcp:127.0.0.1:37300" );
-        front["App:Parties:0:KeyManagement:AutoTrustKey"].ShouldBe( "Once" );
-        front["App:Parties:1"].ShouldBeNull();
+        // The key of a remote is its party name.
+        front.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Auth3"] );
+        front["App:AppIdentity:Remotes:Auth3:PartyName"].ShouldBeNull();
+        front["App:AppIdentity:Remotes:Auth3:AuthCenterRemote"].ShouldBe( "True" );
+        front["App:AppIdentity:Remotes:Auth3:Address"].ShouldBe( "tcp:127.0.0.1:37300" );
+        front["App:AppIdentity:Remotes:Auth3:KeyManagement:AutoTrustKey"].ShouldBe( "Once" );
 
         // The links in their order; a link without content is a remote without configuration.
         var auth3 = Project( central, "Auth3" );
-        auth3["App:Parties:0:PartyName"].ShouldBe( "$Front" );
-        auth3["App:Parties:0:Address"].ShouldBeNull( "Auth3 doesn't initiate: no address." );
-        auth3["App:Parties:1:PartyName"].ShouldBe( "$Worker" );
-        auth3.GetRequiredSection( "App:Parties:1" ).GetChildren().Select( c => c.Key ).ShouldBe( ["PartyName"] );
+        auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Front", "Worker"] );
+        auth3["App:AppIdentity:Remotes:Front:Address"].ShouldBeNull( "Auth3 doesn't initiate: no address." );
+        auth3.GetRequiredSection( "App:AppIdentity:Remotes:Worker" ).GetChildren().ShouldBeEmpty();
+        File.ReadAllText( root.Combine( "Auth3/Auth3.Builder/ckonf.json" ) ).ShouldContain( "\"Worker\": {}" );
 
         // The explicit remotes stay, the links follow; the JSON kinds are kept.
         var worker = Project( central, "Worker" );
-        worker["App:Parties:0:PartyName"].ShouldBe( "$Outside" );
-        worker["App:Parties:1:PartyName"].ShouldBe( "$Auth3" );
+        worker.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Outside", "Auth3"] );
         File.ReadAllText( root.Combine( "Worker/Worker.Builder/ckonf.json" ) ).ShouldContain( "\"Retry\": 3" );
 
         // An explicit FullName is kept (it must be the party of the App in its domain).
         var elsewhere = Project( central, "Elsewhere" );
-        elsewhere["Apps:0:FullName"].ShouldBe( "Sample/Auth3/Elsewhere/$Other/#Prod" );
+        elsewhere["Apps:0:AppIdentity:FullName"].ShouldBe( "Sample/Auth3/Elsewhere/$Other/#Prod" );
         elsewhere["Apps:0:AppProject"].ShouldBe( "../Auth3.Elsewhere.Other.App" );
     }
 
@@ -106,7 +109,7 @@ public class CentralProjectionTests
     public void an_App_of_a_sub_domain_derives_its_FullName_from_its_segments()
     {
         var (central, _) = Create( """{ "Domain": "Sample", "AppContexts": { "Shops": { "Apps": [ { "Name": "Customers.$Acme" } ] } } }""" );
-        Project( central, "Shops" )["Apps:0:FullName"].ShouldBe( "Sample/Customers/$Acme/#Dev" );
+        Project( central, "Shops" )["Apps:0:AppIdentity:FullName"].ShouldBe( "Sample/Customers/$Acme/#Dev" );
     }
 
     [Test]
@@ -115,7 +118,7 @@ public class CentralProjectionTests
         var (central, _) = Create( """
             { "Domain": "Sample", "GlobalDomainPrefix": "Sample", "Environment": "#Staging", "AppContexts": { "Front": { "RootPath": "Front", "App": {} } } }
             """ );
-        Project( central, "Front" )["App:FullName"].ShouldBe( "Sample/$Front/#Staging" );
+        Project( central, "Front" )["App:AppIdentity:FullName"].ShouldBe( "Sample/$Front/#Staging" );
     }
 
     [TestCase( """{ "From": "$Front", "To": "$Nobody" }""", "is not a party of the central configuration" )]
@@ -144,7 +147,7 @@ public class CentralProjectionTests
         var (central, _) = Create( """
             {
               "AppContexts": {
-                "Front": { "App": { "Parties": [ { "PartyName": "$Auth3" } ] } },
+                "Front": { "App": { "AppIdentity": { "Remotes": { "Auth3": {} } } } },
                 "Auth3": { "App": {} }
               },
               "Links": [ { "From": "$Front", "To": "$Auth3" } ]
@@ -155,6 +158,13 @@ public class CentralProjectionTests
             central.WriteProjection( TestHelper.Monitor, central.AppContexts[0], [new AppIdentityAppBuilderContributor()] ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( "is linked" ) && t.Contains( "it must be one or the other" ) );
         }
+    }
+
+    [Test]
+    public void the_AppIdentity_of_an_App_must_be_an_object()
+    {
+        var (central, _) = Create( """{ "Domain": "Sample", "AppContexts": { "Front": { "App": { "AppIdentity": true } } } }""" );
+        ShouldFail( central, "\"AppIdentity\" of " );
     }
 
     [TestCase( """ "Domain": "Not-a-domain-$", """, "Invalid \"Domain\"" )]
@@ -176,11 +186,11 @@ public class CentralProjectionTests
         }
     }
 
-    [TestCase( """{ "Domain": "Sample", "AppContexts": { "Front": { "App": { "FullName": "Sample/$Back" } } } }""",
+    [TestCase( """{ "Domain": "Sample", "AppContexts": { "Front": { "App": { "AppIdentity": { "FullName": "Sample/$Back" } } } } }""",
                "must be its party '$Front' in its domain 'Sample'" )]
-    [TestCase( """{ "Domain": "Sample/Auth3", "AppContexts": { "Other": { "App": { "FullName": "Sample/Elsewhere/$Other" } } } }""",
+    [TestCase( """{ "Domain": "Sample/Auth3", "AppContexts": { "Other": { "App": { "AppIdentity": { "FullName": "Sample/Elsewhere/$Other" } } } } }""",
                "must be its party '$Other' in its domain 'Sample/Auth3'" )]
-    [TestCase( """{ "Domain": "Sample", "AppContexts": { "X": { "Apps": [ { "Name": "Customers.$Acme", "FullName": "Sample/$Acme" } ] } } }""",
+    [TestCase( """{ "Domain": "Sample", "AppContexts": { "X": { "Apps": [ { "Name": "Customers.$Acme", "AppIdentity": { "FullName": "Sample/$Acme" } } ] } } }""",
                "must be its party '$Acme' in its domain 'Sample/Customers'" )]
     public void the_name_of_an_App_is_its_party_in_its_domain( string json, string expected )
     {
@@ -188,25 +198,26 @@ public class CentralProjectionTests
         ShouldFail( central, expected );
     }
 
-    // An Opened tenant template owns its domain prefix (its run-time tenants are named by their creator); in a fleet App, a
-    // tenant template uses the placeholder of its App (each process of the fleet has its own tenants).
-    const string _openedTenants = """{ "DomainName": "Sample/Customers/{Name}", "PartyName": "${Name}", "MaxInstanceCount": 3 }""";
+    // An Opened tenant template owns its domain prefix (its run-time tenants are named by their creator). (A fleet App has
+    // no tenant domains: the contributor checks it, see AppIdentityAppBuilderContributorTests.invalid_fleets_are_build_errors.)
+    const string _openedTenants = """ "Tenants": { "{Name}": { "DomainName": "Sample/Customers/{Name}", "MaxInstanceCount": 3 } } """;
 
     [TestCase( $$"""
-                 "Auth3": { "App": { "Parties": [ {{_openedTenants}} ] } },
-                 "Front": { "App": { "Parties": [ {{_openedTenants}} ] } }
+                 "Auth3": { "App": { "AppIdentity": { {{_openedTenants}} } } },
+                 "Front": { "App": { "AppIdentity": { {{_openedTenants}} } } }
                  """, "have the same domain prefix 'Sample/Customers'" )]
     [TestCase( $$"""
-                 "Auth3": { "App": { "Parties": [ {{_openedTenants}} ] } },
-                 "Front": { "App": { "Parties": [ { "FullName": "Sample/Customers/Acme/$Acme" } ] } }
-                 """, "The domain 'Sample/Customers/Acme' of 'ckonf:AppContexts:Front:App:Parties:0' is under the domain prefix 'Sample/Customers'" )]
+                 "Auth3": { "App": { "AppIdentity": { {{_openedTenants}} } } },
+                 "Front": { "App": { "AppIdentity": { "Tenants": { "Acme": { "FullName": "Sample/Customers/Acme/$Acme" } } } } }
+                 """, "The domain 'Sample/Customers/Acme' of 'ckonf:AppContexts:Front:App:AppIdentity:Tenants:Acme' is under the domain prefix 'Sample/Customers'" )]
     [TestCase( $$"""
-                 "Auth3": { "App": { "Parties": [ {{_openedTenants}} ] } },
+                 "Auth3": { "App": { "AppIdentity": { {{_openedTenants}} } } },
+                 "Front": { "App": { "AppIdentity": { "Tenants": { "Acme": { "DomainName": "Sample/Customers/Acme" } } } } }
+                 """, "The domain 'Sample/Customers/Acme' of 'ckonf:AppContexts:Front:App:AppIdentity:Tenants:Acme' is under the domain prefix 'Sample/Customers'" )]
+    [TestCase( $$"""
+                 "Auth3": { "App": { "AppIdentity": { {{_openedTenants}} } } },
                  "Other": { "Apps": [ { "Name": "Customers.X.$Other" } ] }
                  """, "The domain 'Sample/Customers/X'" )]
-    [TestCase( $$"""
-                 "Worker": { "App": { "InstanceCount": 2, "Parties": [ {{_openedTenants}} ] } }
-                 """, "must use the placeholder of its App in its names (\"{Worker.Name}\" or \"{Worker.Index}\")" )]
     public void invalid_tenant_templates_are_errors( string appContexts, string expected )
     {
         var (central, _) = Create( $$"""{ "Domain": "Sample", "GlobalDomainPrefix": "Sample", "AppContexts": { {{appContexts}} } }""" );
@@ -214,24 +225,20 @@ public class CentralProjectionTests
     }
 
     [Test]
-    public void a_tenant_template_of_a_fleet_uses_the_placeholder_of_its_App()
+    public void a_tenant_domain_is_in_the_domain_of_its_App_unless_it_writes_it()
     {
+        // "Sample/Customers/Acme" is the domain of the tenant "Acme" of an App in "Sample/Customers".
         var (central, _) = Create( """
             {
               "Domain": "Sample",
               "GlobalDomainPrefix": "Sample",
               "AppContexts": {
-                "Worker": {
-                  "App": {
-                    "InstanceCount": 2,
-                    "Parties": [ { "DomainName": "Sample/Customers-{Worker.Name}/{Name}", "PartyName": "${Name}", "MaxInstanceCount": 3 } ]
-                  }
-                }
+                "Auth3": { "App": { "AppIdentity": { "Tenants": { "{Name}": { "DomainName": "Sample/Customers/{Name}", "MaxInstanceCount": 3 } } } } },
+                "Shops": { "Apps": [ { "Name": "Customers.$Shops", "AppIdentity": { "Tenants": { "Acme": {} } } } ] }
               }
             }
             """ );
-        var worker = Project( central, "Worker" );
-        worker["App:Parties:0:DomainName"].ShouldBe( "Sample/Customers-{Worker.Name}/{Name}" );
+        ShouldFail( central, "The domain 'Sample/Customers/Acme' of 'ckonf:AppContexts:Shops:Apps:0:AppIdentity:Tenants:Acme' is under the domain prefix 'Sample/Customers'" );
     }
 
     [Test]
@@ -244,7 +251,7 @@ public class CentralProjectionTests
               "AppContexts": {
                 "Auth3": { "App": {} },
                 "Worker": { "App": { "InstanceCount": 2, "MaxInstanceCount": 4 } },
-                "Front": { "App": { "Instances": [ "Red", "Blue" ], "FullName": "Sample/$Front-{Name}-{Index}/#Dev" } }
+                "Front": { "App": { "Instances": [ "Red", "Blue" ], "AppIdentity": { "FullName": "Sample/$Front-{Name}-{Index}/#Dev" } } }
               },
               "Links": [
                 { "From": "$Worker-{Name}", "To": "$Auth3", "Link": { "Address": "tcp:127.0.0.1:37300" } },
@@ -254,19 +261,20 @@ public class CentralProjectionTests
             }
             """ );
         var worker = Project( central, "Worker" );
-        worker["App:FullName"].ShouldBe( "Sample/$Worker-{Name}/#Dev" );
+        worker["App:AppIdentity:FullName"].ShouldBe( "Sample/$Worker-{Name}/#Dev" );
+        // The size of a fleet is at the root of its App.
         worker["App:InstanceCount"].ShouldBe( "2" );
-        worker["App:Parties:0:PartyName"].ShouldBe( "$Auth3" );
+        worker.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Auth3"] );
 
+        // The key of a remote template is its party pattern.
         var auth3 = Project( central, "Auth3" );
-        auth3["App:Parties:0:PartyName"].ShouldBe( "$Worker-{Name}" );
-        auth3["App:Parties:0:InstanceCount"].ShouldBe( "2" );
+        auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Worker-{Name}", "Front-{Name}-{Index}"] );
+        auth3["App:AppIdentity:Remotes:Worker-{Name}:InstanceCount"].ShouldBe( "2" );
         // A link to an Opened fleet is an Opened remote template.
-        auth3["App:Parties:0:MaxInstanceCount"].ShouldBe( "4" );
-        auth3["App:Parties:1:MaxInstanceCount"].ShouldBeNull();
-        auth3["App:Parties:0:Address"].ShouldBe( "tcp:127.0.0.1:{38000+Index}" );
-        auth3["App:Parties:1:PartyName"].ShouldBe( "$Front-{Name}-{Index}" );
-        auth3["App:Parties:1:Instances:1"].ShouldBe( "Blue" );
+        auth3["App:AppIdentity:Remotes:Worker-{Name}:MaxInstanceCount"].ShouldBe( "4" );
+        auth3["App:AppIdentity:Remotes:Front-{Name}-{Index}:MaxInstanceCount"].ShouldBeNull();
+        auth3["App:AppIdentity:Remotes:Worker-{Name}:Address"].ShouldBe( "tcp:127.0.0.1:{38000+Index}" );
+        auth3["App:AppIdentity:Remotes:Front-{Name}-{Index}:Instances:1"].ShouldBe( "Blue" );
         File.ReadAllText( root.Combine( "Auth3.Builder/ckonf.json" ) ).ShouldContain( "\"InstanceCount\": 2" );
     }
 }

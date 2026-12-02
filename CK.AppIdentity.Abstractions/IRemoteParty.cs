@@ -8,9 +8,26 @@ namespace CK.AppIdentity;
 public interface IRemoteParty : IOwnedParty
 {
     /// <summary>
-    /// Gets the <see cref="RemotePartyConfiguration"/> object.
+    /// Gets the configuration of this remote: its entry of "Remotes" (the one of its instance, resolved, for the instance
+    /// of a template).
     /// </summary>
-    new RemotePartyConfiguration Configuration { get; }
+    RemotePartyConfiguration Configuration { get; }
+
+    /// <summary>
+    /// Gets the template of this remote when it is the instance of a template, null otherwise.
+    /// </summary>
+    RemotePartyTemplate? Template { get; }
+
+    /// <summary>
+    /// Gets the instance of the <see cref="Template"/> that this remote is, null when it is not the instance of a template.
+    /// </summary>
+    ConfigurationInstance? Instance { get; }
+
+    /// <summary>
+    /// Gets whether this remote is a dynamic instance of an Opened template: it is not configured, it exists because it
+    /// has been approved (its identity is pinned in the store) or because it is a candidate to the approval.
+    /// </summary>
+    bool IsDynamicInstance { get; }
 
     /// <summary>
     /// Gets whether this is an External party.

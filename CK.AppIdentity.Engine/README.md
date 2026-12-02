@@ -110,17 +110,18 @@ When a Builder (the "{Name}.Builder" project of an AppContext) has a `ckonf.json
 [`AppIdentityAppBuilderContributor`](AppIdentityAppBuilderContributor.cs) reads the party of each App before the
 engine runs:
 
-- **its keys are directly in the App:** the keys of the root of an AppIdentity configuration
-  (`ApplicationIdentityServiceConfiguration.RootKeys`: "FullName", "Local", "Parties", "Defaults"...), next to the other
-  sections of the host (`Logging`...). They are projected in the "CK-AppIdentity" section of the host's
-  `appsettings.json`. An App without any of them is not a party.
-- **the party is validated at build time** (`ApplicationIdentityServiceConfiguration`, the party of the App name is
-  the default party name, the host project the base path): an invalid configuration is a build error.
+- **its party is the "AppIdentity" section of the App** (the `AppIdentityConfiguration` of CK.AppIdentity.Configuration),
+  next to the other sections of the host (`Logging`...): it is the "AppIdentity" section of the host's
+  `appsettings.json`, read at start (an Init section). An App without it is not a party.
+- **the party is validated at build time:** the configuration is resolved as the `ApplicationIdentityService` resolves
+  it (the party of the App name is the default party name, the host project the base path of a relative store) and its
+  features are checked: an invalid configuration is a build error.
 - **each local party and each client of the root party has its type set**, a `TypeSetConfiguration` of the App's
   BinPath (computed by the engine as a subset of its types, `IRunningBinPathGroup.TypeSets`): the `Types` and
-  `ExcludedTypes` of its section (`Local` for a party, `Parties[i]:Local` for a tenant domain, `Local:PartyClient:{Name}`
-  for a client), compile time keys (not projected), read by `TypeSetConfiguration.TryRead`. A party's set is named after
-  the party (`$Front`), a client's after the client (`MiniApp`). A type is its assembly qualified name. The exclusions of
+  `ExcludedTypes` of its section (`AppIdentity:Local` for a party, `AppIdentity:Tenants:{Name}:Local` for a tenant
+  domain, `AppIdentity:Local:PartyClient:{Name}` for a client), compile time keys (not projected), read by
+  `TypeSetConfiguration.TryRead`. A party's set is named after the party (`$Front`, `$Acme` for the tenant `"Acme"`), a
+  client's after the client (`MiniApp`). A type is its assembly qualified name. The exclusions of
   the root party apply to its clients: a client that adds a type that its party excludes is an error.
 - **the Compile views:** the type of a feature of a client (or of the root party's "Local") is found by its name
   among the configurable types of the App (`AppConfiguration.ConfigurableTypes`). When its model has `[Compile]` values,
@@ -129,7 +130,7 @@ engine runs:
   contributors receive the Compile view, they never read the section: `DeclaredClient.GetCompileView<TModel>( featureName )`,
   `AppIdentityAppBuilderContributor.GetPartyCompileView<TModel>( app, featureName )`. What the configuration enables is
   known too: `DeclaredClient.IsOptionEnabled( featureName, optionType )`.
-- **its root party's clients** ("Local:PartyClient:{Name}") are exposed (`Clients`, their `Features` by name, their
+- **its root party's clients** ("AppIdentity:Local:PartyClient:{Name}") are exposed (`Clients`, their `Features` by name, their
   `TypeSet`) to the contributors that build them: the contributor of a build feature ("NgApp") calls
   `DeclaredClient.SetHandled( "NgApp" )`, a client has one build feature. A declared client that no contributor builds
   is an error: "No package builds the client...".
@@ -158,15 +159,16 @@ central configuration itself: `CentralConfiguration.Domain`) and handles the roo
 - **The name of an App is its party name** (`"$Front"`; the single App of an AppContext is `"$<AppContext name>"`),
   possibly after the segments of its domain relative to the `"Domain"` (`"Customers.$Acme"`: the party `$Acme` of the
   domain `Sample/Auth3/Customers`). Its projects are named after it by the central configuration (`Auth3.Front.App`:
-  the domain without its `"GlobalDomainPrefix"`). An explicit `FullName` (or `PartyName`) must be the party of the App
-  in its domain: a name that disagrees is an error. Without `"Domain"`, the domain of an App is its segments, or the
-  one of its explicit `FullName`.
-- **The `FullName` of an App that doesn't write it** is `{Domain}[/{segments}]/{Party}/{Environment}`.
-- **A link is directed:** its `Link` is the remote entry that `From` has for `To` (its `PartyName` is `To`), appended
-  to the `Parties` of `From` in the order of the links. A link without its reverse is valid (a party known on one side
-  only). The keys of a remote entry are not checked here: the builder of `From` validates its party as above.
-- **The remotes outside the solution stay in the `Parties` of their App;** a remote both linked and explicit is an
-  error.
+  the domain without its `"GlobalDomainPrefix"`). An explicit `"AppIdentity:FullName"` (or `PartyName`) must be the
+  party of the App in its domain: a name that disagrees is an error. Without `"Domain"`, the domain of an App is its
+  segments, or the one of its explicit `FullName`.
+- **The `"AppIdentity:FullName"` of an App that doesn't write it** is `{Domain}[/{segments}]/{Party}/{Environment}`.
+- **A link is directed:** its `Link` is the remote entry that `From` has for `To`, added to the `"AppIdentity:Remotes"`
+  of `From` keyed by the party name of `To` without `$` (a `Link` can't have a `"PartyName"`: it is `To`). A link
+  without its reverse is valid (a party known on one side only). The keys of a remote entry are not checked here: the
+  builder of `From` validates its party as above.
+- **The remotes outside the solution stay in the `"AppIdentity:Remotes"` of their App;** a remote both linked and
+  explicit is an error.
 - **A fleet** (an App with `"InstanceCount"`, `"Instances"` or `"MaxInstanceCount"`) is named by its pattern: its
   derived `FullName` is `{Domain}/{Party}-{Name}/{Environment}` (`$Worker-{Name}`), an explicit one uses the
   placeholders. A link from it is a remote of every instance; a link to it is a remote template in `From` (the fleet's
@@ -175,11 +177,13 @@ central configuration itself: `CentralConfiguration.Domain`) and handles the roo
 
 ## The fleets and the templates of parties
 
-An App with `"InstanceCount"`, `"Instances"` or `"MaxInstanceCount"` is a fleet: one build, one process per instance
-(CK.AppHost chooses it at start). Its party name must use `{Name}` or `{Index}` (`"FullName": "Sample/$Trolley-{Name}/#Dev"`):
+An App with `"InstanceCount"`, `"Instances"` or `"MaxInstanceCount"` (keys of the App, not of its "AppIdentity"
+section) is a fleet: one build, one process per instance (CK.AppHost chooses it at start). Each process of a fleet is
+one party: a fleet can't have `"Tenants"`. Its party name must use `{Name}` or `{Index}`
+(`"AppIdentity": { "FullName": "Sample/$Trolley-{Name}/#Dev" }`):
 the contributor validates the party of each configured instance and, for an Opened fleet, of its first dynamic one,
 their placeholders resolved. The instances share the type sets: the set of a fleet,
-or of a tenant template (an entry of `Parties` with instances), is named by its unresolved party name
+or of a tenant template (an entry of `"Tenants"` with instances), is named by its unresolved party name
 (`$Trolley-{Name}`); at run time, `PartyComponentDirectory` finds the set of an instance (`$Trolley-Red`) through it.
 The size of a fleet (`"InstanceCount"`, `"Instances"`, `"MaxInstanceCount"`) is a value per deployment (see the
 deployments of CK.Engine.Configuration): each deployment writes it.

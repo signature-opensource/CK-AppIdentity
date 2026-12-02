@@ -12,20 +12,17 @@ using Microsoft.Extensions.Configuration;
 // ("Domain" and "GlobalDomainPrefix" are keys of the central configuration itself: the domain of the solution.)
 [assembly: CentralConfigurationKey( "Environment" )]
 [assembly: CentralConfigurationKey( "Links", PerDeployment = ["[*]:Link:Address"] )]
-// The address of a remote depends on where it is deployed (in every anchor of the kind "Remote", see DeclareAnchors).
-[assembly: ConfigurationPerDeployment( "Remote:Address" )]
 
 namespace CK.Setup;
 
 /// <summary>
-/// Reads the party of each App of the builder ("ckonf.json"): its keys (<see cref="ApplicationIdentityServiceConfiguration.RootKeys"/>:
-/// "FullName", "Local", "Parties"...) are directly in the App. They are validated at build time
-/// (<see cref="ApplicationIdentityServiceConfiguration"/>: an invalid configuration is a build error) and projected in the
-/// "CK-AppIdentity" section of the host's "appsettings.json".
+/// Reads the party of each App of the builder ("ckonf.json"): its <c>"AppIdentity"</c> section (the one of the host's
+/// "appsettings.json": the <see cref="AppIdentityConfiguration"/>), validated at build time as the run time resolves it
+/// (an invalid configuration is a build error).
 /// <list type="bullet">
 ///   <item>Each local party (the root, the tenant domains) and each client declared by the root party
 ///   ("Local:PartyClient:{Name}") has its type set (<see cref="TypeSetConfiguration"/> of the App's BinPath): the
-///   "Types" and "ExcludedTypes" of its section ("Local" for a party), compile time keys. A party's set is named after
+///   "Types" and "ExcludedTypes" of its section ("AppIdentity:Local" for a party), compile time keys. A party's set is named after
 ///   the party ("$Front"), a client's after the client ("MiniApp"). The exclusions of a party apply to its clients.</item>
 ///   <item>The other keys of a client are its features ("NgApp", "Hosting"...). Its build feature ("NgApp") is handled by
 ///   the contributor of its package (<see cref="DeclaredClient.SetHandled(string)"/>): a client that no contributor builds
@@ -41,11 +38,6 @@ namespace CK.Setup;
 /// </summary>
 public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
 {
-    /// <summary>
-    /// The section of the host's configuration that holds the party: "CK-AppIdentity".
-    /// </summary>
-    public const string SectionName = "CK-AppIdentity";
-
     // The "PartyClient" feature's section (CK.AppIdentity.PartyClient is not referenced by this engine).
     const string PartyClientSectionName = "PartyClient";
 
@@ -112,12 +104,12 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         public AppConfiguration App { get; }
 
         /// <summary>
-        /// Gets the client name: its key in "Local:PartyClient".
+        /// Gets the client name: its key in "AppIdentity:Local:PartyClient".
         /// </summary>
         public string Name { get; }
 
         /// <summary>
-        /// Gets the configuration of this client ("Local:PartyClient:{Name}" of the App).
+        /// Gets the configuration of this client ("AppIdentity:Local:PartyClient:{Name}" of the App).
         /// </summary>
         public ImmutableConfigurationSection Configuration { get; }
 
@@ -137,7 +129,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         /// Gets the path of this client's section relative to its <see cref="AppConfiguration.Configuration"/>: the prefix
         /// of the compile time keys of the client (see <see cref="AppConfiguration.AddCompileKey(string)"/>).
         /// </summary>
-        public string RelativePath => $"Local:{PartyClientSectionName}:{Name}";
+        public string RelativePath => $"{PartyDeclaration.SectionName}:Local:{PartyClientSectionName}:{Name}";
 
         /// <summary>
         /// Gets the name of the build feature of this client, once a contributor handled it.
@@ -174,7 +166,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
 
     /// <summary>
     /// Gets the Compile view of the model of a party feature of the root party of an App (read from its
-    /// "Local:{FeatureName}" section: its <see cref="ConfigurationLevel.Compile"/> values, the others at their defaults):
+    /// "AppIdentity:Local:{FeatureName}" section: its <see cref="ConfigurationLevel.Compile"/> values, the others at their defaults):
     /// null when the party doesn't declare the feature, or when its model has no Compile value.
     /// </summary>
     /// <typeparam name="TModel">The model type (or one of its base types).</typeparam>
@@ -188,13 +180,13 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     /// Projects the parties of the central configuration in the Apps of the AppContext. It reads the domain of the
     /// solution (<see cref="CentralConfiguration.Domain"/>) and handles two root keys:
     /// <list type="bullet">
-    ///   <item>"Environment" (defaults to "#Dev"): the "FullName" of an App that doesn't write it is
+    ///   <item>"Environment" (defaults to "#Dev"): the "AppIdentity:FullName" of an App that doesn't write it is
     ///   "{Domain}/{Party}/{Environment}". The name of an App is its party name ("$Front"), possibly after the segments
     ///   of its domain relative to the domain of the solution ("Customers.$Acme" is "{Domain}/Customers/$Acme").</item>
     ///   <item>"Links": the directed links between the parties, <c>{ "From": "$X", "To": "$Y", "Link": { ... } }</c>:
-    ///   "Link" is the remote entry of X for Y (its "PartyName" is Y), appended to the "Parties" of X. A link without its
-    ///   reverse is valid; a remote both linked and in the "Parties" of the App is an error. The "Address" of a link is a
-    ///   value per deployment (see <see cref="CentralDeployment"/>).</item>
+    ///   "Link" is the remote entry of X for Y, its "AppIdentity:Remotes:Y" (the key of a remote is its party name). A link
+    ///   without its reverse is valid; a remote both linked and in the "Remotes" of the App is an error. The "Address" of a
+    ///   link is a value per deployment (see <see cref="CentralDeployment"/>).</item>
     /// </list>
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
@@ -231,7 +223,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             }
             appDomains.Add( a, appDomain );
             // A fleet App (a template: "InstanceCount" or "Instances") names its party with a placeholder: "$Trolley-{Name}".
-            var partyName = RawPartyName( a.Configuration )
+            var partyName = RawPartyName( a.Configuration.GetSection( PartyDeclaration.SectionName ) )
                             ?? (ConfigurationTemplate.IsTemplate( a.Configuration ) ? $"{nameParty}-{{Name}}" : nameParty);
             if( !parties.TryAdd( partyName, a ) )
             {
@@ -245,34 +237,32 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         foreach( var a in context.Apps )
         {
             var partyName = parties.First( kv => kv.Value == a.App ).Key;
-            if( appDomains[a.App] is string appDomain && !a.Node.ContainsKey( "FullName" ) )
-            {
-                a.Node.Insert( 0, "FullName", $"{appDomain}/{partyName}/{environment}" );
-            }
             var outgoing = links.Where( l => l.From.Equals( partyName, StringComparison.OrdinalIgnoreCase ) ).ToList();
-            if( outgoing.Count == 0 ) continue;
-            if( a.Node["Parties"] is not JsonArray remotes )
+            bool needsFullName = appDomains[a.App] is string && a.App.Configuration[$"{PartyDeclaration.SectionName}:FullName"] == null;
+            if( !needsFullName && outgoing.Count == 0 ) continue;
+            if( !TryGetObject( monitor, file, a.App, a.Node, PartyDeclaration.SectionName, out var identity ) )
             {
-                if( a.Node.ContainsKey( "Parties" ) )
-                {
-                    monitor.Error( $"\"Parties\" of {a.App} in '{file}' must be an array." );
-                    success = false;
-                    continue;
-                }
-                remotes = new JsonArray();
-                a.Node["Parties"] = remotes;
+                success = false;
+                continue;
+            }
+            if( needsFullName ) identity.Insert( 0, "FullName", $"{appDomains[a.App]}/{partyName}/{environment}" );
+            if( outgoing.Count == 0 ) continue;
+            if( !TryGetObject( monitor, file, a.App, identity, "Remotes", out var remotes ) )
+            {
+                success = false;
+                continue;
             }
             foreach( var l in outgoing )
             {
-                if( remotes.OfType<JsonObject>().Any( r => r["PartyName"] is JsonValue v
-                                                           && v.TryGetValue<string>( out var n )
-                                                           && n.Equals( l.To, StringComparison.OrdinalIgnoreCase ) ) )
+                // The key of a remote is its party name, without '$' (a fleet: its pattern, "Trolley-{Name}").
+                var remoteKey = l.To.Substring( 1 );
+                if( remotes.Any( r => r.Key.Equals( remoteKey, StringComparison.OrdinalIgnoreCase ) ) )
                 {
-                    monitor.Error( $"The remote '{l.To}' of {a.App} is linked (\"Links\" from '{l.From}' to '{l.To}') and in its \"Parties\": in '{file}', it must be one or the other." );
+                    monitor.Error( $"The remote '{l.To}' of {a.App} is linked (\"Links\" from '{l.From}' to '{l.To}') and in its \"{PartyDeclaration.SectionName}:Remotes\": in '{file}', it must be one or the other." );
                     success = false;
                     continue;
                 }
-                var entry = new JsonObject { ["PartyName"] = l.To };
+                var entry = new JsonObject();
                 // A link to a fleet is a remote template: one remote per instance of the fleet.
                 var target = parties[l.To].Configuration;
                 if( target[ConfigurationTemplate.InstanceCountKey] is string count )
@@ -292,16 +282,34 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 {
                     foreach( var (key, value) in l.Link ) entry[key] = value?.DeepClone();
                 }
-                remotes.Add( entry );
+                remotes.Add( remoteKey, entry );
             }
         }
         return success;
 
-        // The tenant templates of the System (the central configuration sees all its Apps):
-        //  - In a fleet App, each process has its own tenants: the names of a tenant template use the placeholder of the
-        //    App ("{Trolley.Name}" or "{Trolley.Index}"), otherwise the processes of the fleet would create the same tenants.
-        //  - An Opened tenant template owns its domain prefix: its run-time tenants are named by their creator, so no other
-        //    party of the System has its domain directly under it, and no other tenant template has the same prefix.
+        // The object at a key of a node, created when it is missing.
+        static bool TryGetObject( IActivityMonitor monitor, NormalizedPath file, CentralApp app, JsonObject node, string key, out JsonObject o )
+        {
+            if( node[key] is JsonObject existing )
+            {
+                o = existing;
+                return true;
+            }
+            o = null!;
+            if( node.ContainsKey( key ) )
+            {
+                monitor.Error( $"\"{key}\" of {app} in '{file}' must be an object." );
+                return false;
+            }
+            o = new JsonObject();
+            node[key] = o;
+            return true;
+        }
+
+        // The tenant templates of the System (the central configuration sees all its Apps): an Opened tenant template owns
+        // its domain prefix (its run-time tenants are named by their creator), so no other party of the System has its
+        // domain directly under it, and no other tenant template has the same prefix. (A fleet App has no tenants: each
+        // process of a fleet is one party, see PartyDeclaration.)
         static bool CheckTenantTemplates( IActivityMonitor monitor, CentralConfiguration central, string? domain, Dictionary<CentralApp, string?> appDomains )
         {
             bool success = true;
@@ -312,9 +320,28 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             foreach( var a in central.AllApps )
             {
                 // The domain of the App: the one of its "FullName", or the one its name derives.
-                if( DomainOf( a.Configuration["FullName"] ) is string d ) domains.Add( (d, $"{a.Configuration.Path}:FullName") );
-                else if( appDomains.GetValueOrDefault( a ) is string derived ) domains.Add( (derived, $"{a.Configuration.Path} ({a})") );
-                Collect( monitor, file, a, ConfigurationTemplate.IsTemplate( a.Configuration ), a.Configuration.GetSection( "Parties" ), prefixes, domains, ref success );
+                var identity = a.Configuration.GetSection( PartyDeclaration.SectionName );
+                string? appDomain = DomainOf( identity["FullName"] );
+                if( appDomain != null ) domains.Add( (appDomain, $"{identity.Path}:FullName") );
+                else if( (appDomain = appDomains.GetValueOrDefault( a )) != null ) domains.Add( (appDomain, $"{a.Configuration.Path} ({a})") );
+                CollectRemotes( identity.GetSection( "Remotes" ), domains );
+                foreach( var t in identity.GetSection( "Tenants" ).GetChildren() )
+                {
+                    // The domain of a tenant is "{the App's domain}/{key}" unless it writes it.
+                    var d = t["DomainName"] ?? DomainOf( t["FullName"] ) ?? (appDomain != null ? $"{appDomain}/{t.Key}" : null);
+                    if( ConfigurationTemplate.IsTemplate( t ) )
+                    {
+                        if( t[ConfigurationTemplate.MaxInstanceCountKey] != null
+                            && d != null
+                            && d.EndsWith( "/{Name}", StringComparison.OrdinalIgnoreCase ) )
+                        {
+                            prefixes.Add( (d.Substring( 0, d.Length - 7 ), t.Path) );
+                        }
+                        continue;
+                    }
+                    if( d != null ) domains.Add( (d, t.Path) );
+                    CollectRemotes( t.GetSection( "Remotes" ), domains );
+                }
             }
             for( int i = 0; i < prefixes.Count; ++i )
             {
@@ -341,39 +368,12 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             }
             return success;
 
-            static void Collect( IActivityMonitor monitor,
-                                 string file,
-                                 CentralApp app,
-                                 bool isFleet,
-                                 Microsoft.Extensions.Configuration.IConfigurationSection parties,
-                                 List<(string Prefix, string Path)> prefixes,
-                                 List<(string Domain, string Path)> domains,
-                                 ref bool success )
+            // The remotes that write their domain (the others are in the domain of their level).
+            static void CollectRemotes( Microsoft.Extensions.Configuration.IConfigurationSection remotes, List<(string Domain, string Path)> domains )
             {
-                foreach( var p in parties.GetChildren() )
+                foreach( var r in remotes.GetChildren() )
                 {
-                    if( ConfigurationTemplate.IsTemplate( p ) && TenantDomainTemplate.IsTenantTemplate( p ) )
-                    {
-                        var names = $"{p["FullName"]} {p["DomainName"]}";
-                        var placeholder = PlaceholderName( app.Name );
-                        if( isFleet
-                            && names.IndexOf( $"{placeholder}.Name}}", StringComparison.OrdinalIgnoreCase ) < 0
-                            && names.IndexOf( $"{placeholder}.Index}}", StringComparison.OrdinalIgnoreCase ) < 0 )
-                        {
-                            monitor.Error( $"The tenant template '{p.Path}' of the fleet {app} in '{file}' must use the placeholder of its App in its names (\"{{{placeholder}.Name}}\" or \"{{{placeholder}.Index}}\"): each process of the fleet has its own tenants." );
-                            success = false;
-                        }
-                        var raw = p["DomainName"];
-                        if( p[ConfigurationTemplate.MaxInstanceCountKey] != null
-                            && raw != null
-                            && raw.EndsWith( "/{Name}", StringComparison.OrdinalIgnoreCase ) )
-                        {
-                            prefixes.Add( (raw.Substring( 0, raw.Length - 7 ), p.Path) );
-                        }
-                        continue;
-                    }
-                    if( (p["DomainName"] ?? DomainOf( p["FullName"] )) is string d ) domains.Add( (d, p.Path) );
-                    Collect( monitor, file, app, isFleet, p.GetSection( "Parties" ), prefixes, domains, ref success );
+                    if( (r["DomainName"] ?? DomainOf( r["FullName"] )) is string d ) domains.Add( (d, r.Path) );
                 }
             }
         }
@@ -495,47 +495,43 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         bool success = true;
         foreach( var a in context.Apps )
         {
-            // The party that the App declares, validated (a fleet App: for each of its instances). An App without any key
-            // of a party is not a party. The relative paths (StoreRootPath) are the host's: its content root is its
-            // project folder.
+            // The party that the App declares, validated (a fleet App: for each of its instances). An App without its
+            // "AppIdentity" section is not a party. The relative paths (StoreRootPath) are the host's: its content root
+            // is its project folder.
             success &= PartyDeclaration.TryRead( monitor, a.Configuration, a.Name, a.ToString(), a.HostProjectPath, out var declaration );
             if( declaration == null ) continue;
-            var keys = declaration.Keys;
             var section = declaration.Section;
             var rootSetName = declaration.RootSetName;
-            foreach( var k in keys ) a.ProjectInSection( k.Key, SectionName );
             if( declaration.Parties.Count == 0 ) continue;
             // The first instance of a fleet: the instances share the type sets.
-            var configuration = declaration.Parties[0].Configuration;
-            // The configuration levels: the keys of the party are read at start (Init), a "$LOCK" can restrict them; the
-            // parties are the anchors of the "$LOCK" and of the packages' restrictions (their values may come from the
-            // "Defaults" above them).
-            foreach( var k in keys ) a.DeclareInitSection( k.Key );
+            var configuration = declaration.Parties[0].Resolution;
+            // The configuration levels: the party is read at start (Init), a "$LOCK" can restrict it; the parties are
+            // the anchors of the "$LOCK" and of the packages' restrictions (their values may come from the "Defaults"
+            // above them).
+            a.DeclareInitSection( PartyDeclaration.SectionName );
             DeclareAnchors( a, configuration );
             // A host built for a deployment burns the full name of its party: CK.AppHost reads its environment before
             // anything else (the .NET environment of the host follows it).
-            if( context.Deployment != null && a.Configuration["FullName"] != null )
+            if( context.Deployment != null && section["FullName"] != null )
             {
-                a.AddLock( new ConfigurationLockEntry( a.Configuration.Path, "FullName", nameof( ConfigurationLevel.Compile ) ) );
+                a.AddLock( new ConfigurationLockEntry( section.Path, "FullName", nameof( ConfigurationLevel.Compile ) ) );
             }
             // The type sets of the local parties (the ones of the first instance: the instances share them).
-            var root = CreateTypeSet( monitor, a, rootSetName ?? configuration.PartyName, configuration.LocalConfiguration.Configuration, null, ref success );
-            var tenantSets = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-            foreach( var t in configuration.TenantDomains )
+            var local = section.GetSection( "Local" );
+            var root = CreateTypeSet( monitor, a, rootSetName ?? configuration.Names.PartyName, local, null, ref success );
+            foreach( var t in section.GetSection( "Tenants" ).GetChildren() )
             {
-                // The instances of a tenant template share the set of the template, named by its unresolved party name.
-                var name = TemplateSetName( section, t.Configuration ) ?? t.PartyName;
-                if( tenantSets.Add( name ) ) CreateTypeSet( monitor, a, name, t.LocalConfiguration.Configuration, null, ref success );
+                // The instances of a tenant template share the set of the template, named by its unresolved party name
+                // (the key of a tenant domain is its party name).
+                CreateTypeSet( monitor, a, '$' + t.Key, t.GetSection( "Local" ), null, ref success );
             }
             // The Compile views of the models of the party features of the root party.
-            var local = section.TryGetSection( "Local" );
-            if( local != null )
             {
                 var models = new Dictionary<string, object>( StringComparer.OrdinalIgnoreCase );
                 ReadCompileModels( monitor, a, local, isClient: false, models, ref success );
                 if( models.Count > 0 ) _partyCompileModels[a] = models;
             }
-            var clients = local?.TryGetSection( PartyClientSectionName );
+            var clients = local.TryGetSection( PartyClientSectionName );
             if( clients != null && root != null )
             {
                 foreach( var c in clients.GetChildren() )
@@ -548,35 +544,24 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                         _clients.Add( client );
                     }
                     // A client is the anchor of the restrictions of the client features and their options.
-                    a.DeclareAnchor( $"Local:{PartyClientSectionName}:{c.Key}", ["Client"] );
+                    a.DeclareAnchor( RelativePath( a, c ), ["Client"] );
                 }
             }
             AddArchitecture( a, configuration, local );
         }
         return success;
-
-        // The unresolved party name of the template of a party (its section has the path of the template's), or null when
-        // it is not the instance of a template.
-        static string? TemplateSetName( ImmutableConfigurationSection unresolved, ImmutableConfigurationSection party )
-        {
-            var prefix = unresolved.Path + ":";
-            if( !party.Path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) ) return null;
-            var template = unresolved.TryGetSection( party.Path[prefix.Length..] );
-            if( template == null || !ConfigurationTemplate.IsTemplate( template ) ) return null;
-            return RawPartyName( template );
-        }
     }
 
     // The sections of the "architecture.md" of the host: the party (its remotes and tenants, its configured features, their
     // options and compile time choices), then each of its clients (its type set, its features).
-    void AddArchitecture( AppConfiguration a, ApplicationIdentityServiceConfiguration c, ImmutableConfigurationSection? local )
+    void AddArchitecture( AppConfiguration a, AppIdentityResolution c, ImmutableConfigurationSection local )
     {
         var b = new System.Text.StringBuilder();
-        b.Append( "- Full name: `" ).Append( c.FullName ).Append( '`' ).Append( '\n' );
-        if( c.Remotes.Count > 0 ) b.Append( "- Remotes: " ).Append( string.Join( ", ", c.Remotes.Select( r => $"`{r.PartyName}`" ) ) ).Append( '\n' );
-        if( c.TenantDomains.Count > 0 ) b.Append( "- Tenant domains: " ).Append( string.Join( ", ", c.TenantDomains.Select( t => $"`{t.FullName}`" ) ) ).Append( '\n' );
-        if( local != null ) AppendComponents( b, a, local, isClient: false, _partyCompileModels.GetValueOrDefault( a ) );
-        a.AddArchitecture( $"The party '{c.PartyName}'", b.ToString() );
+        b.Append( "- Full name: `" ).Append( c.Names.FullName ).Append( '`' ).Append( '\n' );
+        if( c.Remotes.Count > 0 ) b.Append( "- Remotes: " ).Append( string.Join( ", ", c.Remotes.Select( r => $"`{r.Names.PartyName}`" ) ) ).Append( '\n' );
+        if( c.Tenants.Count > 0 ) b.Append( "- Tenant domains: " ).Append( string.Join( ", ", c.Tenants.Select( t => $"`{t.Names.FullName}`" ) ) ).Append( '\n' );
+        AppendComponents( b, a, local, isClient: false, _partyCompileModels.GetValueOrDefault( a ) );
+        a.AddArchitecture( $"The party '{c.Names.PartyName}'", b.ToString() );
         foreach( var client in _clients.Where( x => x.App == a ) )
         {
             b.Clear();
@@ -587,7 +572,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 b.Append( "- " ).Append( key ).Append( ": " ).Append( items.Count == 0 ? "*(none)*" : string.Join( ", ", items.Select( i => $"`{i}`" ) ) ).Append( '\n' );
             }
             AppendComponents( b, a, client.Configuration, isClient: true, client._compileModels );
-            a.AddArchitecture( $"The client '{client.Name}' of '{c.PartyName}'", b.ToString() );
+            a.AddArchitecture( $"The client '{client.Name}' of '{c.Names.PartyName}'", b.ToString() );
         }
 
         // The configured features of a section: their package, their enabled options, the Compile view of their model (its
@@ -625,45 +610,45 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     // The parties of the App, by their kinds: "Party" and "Local" (a local party: the root's or a tenant's), "TenantDomain",
     // "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate". The instances of a template are configured by
     // the template: the template is the anchor.
-    static void DeclareAnchors( AppConfiguration a, ApplicationIdentityServiceConfiguration c )
+    static void DeclareAnchors( AppConfiguration a, AppIdentityResolution c )
     {
-        Declare( a, c.LocalConfiguration.Configuration.Path, "Party", "Local" );
+        Declare( a, c.Local.Anchor.Path, "Party", "Local" );
         DeclareRemotes( a, c.Remotes, c.RemoteTemplates );
-        foreach( var t in c.TenantDomains )
+        foreach( var t in c.Tenants )
         {
             if( t.Template != null )
             {
-                Declare( a, $"{t.Template.Configuration.Path}:Local", "Party", "Local", "TenantDomain", "TenantTemplate" );
+                Declare( a, t.Template.Configuration.Local.Features.Owner?.Path, "Party", "Local", "TenantDomain", "TenantTemplate" );
             }
             else
             {
-                Declare( a, t.LocalConfiguration.Configuration.Path, "Party", "Local", "TenantDomain" );
+                Declare( a, t.Local.Anchor.Path, "Party", "Local", "TenantDomain" );
             }
             DeclareRemotes( a, t.Remotes, t.RemoteTemplates );
         }
         foreach( var t in c.TenantTemplates )
         {
-            Declare( a, $"{t.Configuration.Path}:Local", "Party", "Local", "TenantDomain", "TenantTemplate" );
+            Declare( a, t.Configuration.Local.Features.Owner?.Path, "Party", "Local", "TenantDomain", "TenantTemplate" );
         }
 
-        static void DeclareRemotes( AppConfiguration a, IEnumerable<RemotePartyConfiguration> remotes, IEnumerable<RemotePartyTemplate> opened )
+        static void DeclareRemotes( AppConfiguration a, IEnumerable<ResolvedRemote> remotes, IEnumerable<RemotePartyTemplate> opened )
         {
             foreach( var r in remotes )
             {
-                if( r.Template == null ) Declare( a, r.Configuration.Path, "Party", "Remote" );
-                else if( r.Template.Instances.IsOpened ) Declare( a, r.Template.Configuration.Path, "Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate" );
-                else Declare( a, r.Template.Configuration.Path, "Party", "Remote", "RemoteTemplate" );
+                if( r.Template == null ) Declare( a, r.Anchor.Path, "Party", "Remote" );
+                else if( r.Template.Instances.IsOpened ) Declare( a, r.Template.Configuration.Features.Owner?.Path, "Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate" );
+                else Declare( a, r.Template.Configuration.Features.Owner?.Path, "Party", "Remote", "RemoteTemplate" );
             }
             foreach( var t in opened )
             {
-                Declare( a, t.Configuration.Path, "Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate" );
+                Declare( a, t.Configuration.Features.Owner?.Path, "Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate" );
             }
         }
 
-        static void Declare( AppConfiguration a, string path, params string[] kinds )
+        static void Declare( AppConfiguration a, string? path, params string[] kinds )
         {
             var prefix = a.Configuration.Path + ":";
-            if( !path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) ) return;
+            if( path == null || !path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) ) return;
             var relative = path[prefix.Length..];
             a.DeclareAnchor( relative, kinds, Fallbacks( a, relative ) );
         }
@@ -715,17 +700,18 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         var parts = a.Name.Split( '.' );
         party = parts[^1];
         var segments = string.Join( '/', parts[..^1] );
-        var fullName = a.Configuration["FullName"];
+        var identity = a.Configuration.GetSection( PartyDeclaration.SectionName );
+        var fullName = identity["FullName"];
         var explicitDomain = fullName != null ? string.Join( '/', fullName.Split( '/' ).TakeWhile( p => !p.StartsWith( '$' ) ) ) : null;
         appDomain = domain != null
                         ? (segments.Length == 0 ? domain : $"{domain}/{segments}")
                         : (segments.Length == 0 ? explicitDomain : segments);
-        var raw = RawPartyName( a.Configuration );
+        var raw = RawPartyName( identity );
         if( (explicitDomain != null && !explicitDomain.Equals( appDomain, StringComparison.OrdinalIgnoreCase ))
             || (raw != null && !raw.Equals( party, StringComparison.OrdinalIgnoreCase )
                             && !raw.StartsWith( party + "-{", StringComparison.OrdinalIgnoreCase )) )
         {
-            monitor.Error( $"The \"FullName\" of {a} in '{file}' must be its party '{party}' in its domain '{appDomain}' (the name of an App is its party name, after the segments of its domain relative to the \"Domain\")." );
+            monitor.Error( $"The \"{PartyDeclaration.SectionName}:FullName\" of {a} in '{file}' must be its party '{party}' in its domain '{appDomain}' (the name of an App is its party name, after the segments of its domain relative to the \"Domain\")." );
             return false;
         }
         return true;

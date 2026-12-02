@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Testing;
 using Shouldly;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,13 +19,13 @@ public class DynamicRemoteTests
     public async Task creating_and_destroying_dynamic_remote_or_tenants_raise_AllPartyChanged_event_Async()
     {
         var config = new MutableConfigurationSection( "DontCare" );
-        config["CK-AppIdentity:FullName"] = "OneCS-SaaS/$OneCS1";
+        config["AppIdentity:FullName"] = "OneCS-SaaS/$OneCS1";
 
         var builder = Host.CreateEmptyApplicationBuilder( new HostApplicationBuilderSettings { DisableDefaults = true, EnvironmentName = Environments.Development } );
         builder.Configuration.Sources.Add( new ChainedConfigurationSource { Configuration = config } );
         builder.Services.AddSingleton<ApplicationIdentityService>();
         builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
-        using var app = builder.AddApplicationIdentityServiceConfiguration()
+        using var app = builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration()
                                .CKBuild();
 
         await app.StartAsync();
@@ -54,7 +55,7 @@ public class DynamicRemoteTests
         // Adding a simple remote. This is a RemoteParty.
         IReadOnlyCollection<IRemoteParty>? addedRemotes = await s.AddMultipleRemotesAsync( TestHelper.Monitor, c =>
         {
-            c["PartyName"] = "LogTower";
+            c["LogTower:PartyName"] = "LogTower";
         } );
         Throw.DebugAssert( addedRemotes != null );
         var logTower = addedRemotes.Single();
@@ -68,10 +69,9 @@ public class DynamicRemoteTests
         // (The dynamic tenant domains are internal until the tenant templates.)
         var laToulousaine = await s.AddTenantDomainAsync( TestHelper.Monitor, c =>
         {
-            c["DomainName"] = "LaToulousaine";
-            c["PartyName"] = "$LaToulousaine";
-            c["EnvironmentName"] = "#Debug";
-            c["Parties:0:PartyName"] = "SignatureBox";
+            c["LaToulousaine:DomainName"] = "LaToulousaine";
+            c["LaToulousaine:EnvironmentName"] = "#Debug";
+            c["LaToulousaine:Remotes:SignatureBox:PartyName"] = "SignatureBox";
         } );
         Throw.DebugAssert( laToulousaine != null );
         laToulousaine.IsDynamic.ShouldBeTrue();
@@ -82,7 +82,7 @@ public class DynamicRemoteTests
         // Adding a new dynamic remote to the domain.
         addedRemotes = await laToulousaine.AddMultipleRemotesAsync( TestHelper.Monitor, c =>
         {
-            c["PartyName"] = "Trolley1";
+            c["Trolley1:PartyName"] = "Trolley1";
         } );
         Throw.DebugAssert( addedRemotes != null );
         var theTrolley = addedRemotes.Single();
@@ -93,7 +93,7 @@ public class DynamicRemoteTests
         // Adding another new dynamic remote to a dynamic domain.
         addedRemotes = await laToulousaine.AddMultipleRemotesAsync( TestHelper.Monitor, c =>
         {
-            c["PartyName"] = "Trolley2";
+            c["Trolley2:PartyName"] = "Trolley2";
         } );
         Throw.DebugAssert( addedRemotes != null );
         var theTrolley2 = addedRemotes.Single();

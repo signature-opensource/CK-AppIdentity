@@ -174,7 +174,8 @@ Another value (`"AuthCenter": "yes"`) is an error: a key is `true`, `false` or a
 is a section).
 
 **The keys of a party are a closed set:** its own keys (`PublicUrl`, `Assemblies` and `DefaultAssembly` in a `Local`;
-the identity, `Address`, `Assemblies` and `DefaultAssembly` on a remote) or features. The settings of a feature are in
+the identity, `Address`, the instance keys of a template, `Assemblies` and `DefaultAssembly` on a remote: the keys of
+its configuration model, `LocalPartyConfiguration` or `RemotePartyConfiguration`) or features (the slots of the model). The settings of a feature are in
 its section (`"KeyManagement": { "KeyRotationDays": 30 }`), and what a package brings to a feature is an option of the
 feature, in the same section.
 
@@ -183,6 +184,20 @@ name of a registered feature (its `FeatureName`, or `FeatureName` + "Remote" for
 the agent starts, and when a dynamic party is added: a warning, an error in `StrictConfigurationMode` (the start or the
 addition fails). A typo in `"KeyManagment": false` would otherwise silently leave a feature allowed by default on, and
 a setting misplaced at the root of a party would be ignored.
+
+**The readings of the "Defaults" are tracked.** A "Defaults" is a bag that the parties below it pull: a value that no
+party reads is a mistake. Every reading of a party (its declarations, its feature models, its options, its assemblies)
+is recorded, and at the end of the setup of the features (and before the description of the parties), the agent
+reports the values of the "Defaults" that nobody read:
+
+- **a key of a party's model** (`Address`, `PublicUrl`, the names...) is an error when it can't come from a "Defaults"
+  (`[ConfigurationNoDefaults]`), a warning otherwise;
+- **an unknown feature, or an unknown key of a feature model:** a warning, an error in `StrictConfigurationMode`;
+- **any other value** (every party below overrides it, or no party below has the feature): a warning.
+
+An error fails the start (the setup of the features is undone). The Opened templates are read too: a probe instance of
+each Opened remote template and of each Opened tenant template is read silently, so a value of a "Defaults" used only by
+the dynamic instances is not reported.
 
 Thanks to the topological ordering of the FeatureDrivers (described above), a Driver can decide whether a Feature is available
 depending on the status of another Feature (absence, presence, or even some of its configurations). 
@@ -197,7 +212,7 @@ The configuration of a feature is its section in a party (the "Local" section of
 domain, or the configuration of a remote), and a section is read only through its owner's model: a driver gets the model
 of each party (below), never the keys of a section, its own or another one's. The model is read along the levels (the
 party's own key, then the "Defaults" sections above it, see
-[the levels and the defaults](../../CK.AppIdentity.Configuration/README.md#the-structural-levels-and-the-defaults)).
+[the defaults](../../CK.AppIdentity.Configuration/README.md#the-defaults)).
 
 ### A feature with a configuration model
 
@@ -208,7 +223,8 @@ values are read by the build and burnt: the model gets them from the generated c
 The model is read before the driver sets the party up (with its options), from the feature's section **key by key along
 the levels** (the party's section, then the one of each "Defaults" above it), the names of the options of the feature
 reserved (an option is a key of its owner's section). The code that needs a model before the drivers run reads it the
-same way: `FeatureModelReader.TryReadFeatureModel<TModel>( configuration, monitor, featureName, optionNames, lenient )`. The model is closed: an
+same way, with the reader of CK.ConfigurationModel anchored on the party's section (`ConfigurationModelReader.TryRead`
+with `allowDefaults: true`, the anchor being the owner of the party's slots, `LocalPartyConfiguration.Features.Owner`). The model is closed: an
 unknown key, a missing required one or an invalid value is an error (all of them are logged) and the setup fails; a
 party without section gets the defaults of the model. The model of an asymmetric feature is the one of its side: the
 Local side has the model of the local parties ("XXX"), the Remote side the one of the remotes ("XXXRemote"). The engine

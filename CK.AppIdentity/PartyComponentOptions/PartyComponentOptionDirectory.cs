@@ -132,7 +132,11 @@ public sealed class PartyComponentOptionDirectory : ISingletonAutoService
     /// <param name="lenient">
     /// True to read the models of the options leniently (an unknown key or an unreadable value is a warning: see
     /// <see cref="ConfigurationModelReader.TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool)"/>):
-    /// when the configuration is not strict (<see cref="ApplicationIdentityServiceConfiguration.StrictConfigurationMode"/>).
+    /// when the configuration is not strict (<see cref="IApplicationIdentityService.StrictConfigurationMode"/>).
+    /// </param>
+    /// <param name="tracker">
+    /// The tracker of the accesses, if any: the declarations of the options (true, false or an empty section) and the
+    /// values read by their models.
     /// </param>
     /// <returns>True on success, false on error (errors are logged).</returns>
     public static bool TryCreate( IActivityMonitor monitor,
@@ -142,9 +146,18 @@ public sealed class PartyComponentOptionDirectory : ISingletonAutoService
                                   IServiceProvider services,
                                   out IReadOnlyList<object> created,
                                   Func<PartyComponentOptionInfo, string?>? findMissingRequirement = null,
-                                  bool lenient = false )
+                                  bool lenient = false,
+                                  ConfigurationAccessTracker? tracker = null )
     {
         created = [];
+        if( tracker != null )
+        {
+            // The nearest declaration of an option is read (a section is read by its model).
+            foreach( var o in options )
+            {
+                if( findOptionLevels( o.Name ).FirstOrDefault( s => s != null ) is { } d && !d.GetChildren().Any() ) tracker.Track( d );
+            }
+        }
         if( !ConfigurationOptionSelector.TrySelect( monitor,
                                                     options,
                                                     name => findOptionLevels( name ).FirstOrDefault( s => s != null ),
@@ -192,7 +205,8 @@ public sealed class PartyComponentOptionDirectory : ISingletonAutoService
                                                         levels,
                                                         configuration?.Path ?? (ownerPath != null ? $"{ownerPath}:{info.Name}" : info.Name),
                                                         collector,
-                                                        lenient: lenient );
+                                                        lenient: lenient,
+                                                        tracker: tracker );
                 collector.DumpLogs( monitor );
                 if( arg == null )
                 {

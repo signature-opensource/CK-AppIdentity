@@ -18,15 +18,15 @@ public class ConfigurationValidationTests
     [TestCase( "Undefined/$Stripe" )]
     public void External_and_Undefined_domains_are_external_parties( string remoteFullName )
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "Acme/$App";
-            c["Parties:0:FullName"] = remoteFullName;
+            c["Remotes:Stripe:FullName"] = remoteFullName;
         } );
         Throw.DebugAssert( config != null );
         var remote = config.Remotes.Single();
-        remote.DomainName.ShouldBe( "External" );
-        remote.IsExternalParty.ShouldBeTrue();
+        remote.Names.DomainName.ShouldBe( "External" );
+        remote.Names.DomainName.ShouldBe( AppIdentityConfiguration.ExternalDomainName );
     }
 
     [TestCase( "ExternalPartners" )]
@@ -34,39 +34,37 @@ public class ConfigurationValidationTests
     [TestCase( "UndefinedCorp" )]
     public void domains_that_only_start_with_External_or_Undefined_are_regular_domains( string domainName )
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "Acme/$App";
-            c["Parties:0:DomainName"] = domainName;
-            c["Parties:0:PartyName"] = "Remote";
+            c["Remotes:Remote:DomainName"] = domainName;
         } );
         Throw.DebugAssert( config != null );
         var remote = config.Remotes.Single();
-        remote.DomainName.ShouldBe( domainName );
-        remote.IsExternalParty.ShouldBeFalse();
+        remote.Names.DomainName.ShouldBe( domainName );
+        remote.Names.DomainName.ShouldNotBe( AppIdentityConfiguration.ExternalDomainName );
     }
 
     [TestCase( "External/Sub/$P" )]
     [TestCase( "Undefined/Sub/$P" )]
     public void External_sub_domains_are_errors( string remoteFullName )
     {
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "Acme/$App";
-            c["Parties:0:FullName"] = remoteFullName;
+            c["Remotes:P:FullName"] = remoteFullName;
         } ).ShouldBeNull();
     }
 
     [Test]
-    public void the_root_domain_cannot_be_external_even_by_default()
+    public void the_root_domain_cannot_be_external()
     {
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "Undefined/$App" ).ShouldBeNull();
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["DomainName"] = "External" ).ShouldBeNull();
-
-        var section = new MutableConfigurationSection( "CK-AppIdentity" );
-        section["PartyName"] = "App";
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, section, defaultDomainName: CoreApplicationIdentity.DefaultDomainName )
-            .ShouldBeNull();
+        TestConfiguration.Resolve( c => c["FullName"] = "Undefined/$App" ).ShouldBeNull();
+        TestConfiguration.Resolve( c =>
+        {
+            c["DomainName"] = "External";
+            c["PartyName"] = "App";
+        } ).ShouldBeNull();
     }
 
     [TestCase( "Acme.Service" )]
@@ -74,25 +72,22 @@ public class ConfigurationValidationTests
     public void invalid_default_party_names_are_errors( string applicationName )
     {
         var hostEnv = new HostingEnvironment() { ApplicationName = applicationName, EnvironmentName = "Production" };
-        var section = new MutableConfigurationSection( "CK-AppIdentity" );
         using( TestHelper.Monitor.CollectEntries( out var entries ) )
         {
-            ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, hostEnv, section ).ShouldBeNull();
+            TestConfiguration.Resolve( TestConfiguration.Create( c => { } ), HostDefaults.FromHost( hostEnv ) ).ShouldBeNull();
             entries.ShouldContain( e => e.Text.Contains( "PartyName" ) );
         }
         // Configuring the PartyName fixes it.
-        section["PartyName"] = "AcmeService";
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, hostEnv, section );
+        var config = TestConfiguration.Resolve( TestConfiguration.Create( c => c["PartyName"] = "AcmeService" ), HostDefaults.FromHost( hostEnv ) );
         Throw.DebugAssert( config != null );
-        config.FullName.Path.ShouldBe( "Default/$AcmeService/#Production" );
+        config.Names.FullName.Path.ShouldBe( "Default/$AcmeService/#Production" );
     }
 
     [Test]
     public void invalid_default_environment_names_are_errors()
     {
         var hostEnv = new HostingEnvironment() { ApplicationName = "App", EnvironmentName = "Staging.EU" };
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, hostEnv, new MutableConfigurationSection( "CK-AppIdentity" ) )
-            .ShouldBeNull();
+        TestConfiguration.Resolve( new AppIdentityConfiguration(), HostDefaults.FromHost( hostEnv ) ).ShouldBeNull();
     }
 
     [TestCase( "development" )]
@@ -100,25 +95,25 @@ public class ConfigurationValidationTests
     public void Development_host_environment_is_Dev( string hostEnvironmentName )
     {
         var hostEnv = new HostingEnvironment() { ApplicationName = "App", EnvironmentName = hostEnvironmentName };
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, hostEnv, new MutableConfigurationSection( "CK-AppIdentity" ) );
+        var config = TestConfiguration.Resolve( new AppIdentityConfiguration(), HostDefaults.FromHost( hostEnv ) );
         Throw.DebugAssert( config != null );
-        config.EnvironmentName.ShouldBe( "#Dev" );
+        config.Names.EnvironmentName.ShouldBe( "#Dev" );
         config.StrictConfigurationMode.ShouldBeFalse();
     }
 
     [Test]
     public void configured_Development_environment_is_Dev()
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = TestConfiguration.Resolve( c =>
         {
             c["DomainName"] = "Acme";
             c["PartyName"] = "App";
             c["EnvironmentName"] = "#development";
-            c["Parties:0:FullName"] = "Acme/$Other/#Development";
+            c["Remotes:Other:FullName"] = "Acme/$Other/#Development";
         } );
         Throw.DebugAssert( config != null );
-        config.EnvironmentName.ShouldBe( "#Dev" );
-        config.Remotes.Single().EnvironmentName.ShouldBe( "#Dev" );
+        config.Names.EnvironmentName.ShouldBe( "#Dev" );
+        config.Remotes.Single().Names.EnvironmentName.ShouldBe( "#Dev" );
     }
 
     [Test]
@@ -126,7 +121,7 @@ public class ConfigurationValidationTests
     {
         using( TestHelper.Monitor.CollectEntries( out var entries ) )
         {
-            ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+            TestConfiguration.Resolve( c =>
             {
                 c["DomainName"] = "Bad//Domain";
                 c["PartyName"] = "App";
@@ -138,68 +133,20 @@ public class ConfigurationValidationTests
     }
 
     [Test]
-    public void only_the_Parties_of_a_group_are_parties()
-    {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
-        {
-            c["FullName"] = "Acme/$App";
-            c["Parties:0:DomainName"] = "Group";
-            c["Parties:0:Defaults:Options:PartyName"] = "NotAParty";
-            c["Parties:0:Parties:0:PartyName"] = "A";
-        } );
-        Throw.DebugAssert( config != null );
-        config.Remotes.Select( r => r.FullName.Path ).ShouldBe( ["Group/$A/#Dev"] );
-    }
-
-    [Test]
-    public void ignored_sections_are_warnings_that_fail_in_strict_mode()
-    {
-        CreateStrict( c => c["Parties:0:DomainName"] = "EmptyGroup" ).ShouldBeNull();
-        CreateStrict( c =>
-        {
-            c["Parties:0:PartyName"] = "Remote";
-            c["Parties:0:Parties:0:PartyName"] = "Lost";
-        } ).ShouldBeNull();
-        CreateStrict( c => c["Parties:0:PartyName"] = "Remote" ).ShouldNotBeNull( "No warning: the configuration is valid." );
-
-        static ApplicationIdentityServiceConfiguration? CreateStrict( Action<MutableConfigurationSection> configure )
-        {
-            return ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
-            {
-                c["FullName"] = "Acme/$App";
-                c["StrictConfigurationMode"] = "true";
-                configure( c );
-            } );
-        }
-    }
-
-    [Test]
-    public void dynamic_configurations_are_checked_with_the_strict_mode()
-    {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "Acme/$App" );
-        Throw.DebugAssert( config != null );
-        static void RemoteWithLostParties( MutableConfigurationSection c )
-        {
-            c["PartyName"] = "Remote";
-            c["Parties:0:PartyName"] = "Lost";
-        }
-        config.CreateDynamicRemoteConfiguration( TestHelper.Monitor, RemoteWithLostParties, strictConfigurationMode: true ).ShouldBeNull();
-        config.CreateDynamicRemoteConfiguration( TestHelper.Monitor, RemoteWithLostParties ).ShouldNotBeNull( "Only a warning." );
-    }
-
-    [Test]
     public void warnings_are_counted_even_if_the_monitor_filters_them_out()
     {
         var before = TestHelper.Monitor.MinimalFilter;
         using( TestHelper.Monitor.TemporarilySetMinimalFilter( LogFilter.Release ) )
         {
-            ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
-            {
-                c["FullName"] = "Acme/$App";
-                c["StrictConfigurationMode"] = "true";
-                c["Parties:0:DomainName"] = "EmptyGroup";
-            } ).ShouldBeNull();
+            var tracker = new WarnTracker( TestHelper.Monitor );
+            TestHelper.Monitor.Warn( "A warning that the Release filter filters out." );
+            tracker.WarnCount.ShouldBe( 1 );
+            tracker.Close( TestHelper.Monitor, strictMode: true ).ShouldBeFalse();
             TestHelper.Monitor.MinimalFilter.ShouldBe( LogFilter.Release, "The filter is restored." );
+
+            var lenient = new WarnTracker( TestHelper.Monitor );
+            TestHelper.Monitor.Warn( "Another warning." );
+            lenient.Close( TestHelper.Monitor, strictMode: false ).ShouldBeTrue();
         }
         TestHelper.Monitor.MinimalFilter.ShouldBe( before );
     }
@@ -208,23 +155,29 @@ public class ConfigurationValidationTests
     [TestCase( "app" )]
     public void a_remote_cannot_have_the_FullName_of_the_local_party( string remotePartyName )
     {
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "Acme/$App";
-            c["Parties:0:PartyName"] = remotePartyName;
+            c["Remotes:Lost:PartyName"] = remotePartyName;
         } ).ShouldBeNull();
     }
 
     [Test]
-    public void tenant_detection_is_case_insensitive()
+    public void the_party_of_a_tenant_domain_is_its_key_regardless_of_the_case()
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "Acme/$App";
-            c["Parties:0:FullName"] = "Tenant/$tenant";
+            c["Tenants:tenant:FullName"] = "Tenant/$tenant";
         } );
         Throw.DebugAssert( config != null );
-        config.TenantDomains.Single().FullName.Path.ShouldBe( "Tenant/$tenant/#Dev" );
+        config.Tenants.Single().Names.FullName.Path.ShouldBe( "Tenant/$tenant/#Dev" );
+        // The party of a tenant domain is its key, the last part of its domain.
+        TestConfiguration.Resolve( c =>
+        {
+            c["FullName"] = "Acme/$App";
+            c["Tenants:Tenant:FullName"] = "Other/$Tenant";
+        } ).ShouldBeNull();
     }
 
     [TestCase( "a//b", "App", "#Dev" )]
@@ -233,26 +186,28 @@ public class ConfigurationValidationTests
     [TestCase( "Acme", "", "#Dev" )]
     [TestCase( "Acme", "x.y", "#Dev" )]
     [TestCase( "Acme", "App", "Prod" )]
-    public void CreateEmpty_validates_its_names( string domainName, string partyName, string environmentName )
+    public void the_names_of_the_application_are_validated( string domainName, string partyName, string environmentName )
     {
-        Should.Throw<ArgumentException>( () => ApplicationIdentityServiceConfiguration.CreateEmpty( domainName, partyName, environmentName ) );
+        TestConfiguration.Resolve( new AppIdentityConfiguration { DomainName = domainName, PartyName = partyName, EnvironmentName = environmentName } )
+                         .ShouldBeNull();
     }
 
     [Test]
-    public void CreateEmpty_defaults()
+    public void the_names_of_the_application_have_defaults()
     {
-        var config = ApplicationIdentityServiceConfiguration.CreateEmpty();
-        config.FullName.Path.ShouldBe( "Default/$Unknown/#Dev" );
-        ApplicationIdentityServiceConfiguration.CreateEmpty( environmentName: "#Development" ).EnvironmentName.ShouldBe( "#Dev" );
+        var config = TestConfiguration.Resolve( new AppIdentityConfiguration { PartyName = "App" } ).ShouldNotBeNull();
+        config.Names.FullName.Path.ShouldBe( "Default/$App/#Dev" );
+        TestConfiguration.Resolve( new AppIdentityConfiguration { PartyName = "App", EnvironmentName = "#Development" } )
+                         .ShouldNotBeNull().Names.EnvironmentName.ShouldBe( "#Dev" );
     }
 
     [Test]
     public void DefaultStoreRootPath_is_settled()
     {
-        var current = ApplicationIdentityServiceConfiguration.DefaultStoreRootPath;
-        Should.NotThrow( () => ApplicationIdentityServiceConfiguration.DefaultStoreRootPath = current );
-        Should.Throw<InvalidOperationException>( () => ApplicationIdentityServiceConfiguration.DefaultStoreRootPath = current.AppendPart( "Other" ) );
-        Should.Throw<ArgumentException>( () => ApplicationIdentityServiceConfiguration.DefaultStoreRootPath = "Relative/Path" );
-        ApplicationIdentityServiceConfiguration.DefaultStoreRootPath.ShouldBe( current );
+        var current = AppIdentityConfiguration.DefaultStoreRootPath;
+        Should.NotThrow( () => AppIdentityConfiguration.DefaultStoreRootPath = current );
+        Should.Throw<InvalidOperationException>( () => AppIdentityConfiguration.DefaultStoreRootPath = current.AppendPart( "Other" ) );
+        Should.Throw<ArgumentException>( () => AppIdentityConfiguration.DefaultStoreRootPath = "Relative/Path" );
+        AppIdentityConfiguration.DefaultStoreRootPath.ShouldBe( current );
     }
 }

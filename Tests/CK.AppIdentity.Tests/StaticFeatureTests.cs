@@ -109,7 +109,7 @@ public class StaticFeatureTests
     static IHost BuildHost( Action<MutableConfigurationSection> configure, params Type[] drivers )
     {
         var config = new MutableConfigurationSection( "DontCare" );
-        var ckApp = config.GetMutableSection( "CK-AppIdentity" );
+        var ckApp = config.GetMutableSection( "AppIdentity" );
         ckApp["FullName"] = "D/$App/#Dev";
         configure( ckApp );
         var builder = Host.CreateEmptyApplicationBuilder( new HostApplicationBuilderSettings { DisableDefaults = true } );
@@ -122,7 +122,7 @@ public class StaticFeatureTests
             builder.Services.AddSingleton( sp => (IApplicationIdentityFeatureDriver)sp.GetRequiredService( t ) );
         }
         builder.Services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( drivers ) );
-        return builder.AddApplicationIdentityServiceConfiguration().CKBuild();
+        return builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration().CKBuild();
     }
 
     [Test]
@@ -143,7 +143,7 @@ public class StaticFeatureTests
     {
         // Adding a party is a job of the agent: from the agent's loop, this would never complete.
         IRemoteParty? added = null;
-        _onStarted = async ( s, monitor ) => added ??= await s.AddRemoteAsync( monitor, c => c["PartyName"] = "Dyn" );
+        _onStarted = async ( s, monitor ) => added ??= await s.AddRemoteAsync( monitor, c => c["Dyn:PartyName"] = "Dyn" );
         using var host = BuildHost( c => c["Local:SA"] = "true", typeof( SAFeatureDriver ) );
         await host.StartAsync( cancel );
         added.ShouldNotBeNull().IsDynamic.ShouldBeTrue();
@@ -167,7 +167,7 @@ public class StaticFeatureTests
     [CancelAfter( 5000 )]
     public async Task StartAndInitializeAsync_and_DisposeAsync_start_and_stop_once_Async( CancellationToken cancel )
     {
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "D/$App/#Dev";
             c["Local:SA"] = "true";
@@ -192,9 +192,9 @@ public class StaticFeatureTests
         {
             c["Local:SA"] = "true";
             // A tenant domain of the initial configuration is static: it can allow SA.
-            c["Parties:0:FullName"] = "T/$T";
-            c["Parties:0:Local:SA"] = "true";
-            c["Parties:0:Parties:0:PartyName"] = "TR";
+            c["Tenants:T:FullName"] = "T/$T";
+            c["Tenants:T:Local:SA"] = "true";
+            c["Tenants:T:Remotes:TR:PartyName"] = "TR";
         }, typeof( SAFeatureDriver ), typeof( SDFeatureDriver ) );
         await host.StartAsync( cancel );
         var s = host.Services.GetRequiredService<ApplicationIdentityService>();
@@ -205,18 +205,18 @@ public class StaticFeatureTests
         sa.IsAllowedFeature( tenant ).ShouldBeTrue();
 
         // A dynamic remote, a dynamic tenant domain or a remote of a dynamic tenant domain that allows SA fail.
-        (await s.AddRemoteAsync( TestHelper.Monitor, c => { c["PartyName"] = "R1"; c["SA"] = "true"; } )).ShouldBeNull();
-        (await s.AddTenantDomainAsync( TestHelper.Monitor, c => { c["FullName"] = "D1/$D1"; c["Local:SA"] = "true"; } )).ShouldBeNull();
+        (await s.AddRemoteAsync( TestHelper.Monitor, c => { c["R1:PartyName"] = "R1"; c["R1:SA"] = "true"; } )).ShouldBeNull();
+        (await s.AddTenantDomainAsync( TestHelper.Monitor, c => { c["D1:FullName"] = "D1/$D1"; c["D1:Local:SA"] = "true"; } )).ShouldBeNull();
         (await s.AddTenantDomainAsync( TestHelper.Monitor, c =>
         {
-            c["FullName"] = "D2/$D2";
-            c["Parties:0:PartyName"] = "R2";
-            c["Parties:0:SA"] = "true";
+            c["D2:FullName"] = "D2/$D2";
+            c["D2:Remotes:R2:PartyName"] = "R2";
+            c["D2:Remotes:R2:SA"] = "true";
         } )).ShouldBeNull();
 
         // Dynamic parties are still supported: without SA, they are set up. The default of SD doesn't apply to them.
-        var r = (await s.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "R3" )).ShouldNotBeNull();
-        var d = (await s.AddTenantDomainAsync( TestHelper.Monitor, c => c["FullName"] = "D3/$D3" )).ShouldNotBeNull();
+        var r = (await s.AddRemoteAsync( TestHelper.Monitor, c => c["R3:PartyName"] = "R3" )).ShouldNotBeNull();
+        var d = (await s.AddTenantDomainAsync( TestHelper.Monitor, c => c["D3:FullName"] = "D3/$D3" )).ShouldNotBeNull();
         sd.IsAllowedFeature( s ).ShouldBeTrue();
         sd.IsAllowedFeature( tenant ).ShouldBeTrue();
         sd.IsAllowedFeature( r ).ShouldBeFalse();
@@ -238,15 +238,15 @@ public class StaticFeatureTests
         sc.IsAllowedFeature( s ).ShouldBeTrue();
 
         // A dynamic remote that is a remote of the feature: allowed, set up by SetupDynamicFeatureRemoteAsync.
-        var r = (await s.AddRemoteAsync( TestHelper.Monitor, c => { c["PartyName"] = "R"; c["SCRemote"] = "true"; } )).ShouldNotBeNull();
+        var r = (await s.AddRemoteAsync( TestHelper.Monitor, c => { c["R:PartyName"] = "R"; c["R:SCRemote"] = "true"; } )).ShouldNotBeNull();
         sc.IsAllowedFeature( r ).ShouldBeTrue();
         await r.DestroyAsync();
         _log.ShouldBe( ["Setup:SC", "Started:SC", "SetupDynamicFeatureRemote:SC:$R", "TeardownDynamicFeatureRemote:SC:$R"] );
 
         // A dynamic tenant domain that would be the feature fails.
-        (await s.AddTenantDomainAsync( TestHelper.Monitor, c => { c["FullName"] = "D1/$D1"; c["Local:SC"] = "true"; } )).ShouldBeNull();
+        (await s.AddTenantDomainAsync( TestHelper.Monitor, c => { c["D1:FullName"] = "D1/$D1"; c["D1:Local:SC"] = "true"; } )).ShouldBeNull();
         // A dynamic remote that would be the feature (its local party is not the "SC") fails.
-        (await s.AddTenantDomainAsync( TestHelper.Monitor, c => { c["FullName"] = "D2/$D2"; c["Parties:0:PartyName"] = "X"; c["Parties:0:SCRemote"] = "true"; } )).ShouldBeNull();
+        (await s.AddTenantDomainAsync( TestHelper.Monitor, c => { c["D2:FullName"] = "D2/$D2"; c["D2:Remotes:X:PartyName"] = "X"; c["D2:Remotes:X:SCRemote"] = "true"; } )).ShouldBeNull();
         await host.StopAsync( cancel );
     }
 }

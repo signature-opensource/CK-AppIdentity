@@ -34,7 +34,9 @@ public interface ILocalParty : IParty
     /// Tries to create and initialize one or more new remotes from a configuration section.
     /// These remotes will be <see cref="IOwnedParty.IsDynamic"/> and can be destroyed.
     /// <para>
-    /// No tenant domains must appear in the configuration otherwise an <see cref="ArgumentException"/> is thrown.
+    /// The section is a "Remotes" section: the remotes keyed by their party name (<c>c["Back:Address"] = "..."</c>), in the
+    /// domain and the environment of this party unless they write them. It is anchored below this party: the "Defaults"
+    /// above it apply. A template is not a dynamic remote.
     /// </para>
     /// <para>
     /// This is all or nothing: if any remote fails to be set up, none of them is added.
@@ -49,7 +51,8 @@ public interface ILocalParty : IParty
     /// Tries to create and initialize a single remote from a configuration section.
     /// This remote will be <see cref="IOwnedParty.IsDynamic"/> and can be destroyed.
     /// <para>
-    /// Only one remote must appear in the configuration otherwise an <see cref="ArgumentException"/> is thrown.
+    /// The section is a "Remotes" section with one remote keyed by its party name (see <see cref="AddMultipleRemotesAsync"/>):
+    /// otherwise an <see cref="ArgumentException"/> is thrown.
     /// </para>
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
@@ -98,16 +101,16 @@ public interface ILocalParty : IParty
     PerfectEvent<IRemoteParty> RemoteDescriptionChanged { get; }
 
     /// <summary>
-    /// Gets the "Local" configuration section.
+    /// Gets the configuration of this local party: the "Local" of the application or of its tenant domain.
     /// </summary>
-    ApplicationIdentityLocalConfiguration LocalConfiguration { get; }
+    LocalPartyConfiguration LocalConfiguration { get; }
 
     /// <summary>
     /// Gets the private local file store. This is the "-Local" directory inside this <see cref="IParty.SharedFileStore"/>.
     /// <para>
     /// It is private to this party: the <see cref="IParty.SharedFileStore"/> can't access it. It is not private to the
     /// account: in a shared store, it has the same permissions as the rest of the store
-    /// (see <see cref="ApplicationIdentityServiceConfiguration.StoreRootPath"/>).
+    /// (see <see cref="IApplicationIdentityService.StoreRootPath"/>).
     /// </para>
     /// </summary>
     IFileStore LocalFileStore { get; }

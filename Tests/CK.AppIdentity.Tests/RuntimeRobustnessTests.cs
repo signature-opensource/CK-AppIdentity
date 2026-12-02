@@ -64,7 +64,7 @@ public class RuntimeRobustnessTests
 
     static (ApplicationIdentityService Service, ProbeFeatureDriver Driver) Create( bool fastClock = false )
     {
-        var config = ApplicationIdentityServiceConfiguration.CreateEmpty( "Test", "Runtime" );
+        var config = new AppIdentityConfiguration { FullName = "Test/$Runtime" };
         var services = new ServiceCollection();
         services.AddSingleton( config );
         services.AddSingleton<ApplicationIdentityService>();
@@ -87,14 +87,14 @@ public class RuntimeRobustnessTests
         s.AnyPartyChanged.Sync += ( m, p ) => throw new Exception( "Bad subscriber." );
         s.AnyRemoteChanged.Sync += ( m, p ) => throw new Exception( "Bad subscriber." );
 
-        var r = await s.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "R" ).WaitAsync( _timeout );
+        var r = await s.AddRemoteAsync( TestHelper.Monitor, c => c["R:PartyName"] = "R" ).WaitAsync( _timeout );
         r.ShouldNotBeNull( "The remote is created: subscribers' errors are logged." );
         s.Remotes.ShouldContain( r );
 
         var t = await s.AddTenantDomainAsync( TestHelper.Monitor, c =>
         {
-            c["FullName"] = "T/$T";
-            c["Parties:0:PartyName"] = "TR";
+            c["T:FullName"] = "T/$T";
+            c["T:Remotes:TR:PartyName"] = "TR";
         } ).WaitAsync( _timeout );
         t.ShouldNotBeNull();
 
@@ -107,7 +107,7 @@ public class RuntimeRobustnessTests
     // The shared folder of a remote of the "Test/$Runtime" application.
     static NormalizedPath RemoteFolder( string domainName, string partyName )
     {
-        return ApplicationIdentityServiceConfiguration.DefaultStoreRootPath.Combine( $"#Dev/{domainName}/${partyName}" );
+        return AppIdentityConfiguration.DefaultStoreRootPath.Combine( $"#Dev/{domainName}/${partyName}" );
     }
 
     static void DeleteFolder( NormalizedPath path )
@@ -127,8 +127,8 @@ public class RuntimeRobustnessTests
 
         var added = await s.AddMultipleRemotesAsync( TestHelper.Monitor, c =>
         {
-            c["Parties:0:PartyName"] = "A";
-            c["Parties:1:PartyName"] = "B";
+            c["A:PartyName"] = "A";
+            c["B:PartyName"] = "B";
         } ).WaitAsync( _timeout );
 
         added.ShouldBeNull();
@@ -142,8 +142,8 @@ public class RuntimeRobustnessTests
         driver.FailSetupFor = null;
         (await s.AddMultipleRemotesAsync( TestHelper.Monitor, c =>
         {
-            c["Parties:0:PartyName"] = "A";
-            c["Parties:1:PartyName"] = "B";
+            c["A:PartyName"] = "A";
+            c["B:PartyName"] = "B";
         } ).WaitAsync( _timeout )).ShouldNotBeNull().Count.ShouldBe( 2 );
     }
 
@@ -163,8 +163,8 @@ public class RuntimeRobustnessTests
 
         (await s.AddMultipleRemotesAsync( TestHelper.Monitor, c =>
         {
-            c["Parties:0:PartyName"] = "KeptA";
-            c["Parties:1:PartyName"] = "KeptB";
+            c["KeptA:PartyName"] = "KeptA";
+            c["KeptB:PartyName"] = "KeptB";
         } ).WaitAsync( _timeout )).ShouldBeNull();
 
         driver.Log.ShouldNotContain( l => l.StartsWith( "NoFolder" ) );
@@ -178,11 +178,11 @@ public class RuntimeRobustnessTests
         var (s, _) = Create();
         await using var _s = s;
         await s.StartAndInitializeAsync().WaitAsync( _timeout );
-        DeleteFolder( ApplicationIdentityServiceConfiguration.DefaultStoreRootPath.Combine( "#Dev/FoldersT" ) );
+        DeleteFolder( AppIdentityConfiguration.DefaultStoreRootPath.Combine( "#Dev/FoldersT" ) );
         var t = await s.AddTenantDomainAsync( TestHelper.Monitor, c =>
         {
-            c["FullName"] = "FoldersT/$FoldersT";
-            c["Parties:0:PartyName"] = "TR";
+            c["FoldersT:FullName"] = "FoldersT/$FoldersT";
+            c["FoldersT:Remotes:TR:PartyName"] = "TR";
         } ).WaitAsync( _timeout );
         Throw.DebugAssert( t != null );
         Directory.Exists( t.SharedFileStore.FolderPath ).ShouldBeTrue();
@@ -196,7 +196,7 @@ public class RuntimeRobustnessTests
         var (s, _) = Create();
         DeleteFolder( RemoteFolder( "Test", "Rejected" ) );
         // The service is never started: the pending addition is rejected by the agent.
-        var pending = s.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "Rejected" );
+        var pending = s.AddRemoteAsync( TestHelper.Monitor, c => c["Rejected:PartyName"] = "Rejected" );
         await s.DisposeAsync();
         (await pending.WaitAsync( _timeout )).ShouldBeNull();
         Directory.Exists( RemoteFolder( "Test", "Rejected" ) ).ShouldBeFalse( "Constructing a dynamic party doesn't create its folders." );
@@ -207,12 +207,12 @@ public class RuntimeRobustnessTests
     {
         var (s, _) = Create();
         await s.StartAndInitializeAsync().WaitAsync( _timeout );
-        var r = await s.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "R" ).WaitAsync( _timeout );
+        var r = await s.AddRemoteAsync( TestHelper.Monitor, c => c["R:PartyName"] = "R" ).WaitAsync( _timeout );
         r.ShouldNotBeNull();
 
         await s.DisposeAsync().AsTask().WaitAsync( _timeout );
 
-        (await s.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "Late" ).WaitAsync( _timeout )).ShouldBeNull();
+        (await s.AddRemoteAsync( TestHelper.Monitor, c => c["Late:PartyName"] = "Late" ).WaitAsync( _timeout )).ShouldBeNull();
         await r.DestroyAsync().WaitAsync( _timeout );
         r.IsDestroyed.ShouldBeTrue();
         (await s.StartAndInitializeAsync().WaitAsync( _timeout ).ContinueWith( t => t.Status )).ShouldBe( TaskStatus.RanToCompletion,
@@ -223,12 +223,12 @@ public class RuntimeRobustnessTests
     public async Task stopping_before_start_cancels_the_initialization_and_releases_the_pending_operations_Async()
     {
         var (s, _) = Create();
-        var pendingAdd = s.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "R" );
+        var pendingAdd = s.AddRemoteAsync( TestHelper.Monitor, c => c["R:PartyName"] = "R" );
         await s.DisposeAsync();
 
         s.InitializationTask.IsCanceled.ShouldBeTrue();
         (await pendingAdd.WaitAsync( _timeout )).ShouldBeNull();
-        (await s.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "R" ).WaitAsync( _timeout )).ShouldBeNull();
+        (await s.AddRemoteAsync( TestHelper.Monitor, c => c["R:PartyName"] = "R" ).WaitAsync( _timeout )).ShouldBeNull();
         s.StartAndInitializeAsync().IsCanceled.ShouldBeTrue();
     }
 
@@ -242,8 +242,8 @@ public class RuntimeRobustnessTests
         {
             var t = await s.AddTenantDomainAsync( TestHelper.Monitor, c =>
             {
-                c["FullName"] = $"T{i}/$T{i}";
-                c["Parties:0:PartyName"] = "R";
+                c[$"T{i}:FullName"] = $"T{i}/$T{i}";
+                c[$"T{i}:Remotes:R:PartyName"] = "R";
             } ).WaitAsync( _timeout );
             Throw.DebugAssert( t != null );
             var r = t.Remotes.Single();
@@ -272,12 +272,12 @@ public class RuntimeRobustnessTests
         var (s, _) = Create();
         await using var _s = s;
         await s.StartAndInitializeAsync().WaitAsync( _timeout );
-        var t = await s.AddTenantDomainAsync( TestHelper.Monitor, c => c["FullName"] = "T/$T" ).WaitAsync( _timeout );
+        var t = await s.AddTenantDomainAsync( TestHelper.Monitor, c => c["T:FullName"] = "T/$T" ).WaitAsync( _timeout );
         Throw.DebugAssert( t != null );
         t.SetDestroyed();
-        (await t.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "R" ).WaitAsync( _timeout )).ShouldBeNull();
+        (await t.AddRemoteAsync( TestHelper.Monitor, c => c["R:PartyName"] = "R" ).WaitAsync( _timeout )).ShouldBeNull();
         await t.DestroyAsync().WaitAsync( _timeout );
-        (await t.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "R" ).WaitAsync( _timeout )).ShouldBeNull();
+        (await t.AddRemoteAsync( TestHelper.Monitor, c => c["R:PartyName"] = "R" ).WaitAsync( _timeout )).ShouldBeNull();
         s.AllRemotes.ShouldBeEmpty();
     }
 

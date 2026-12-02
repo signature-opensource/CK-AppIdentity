@@ -21,16 +21,28 @@ sealed class RemoteParty : ApplicationIdentityParty, IRemoteParty, IOwnedPartyIn
     readonly bool _isDynamic;
     // Set when the persisted description could not be read: the next announcement rewrites it.
     volatile bool _invalidPersistedDescription;
+    readonly ResolvedRemote _resolved;
 
-    internal RemoteParty( RemotePartyConfiguration configuration, LocalParty owner, bool isDynamic )
-        : base( configuration, isDynamic, owner.ApplicationIdentityService )
+    internal RemoteParty( ResolvedRemote resolved, LocalParty owner, bool isDynamic )
+        : base( resolved.Names,
+                new PartyFeatureConfiguration( resolved.Anchor, resolved.Configuration.Features, owner.FeatureConfiguration.Tracker ),
+                owner.Store,
+                isDynamic,
+                owner.ApplicationIdentityService )
     {
         _owner = owner;
+        _resolved = resolved;
         _isDynamic = isDynamic;
         if( isDynamic ) _destroyTCS = new TaskCompletionSource( TaskCreationOptions.RunContinuationsAsynchronously );
     }
 
-    public new RemotePartyConfiguration Configuration => Unsafe.As<RemotePartyConfiguration>( _configuration );
+    public RemotePartyConfiguration Configuration => _resolved.Configuration;
+
+    public RemotePartyTemplate? Template => _resolved.Template;
+
+    public ConfigurationInstance? Instance => _resolved.Instance;
+
+    public bool IsDynamicInstance => _resolved.Instance != null && _resolved.Template!.IsDynamic( _resolved.Instance );
 
     /// <summary>
     /// The file of the announced <see cref="IParty.Description"/>, in the remote's folder of the shared store.
@@ -119,9 +131,9 @@ sealed class RemoteParty : ApplicationIdentityParty, IRemoteParty, IOwnedPartyIn
         }
     }
 
-    public bool IsExternalParty => Configuration.IsExternalParty;
+    public bool IsExternalParty => DomainName == AppIdentityConfiguration.ExternalDomainName;
 
-    public string? Address => Configuration.Address;
+    public string? Address => _resolved.Configuration.Address;
 
     public bool IsDynamic => _isDynamic;
 

@@ -24,7 +24,7 @@ public class TypeSetMembershipTests
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
         configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ),
                                               typeof( PartyComponentDirectory ),
-                                              typeof( ApplicationIdentityService ),
+                                              typeof( ApplicationIdentityService ), typeof( AppIdentityConfiguration ),
                                               typeof( PartyClientFeatureDriver ),
                                               typeof( FakePartyFeatureDriver ),
                                               typeof( FakeClientFeatureDriver ),
@@ -37,7 +37,7 @@ public class TypeSetMembershipTests
         client.Types.Add( typeof( BuildClientFeature ) );
         configuration.FirstBinPath.AddTypeSet( client );
         var map = (await configuration.RunSuccessfullyAsync()).LoadMap();
-        await using var services = map.CreateAutomaticServices( s => s.AddSingleton( ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "Test/$Party" ).ShouldNotBeNull() ) );
+        await using var services = map.CreateAutomaticServices( startupServices: TestStartup.Create( c => c["FullName"] = "Test/$Party" ) );
         var d = services.Services.GetRequiredService<PartyComponentDirectory>();
         d.HasTypeSet( "$Party" ).ShouldBeTrue();
         d.HasTypeSet( "a" ).ShouldBeTrue( "Case insensitive." );
@@ -65,7 +65,7 @@ public class TypeSetMembershipTests
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
         configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ),
                                               typeof( PartyComponentDirectory ),
-                                              typeof( ApplicationIdentityService ),
+                                              typeof( ApplicationIdentityService ), typeof( AppIdentityConfiguration ),
                                               typeof( PartyClientFeatureDriver ),
                                               typeof( FakePartyFeatureDriver ),
                                               typeof( MainOption ),
@@ -87,23 +87,23 @@ public class TypeSetMembershipTests
     [Test]
     public async Task the_keys_of_the_party_must_name_members_of_their_type_sets_Async()
     {
-        (await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "FakeParty": true, "PartyClient": { "A": { "Build": true } } } } }""" ))
+        (await RunWithPartyAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "FakeParty": true, "PartyClient": { "A": { "Build": true } } } } } }""" ))
             .Status.ShouldNotBe( RunStatus.Failed );
 
-        var (status, texts) = await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "FakeParty": { "Main": true } } } }""" );
+        var (status, texts) = await RunWithPartyAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "FakeParty": { "Main": true } } } } }""" );
         status.ShouldBe( RunStatus.Failed );
-        texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:Local:FakeParty:Main\": the option 'CK.AppIdentity.Engine.Tests.Fake.MainOption' is not a member of the type set of '$Host'." ) );
+        texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:AppIdentity:Local:FakeParty:Main\": the option 'CK.AppIdentity.Engine.Tests.Fake.MainOption' is not a member of the type set of '$Host'." ) );
 
-        (status, texts) = await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Fake": true } } } } }""" );
+        (status, texts) = await RunWithPartyAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Fake": true } } } } } }""" );
         status.ShouldBe( RunStatus.Failed );
-        texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:Local:PartyClient:A:Fake\": the client feature 'CK.AppIdentity.Engine.Tests.Fake.FakeClientFeature' is not a member of the type set of the client 'A'." ) );
+        texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:AppIdentity:Local:PartyClient:A:Fake\": the client feature 'CK.AppIdentity.Engine.Tests.Fake.FakeClientFeature' is not a member of the type set of the client 'A'." ) );
 
         // false is fine: it doesn't use the feature.
-        (await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "FakeParty": { "Main": false }, "PartyClient": { "A": { "Build": true, "Fake": false } } } } }""" ))
+        (await RunWithPartyAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "FakeParty": { "Main": false }, "PartyClient": { "A": { "Build": true, "Fake": false } } } } } }""" ))
             .Status.ShouldNotBe( RunStatus.Failed );
 
         // The other keys of the App are not the party's.
-        (await RunWithPartyAsync( """{ "App": { "FullName": "Test/$Host", "Logging": { "FakeParty": { "Main": true } }, "Local": { "FakeParty": true } } }""" ))
+        (await RunWithPartyAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "FakeParty": true } }, "Logging": { "FakeParty": { "Main": true } } } }""" ))
             .Status.ShouldNotBe( RunStatus.Failed );
     }
 
@@ -111,10 +111,10 @@ public class TypeSetMembershipTests
     public async Task a_fleet_App_is_checked_for_each_of_its_instances_Async()
     {
         // The instances of a fleet share the set of the template.
-        (await RunWithPartyAsync( """{ "App": { "Instances": [ "Red", "Blue" ], "FullName": "Test/$Host-{Name}", "Local": { "FakeParty": true } } }""", "$Host-{Name}" ))
+        (await RunWithPartyAsync( """{ "App": { "Instances": [ "Red", "Blue" ], "AppIdentity": { "FullName": "Test/$Host-{Name}", "Local": { "FakeParty": true } } } }""", "$Host-{Name}" ))
             .Status.ShouldNotBe( RunStatus.Failed );
 
-        var (status, texts) = await RunWithPartyAsync( """{ "App": { "Instances": [ "Red", "Blue" ], "FullName": "Test/$Host-{Name}", "Local": { "FakeParty": { "Main": true } } } }""", "$Host-{Name}" );
+        var (status, texts) = await RunWithPartyAsync( """{ "App": { "Instances": [ "Red", "Blue" ], "AppIdentity": { "FullName": "Test/$Host-{Name}", "Local": { "FakeParty": { "Main": true } } } } }""", "$Host-{Name}" );
         status.ShouldBe( RunStatus.Failed );
         texts.ShouldContain( t => t.Contains( "the option 'CK.AppIdentity.Engine.Tests.Fake.MainOption' is not a member of the type set of '$Host-Red'." ) );
         texts.ShouldContain( t => t.Contains( "the option 'CK.AppIdentity.Engine.Tests.Fake.MainOption' is not a member of the type set of '$Host-Blue'." ) );
@@ -126,7 +126,7 @@ public class TypeSetMembershipTests
         var configuration = TestHelper.CreateDefaultEngineConfiguration();
         configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ),
                                               typeof( PartyComponentDirectory ),
-                                              typeof( ApplicationIdentityService ),
+                                              typeof( ApplicationIdentityService ), typeof( AppIdentityConfiguration ),
                                               typeof( PartyClientFeatureDriver ),
                                               typeof( FakePartyFeatureDriver ),
                                               typeof( BuildClientFeature ),
@@ -144,19 +144,19 @@ public class TypeSetMembershipTests
     public async Task the_scopes_declared_by_the_party_are_checked_Async()
     {
         // The set of the client has both builds (they are members): declaring one of them is fine.
-        (await RunScopesAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Build": true } } } } }""" ))
+        (await RunScopesAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Build": true } } } } } }""" ))
             .Status.ShouldNotBe( RunStatus.Failed );
 
         // Declaring both is ambiguous: IFakeBuild is single.
-        var (status, texts) = await RunScopesAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Build": true, "OtherBuild": true } } } } }""" );
+        var (status, texts) = await RunScopesAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Build": true, "OtherBuild": true } } } } } }""" );
         status.ShouldBe( RunStatus.Failed );
         texts.ShouldContain( t => t.StartsWith( "the client 'A' has more than one 'IFakeBuild'" ) );
 
         // NeedsFake requires the FakeParty feature of its party: the party must declare it.
-        (status, texts) = await RunScopesAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "NeedsFake": true } } } } }""" );
+        (status, texts) = await RunScopesAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "NeedsFake": true } } } } } }""" );
         status.ShouldBe( RunStatus.Failed );
         texts.ShouldContain( t => t.StartsWith( "'NeedsFakeClientFeature' of the client 'A' requires 'FakePartyFeatureDriver' that the client 'A' doesn't have." ) );
-        (await RunScopesAsync( """{ "App": { "FullName": "Test/$Host", "Local": { "FakeParty": true, "PartyClient": { "A": { "NeedsFake": true } } } } }""" ))
+        (await RunScopesAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "FakeParty": true, "PartyClient": { "A": { "NeedsFake": true } } } } } }""" ))
             .Status.ShouldNotBe( RunStatus.Failed );
     }
 }

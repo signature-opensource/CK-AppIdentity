@@ -51,7 +51,7 @@ public interface IOwnedParty : IParty
     /// The party's <see cref="IParty.SharedFileStore"/> folder is kept: it is shared by the applications that use the same
     /// store (the party may still be alive in them) and it holds the party's pinned identity, that must outlive the destruction
     /// (like a "known_hosts" entry): adding the party again finds it. Only its trash bin is purged
-    /// (see <see cref="ApplicationIdentityServiceConfiguration.TrashBinRetention"/>).
+    /// (see <see cref="AppIdentityConfiguration.TrashBinRetention"/>).
     /// </para>
     /// </summary>
     /// <returns>The awaitable.</returns>

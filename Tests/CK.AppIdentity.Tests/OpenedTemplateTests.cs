@@ -1,4 +1,5 @@
 using CK.Core;
+using CK.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
@@ -14,21 +15,20 @@ namespace CK.AppIdentity.Tests;
 public class OpenedTemplateTests
 {
     // The folder of the instances in the store: {StoreRoot}/{Environment}/{Domain}.
-    static NormalizedPath _fleetFolder => ApplicationIdentityServiceConfiguration.DefaultStoreRootPath.Combine( "#Dev/OpenedFleet" );
+    static NormalizedPath _fleetFolder => AppIdentityConfiguration.DefaultStoreRootPath.Combine( "#Dev/OpenedFleet" );
 
     static IHost CreateHost( string maxInstanceCount = "4" )
     {
         var config = new MutableConfigurationSection( "DontCare" );
-        config["CK-AppIdentity:FullName"] = "OpenedFleet/$Auth3";
-        config["CK-AppIdentity:Parties:0:PartyName"] = "$Worker-{Name}";
-        config["CK-AppIdentity:Parties:0:InstanceCount"] = "2";
-        config["CK-AppIdentity:Parties:0:MaxInstanceCount"] = maxInstanceCount;
-        config["CK-AppIdentity:Parties:0:Address"] = "tcp:127.0.0.1:{37300+Index}";
+        config["AppIdentity:FullName"] = "OpenedFleet/$Auth3";
+        config["AppIdentity:Remotes:Worker-{Name}:InstanceCount"] = "2";
+        config["AppIdentity:Remotes:Worker-{Name}:MaxInstanceCount"] = maxInstanceCount;
+        config["AppIdentity:Remotes:Worker-{Name}:Address"] = "tcp:127.0.0.1:{37300+Index}";
         var builder = Host.CreateEmptyApplicationBuilder( new HostApplicationBuilderSettings { DisableDefaults = true, EnvironmentName = Environments.Development } );
         builder.Configuration.Sources.Add( new Microsoft.Extensions.Configuration.ChainedConfigurationSource { Configuration = config } );
         builder.Services.AddSingleton<ApplicationIdentityService>();
         builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
-        return builder.AddApplicationIdentityServiceConfiguration().CKBuild();
+        return builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration().CKBuild();
     }
 
     static void Pin( IRemoteParty remote ) => File.WriteAllText( remote.SharedFileStore.FolderPath.AppendPart( "Identity.0.trust" ), "pinned" );
@@ -36,40 +36,38 @@ public class OpenedTemplateTests
     [Test]
     public void an_Opened_remote_template_is_kept_on_its_local_party()
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "OpenedFleet/$Auth3";
-            c["Parties:0:PartyName"] = "Worker-{Name}";
-            c["Parties:0:InstanceCount"] = "0";
-            c["Parties:0:MaxInstanceCount"] = "3";
-            c["Parties:1:PartyName"] = "Cart-{Index}";
-            c["Parties:1:InstanceCount"] = "2";
+            c["Remotes:Worker-{Name}:InstanceCount"] = "0";
+            c["Remotes:Worker-{Name}:MaxInstanceCount"] = "3";
+            c["Remotes:Cart-{Index}:InstanceCount"] = "2";
         } ).ShouldNotBeNull();
-        config.Remotes.Select( r => r.PartyName ).ShouldBe( ["$Cart-1", "$Cart-2"] );
-        config.Remotes.All( r => r.Template != null && !r.IsDynamicInstance ).ShouldBeTrue();
+        config.Remotes.Select( r => r.Names.PartyName ).ShouldBe( ["$Cart-1", "$Cart-2"] );
+        config.Remotes.All( r => r.Template != null && !r.Template.IsDynamic( r.Instance! ) ).ShouldBeTrue();
         var t = config.RemoteTemplates.ShouldHaveSingleItem();
         t.PartyNamePattern.ShouldBe( "$Worker-{Name}" );
         t.MatchDynamic( "OpenedFleet/$Worker-3/#Dev" ).ShouldNotBeNull().Index.ShouldBe( 3 );
         t.MatchDynamic( "OpenedFleet/$Worker-4/#Dev" ).ShouldBeNull();
         var w2 = t.CreateInstance( TestHelper.Monitor, t.Instances.Find( "2" )! ).ShouldNotBeNull();
-        w2.FullName.Path.ShouldBe( "OpenedFleet/$Worker-2/#Dev" );
-        w2.IsDynamicInstance.ShouldBeTrue();
+        w2.Names.FullName.Path.ShouldBe( "OpenedFleet/$Worker-2/#Dev" );
+        t.IsDynamic( w2.Instance! ).ShouldBeTrue();
     }
 
-    [TestCase( "\"PartyName\": \"Worker\"", "must use the \"{Name}\" or \"{Index}\" placeholder" )]
-    // An Opened tenant template is written with a "DomainName" and the "PartyName" "${Name}" (UC 4.3), not a "FullName".
-    [TestCase( "\"FullName\": \"Shop-{Name}/$Shop-{Name}\"", "must have a \"DomainName\" that ends with \"/{Name}\"" )]
-    public void invalid_Opened_templates_are_errors( string party, string expected )
+    [TestCase( "Remotes:Worker", "\"PartyName\": \"Worker\"", "must use the \"{Name}\" or \"{Index}\" placeholder" )]
+    // An Opened tenant template is keyed "{Name}" with a domain that ends with "/{Name}" (UC 4.3), not a "FullName".
+    [TestCase( "Tenants:Shop-{Name}", "\"FullName\": \"Shop-{Name}/$Shop-{Name}\"", "must be keyed \"{Name}\" and have a domain that ends with \"/{Name}\"" )]
+    public void invalid_Opened_templates_are_errors( string entry, string party, string expected )
     {
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
-            ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+            TestConfiguration.Resolve( c =>
             {
                 c["FullName"] = "OpenedFleet/$Auth3";
                 var kv = party.Split( ':', 2 );
-                c[$"Parties:0:{kv[0].Trim().Trim( '"' )}"] = kv[1].Trim().Trim( '"' );
-                c["Parties:0:InstanceCount"] = "1";
-                c["Parties:0:MaxInstanceCount"] = "3";
+                c[$"{entry}:{kv[0].Trim().Trim( '"' )}"] = kv[1].Trim().Trim( '"' );
+                c[$"{entry}:InstanceCount"] = "1";
+                c[$"{entry}:MaxInstanceCount"] = "3";
             } ).ShouldBeNull();
             texts.ShouldContain( t => t.Contains( expected ), $"Expected: {expected}" );
         }
@@ -91,7 +89,7 @@ public class OpenedTemplateTests
 
             var w3 = (await s.TryAddTemplateInstanceAsync( TestHelper.Monitor, "OpenedFleet/$Worker-3/#Dev" )).ShouldNotBeNull();
             w3.IsDynamic.ShouldBeTrue();
-            w3.Configuration.IsDynamicInstance.ShouldBeTrue();
+            w3.IsDynamicInstance.ShouldBeTrue();
             w3.Configuration.Address.ShouldBe( "tcp:127.0.0.1:37303" );
             (await s.TryAddTemplateInstanceAsync( TestHelper.Monitor, "OpenedFleet/$Worker-3/#Dev" )).ShouldBeNull( "Already a remote." );
             _ = (await s.TryAddTemplateInstanceAsync( TestHelper.Monitor, "OpenedFleet/$Worker-4/#Dev" )).ShouldNotBeNull();

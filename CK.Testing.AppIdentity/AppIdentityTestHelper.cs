@@ -62,7 +62,7 @@ public static class AppIdentityTestHelper
     /// <param name="otherComponents">The other party components of the directory (the client features...).</param>
     /// <returns>These services.</returns>
     public static IServiceCollection AddApplicationIdentityForTests( this IServiceCollection services,
-                                                                     ApplicationIdentityServiceConfiguration configuration,
+                                                                     AppIdentityConfiguration configuration,
                                                                      IEnumerable<Type> drivers,
                                                                      IEnumerable<Type>? otherComponents = null )
     {
@@ -77,6 +77,23 @@ public static class AppIdentityTestHelper
         }
         services.AddSingleton( CreateComponentDirectory( d.Concat( otherComponents ?? [] ) ) );
         return services;
+    }
+
+    /// <summary>
+    /// Registers the configured <c>"AppIdentity"</c> singleton as the generated code registers it in an application: the
+    /// <see cref="AppIdentityConfiguration"/> read (by reflection) from the "AppIdentity" section of the configuration of
+    /// the builder. The <see cref="ApplicationIdentityService"/> receives it and the auto-configure of CK.AppIdentity.Hosting
+    /// (<c>AddApplicationIdentityServiceConfiguration</c>) initializes the <see cref="CoreApplicationIdentity"/> from it.
+    /// Throws on an invalid configuration (see the logs).
+    /// </summary>
+    /// <param name="builder">This builder.</param>
+    /// <returns>This builder.</returns>
+    public static HostApplicationBuilder AddAppIdentityConfigurationForTests( this HostApplicationBuilder builder )
+    {
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, builder.Configuration.GetSection( "AppIdentity" ) );
+        Throw.CheckState( "Invalid \"AppIdentity\" configuration (see the logs).", c != null );
+        builder.Services.AddSingleton( c );
+        return builder;
     }
 
     /// <summary>

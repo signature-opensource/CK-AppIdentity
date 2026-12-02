@@ -1,7 +1,7 @@
 # CK.AppIdentity.Hosting
 
-One extension method. It reads the `"CK-AppIdentity"` configuration section, registers the resulting
-configuration as a singleton, and initializes `CoreApplicationIdentity` from it.
+One extension method. It initializes `CoreApplicationIdentity` from the configured `"AppIdentity"` singleton of the
+application (the `AppIdentityConfiguration` of [CK.AppIdentity.Configuration](../CK.AppIdentity.Configuration/README.md)).
 
 ```csharp
 public static HostApplicationBuilder AddApplicationIdentityServiceConfiguration( this HostApplicationBuilder builder,
@@ -15,17 +15,18 @@ endpoint) must not initialize the identity.
 ## What it actually does.
 
 The work is deferred, not done at call time: the method registers a callback through `AddAutoConfigure`,
-and that callback runs later, once the configuration is complete. It then
+and that callback runs later, once the services of the application are registered. It then
 
-1. builds an `ApplicationIdentityServiceConfiguration` from `builder.Configuration.GetSection( "CK-AppIdentity" )`
-   and the host environment,
-2. copies the triplet into `CoreApplicationIdentity` - `DomainName`, `PartyName`, `EnvironmentName`,
-   plus the `ContextDescriptor` - and initializes it,
-3. registers the configuration as a singleton.
+1. takes the `AppIdentityConfiguration` instance registered in `builder.Services` (the configured singleton that the
+   generated code registers, before the auto-configures run),
+2. resolves the names of the application with the defaults of the host (`HostDefaults.FromHost`: its application name
+   and its environment),
+3. copies the triplet into `CoreApplicationIdentity` - `DomainName`, `PartyName`, `EnvironmentName`,
+   plus the `ContextDescriptor` - and initializes it.
 
-If the section yields nothing, none of the three happens: no configuration is registered, and
-`CoreApplicationIdentity` stays untouched. That is the whole "application identity is the only aspect
-that requires configuration" rule, enforced by absence.
+Nothing is registered: the `ApplicationIdentityService` receives the configured singleton and resolves the whole
+configuration itself. Without a configured singleton, the callback logs a warning; with invalid names, an error: in both
+cases `CoreApplicationIdentity` stays untouched.
 
 ## Two behaviours worth knowing before you call it.
 
@@ -39,9 +40,8 @@ entirely, since it could no longer have an effect.
 
 > Unable to configure CoreApplicationIdentity since it is already initialized: '...'
 
-and carries on to register the configuration singleton. The application still gets its
-`ApplicationIdentityServiceConfiguration`; what it loses is the process-level identity matching it. When
-that matters, this call has to come before whatever initialized the identity first.
+The application still gets its `ApplicationIdentityService`; what it loses is the process-level identity matching it.
+When that matters, this call has to come before whatever initialized the identity first.
 
 `contextDescriptor` defaults to the path of the application (the first command line argument). It describes the
 running context, not the running instance (the `ContextualId` of the `CoreApplicationIdentity` is computed from it and
@@ -51,9 +51,8 @@ is logged and exported with the logs (in the identity card of the process), and 
 
 ## Getting the identity service itself.
 
-This method registers the *configuration*. The `ApplicationIdentityService` arrives on its own, because
-it is declared `ISingletonAutoService` and the StObj map carries it. So in an application the call
-below is all there is:
+The `ApplicationIdentityService` arrives on its own, because it is declared `ISingletonAutoService` and the StObj map
+carries it, with the configured singleton. So in an application the call below is all there is:
 
 ```csharp
 builder.AddApplicationIdentityServiceConfiguration();
@@ -64,7 +63,7 @@ var app = builder.CKBuild( map );
 Two details in there are load-bearing. `CKBuild` rather than `Build`, because it is what runs the
 `AddAutoConfigure` callback this method registered - without it the identity is never configured. And
 `CKBuild( map )` **with the map**: the map is what makes the auto-service discovery happen, and
-therefore what registers the identity service and hooks its hosted lifecycle. Both come from
+therefore what registers the configured singleton, the identity service and hooks its hosted lifecycle. Both come from
 `CK.Monitoring.Hosting`.
 
 Once the host is built, `IApplicationIdentityService` resolves like any other singleton, and
@@ -72,15 +71,17 @@ Once the host is built, `IApplicationIdentityService` resolves like any other si
 
 ### Without a map, you register it yourself.
 
-Some tests build a host through `CKBuild()` with no map. There is then no discovery, and the service
-needs two lines rather than one:
+Some tests build a host through `CKBuild()` with no map. There is then no discovery: the configuration and the service
+are registered by hand. CK.Testing.AppIdentity does it (`AddAppIdentityConfigurationForTests` reads the "AppIdentity"
+section of the builder's configuration, `AddApplicationIdentityForTests` registers the service and the feature drivers):
 
 ```csharp
+builder.Services.AddSingleton( configuration );
 builder.Services.AddSingleton<ApplicationIdentityService>();
 builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
 ```
 
-**The second line is the one to get right.** The service is both what you resolve and the hosted
+**The last line is the one to get right.** The service is both what you resolve and the hosted
 service that initializes it, so both registrations have to yield the *same* instance - hence the
 factory. Writing `AddSingleton<IHostedService, ApplicationIdentityService>()` instead builds a second
 instance: the hosted one initializes, the one you resolve never leaves its initial state, and nothing
@@ -90,13 +91,11 @@ With no host at all, the service takes its configuration directly and starts thr
 `IHostedService` cast:
 
 ```csharp
-var c = ApplicationIdentityServiceConfiguration.CreateEmpty();
+var c = AppIdentityConfiguration.Create( monitor, s => s["FullName"] = "Test/$App" )!;
 var identity = new ApplicationIdentityService( c, new SimpleServiceContainer() );
 await ((IHostedService)identity).StartAsync( default );
 await identity.InitializationTask;
 ```
-
-Both fallbacks come from [`DomainTests`](../Tests/CK.AppIdentity.Tests/DomainTests.cs).
 
 ## The "#Dev" folder of a development solution.
 
@@ -142,5 +141,5 @@ The parties' status files require the `#Dev` environment and the `#Dev/Store` (n
 
 ## Requires.
 
-- `CK.AppIdentity`, which brings the configuration type transitively, and `CK.Monitoring.Hosting` for
+- `CK.AppIdentity`, which brings the configuration types transitively, and `CK.Monitoring.Hosting` for
   `AddAutoConfigure` and the builder monitor.

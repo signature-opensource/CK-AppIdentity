@@ -130,7 +130,8 @@ namespace CK.AppIdentity.Engine.Tests
             if( _map == null )
             {
                 var configuration = TestHelper.CreateDefaultEngineConfiguration();
-                configuration.FirstBinPath.Types.Add( typeof( PartyComponentOptionDirectory ),
+                configuration.FirstBinPath.Types.Add( typeof( AppIdentityConfiguration ),
+                                                      typeof( PartyComponentOptionDirectory ),
                                                       typeof( PartyComponentDirectory ),
                                                       typeof( ApplicationIdentityService ),
                                                       typeof( PartyClientFeatureDriver ),
@@ -147,27 +148,27 @@ namespace CK.AppIdentity.Engine.Tests
 
         static Task<(AutomaticServices Services, ApplicationIdentityService Party)> StartAsync( Action<MutableConfigurationSection> configure )
         {
-            return StartAsync( ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+            return StartAsync( TestStartup.Create( c =>
             {
                 c["StoreRootPath"] = TestHelper.TestProjectFolder.AppendPart( "ComponentModelStore" );
                 c["FullName"] = "Test/$ModelHost";
                 configure( c );
-            } ).ShouldNotBeNull() );
+            } ) );
         }
 
         // The configuration of a host (Microsoft's providers): a key can have a value and children.
         static Task<(AutomaticServices Services, ApplicationIdentityService Party)> StartAsync( Dictionary<string, string?> keys )
         {
-            keys["CK-AppIdentity:StoreRootPath"] = TestHelper.TestProjectFolder.AppendPart( "ComponentModelStore" );
-            keys["CK-AppIdentity:FullName"] = "Test/$ModelHost";
-            var section = new ConfigurationBuilder().AddInMemoryCollection( keys ).Build().GetSection( "CK-AppIdentity" );
-            return StartAsync( ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, section ).ShouldNotBeNull() );
+            keys["AppIdentity:StoreRootPath"] = TestHelper.TestProjectFolder.AppendPart( "ComponentModelStore" );
+            keys["AppIdentity:FullName"] = "Test/$ModelHost";
+            return StartAsync( TestStartup.Create( keys ) );
         }
 
-        static async Task<(AutomaticServices Services, ApplicationIdentityService Party)> StartAsync( ApplicationIdentityServiceConfiguration configuration )
+        // The generated code reads the "AppIdentity" singleton from the configuration of the startup services.
+        static async Task<(AutomaticServices Services, ApplicationIdentityService Party)> StartAsync( SimpleServiceContainer startup )
         {
             var map = await GetMapAsync();
-            var services = map.CreateAutomaticServices( services => services.AddSingleton( configuration ) );
+            var services = map.CreateAutomaticServices( startupServices: startup );
             var party = services.Services.GetRequiredService<ApplicationIdentityService>();
             await ((IHostedService)party).StartAsync( default );
             await party.InitializationTask;
@@ -241,16 +242,48 @@ namespace CK.AppIdentity.Engine.Tests
             }
         }
 
+        // The generated code reads the "AppIdentity" section of the configuration of the host: the dynamic remotes of the
+        // root party are below its "Defaults" as the static ones.
+        [Test]
+        public async Task a_dynamic_remote_reads_the_Defaults_of_the_root_as_a_static_one_Async()
+        {
+            var (services, party) = await StartAsync( c =>
+            {
+                c["Defaults:ModeledFeature:Name"] = "FromDefaults";
+                c["Remotes:Static:ModeledFeature:Count"] = "2";
+            } );
+            await using( services )
+            {
+                var driver = services.Services.GetRequiredService<ModeledFeatureDriver>();
+                driver.GetModel( party.Remotes.Single() ).Name.ShouldBe( "FromDefaults" );
+                var dynamic = await party.AddRemoteAsync( TestHelper.Monitor, r => r["Dynamic:ModeledFeature:Count"] = "3" );
+                dynamic.ShouldNotBeNull();
+                var model = driver.GetModel( dynamic );
+                model.Count.ShouldBe( 3 );
+                model.Name.ShouldBe( "FromDefaults" );
+                await ((IHostedService)party).StopAsync( default );
+            }
+        }
+
+        // The "Defaults" are checked at start: a value of one party is an error.
+        [Test]
+        public async Task the_Defaults_of_the_generated_configuration_are_checked_at_start_Async()
+        {
+            var logs = await FailAsync( c => c["Defaults:PublicUrl"] = "https://acme.com" );
+            logs.ShouldContain( t => t.Contains( "Invalid \"AppIdentity:Defaults:PublicUrl\": 'PublicUrl' is the value of one party, a \"Defaults\" can't set it." ),
+                                string.Join( Environment.NewLine, logs ) );
+        }
+
         [Test]
         public async Task a_section_with_a_value_and_keys_is_read_Async()
         {
             // An IConfiguration key can have a value and children: "true" with keys is a section.
             var (services, party) = await StartAsync( new Dictionary<string, string?>
             {
-                ["CK-AppIdentity:Local:ModeledFeature"] = "true",
-                ["CK-AppIdentity:Local:ModeledFeature:Name"] = "WithKeys",
-                ["CK-AppIdentity:Local:PartyClient:A:ModeledClient"] = "true",
-                ["CK-AppIdentity:Local:PartyClient:A:ModeledClient:Width"] = "640"
+                ["AppIdentity:Local:ModeledFeature"] = "true",
+                ["AppIdentity:Local:ModeledFeature:Name"] = "WithKeys",
+                ["AppIdentity:Local:PartyClient:A:ModeledClient"] = "true",
+                ["AppIdentity:Local:PartyClient:A:ModeledClient:Width"] = "640"
             } );
             await using( services )
             {
@@ -268,8 +301,7 @@ namespace CK.AppIdentity.Engine.Tests
             var (services, party) = await StartAsync( c =>
             {
                 c["Local:Asym:Name"] = "Local";
-                c["Parties:0:PartyName"] = "Other";
-                c["Parties:0:AsymRemote"] = "true";
+                                c["Remotes:Other:AsymRemote"] = "true";
             } );
             await using( services )
             {

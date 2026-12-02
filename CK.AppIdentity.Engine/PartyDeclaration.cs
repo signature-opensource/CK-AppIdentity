@@ -6,31 +6,30 @@ using System.Linq;
 namespace CK.Setup;
 
 /// <summary>
-/// The party that the configuration of an App declares (the section of the App in the "ckonf.json"): its keys are the
-/// ones of the root of an AppIdentity configuration (<see cref="ApplicationIdentityServiceConfiguration.RootKeys"/>:
-/// "FullName", "Local", "Parties"...), directly in the App. The App builder (<see cref="AppIdentityAppBuilderContributor"/>)
-/// and the engine (<see cref="PartyConfigurationCheck"/>) read it the same way.
+/// The party that the configuration of an App declares: the <c>"AppIdentity"</c> section of the App in the "ckonf.json"
+/// (the one of the host's "appsettings.json"), the fleet keys ("InstanceCount", "Instances", "MaxInstanceCount") at the
+/// root of the App. The App builder (<see cref="AppIdentityAppBuilderContributor"/>) and the engine
+/// (<see cref="PartyConfigurationCheck"/>) read it the same way, as the run time does (<see cref="AppIdentityConfiguration"/>
+/// resolved: an invalid configuration is a build error).
 /// </summary>
 sealed class PartyDeclaration
 {
-    readonly List<(ConfigurationInstance? Instance, ApplicationIdentityServiceConfiguration Configuration)> _parties = new();
+    /// <summary>
+    /// The section of the party in the configuration of an App and of its host: "AppIdentity".
+    /// </summary>
+    public const string SectionName = AppIdentityResolution.SectionName;
 
-    PartyDeclaration( ImmutableConfigurationSection section, IReadOnlyList<ImmutableConfigurationSection> keys )
+    readonly List<(ConfigurationInstance? Instance, AppIdentityResolution Resolution)> _parties = new();
+
+    PartyDeclaration( ImmutableConfigurationSection section )
     {
         Section = section;
-        Keys = keys;
     }
 
     /// <summary>
-    /// Gets the configuration of the party alone (the other keys of the App are not its own), with the paths of the
-    /// "ckonf.json" (for the errors).
+    /// Gets the "AppIdentity" section of the App (with the paths of the "ckonf.json", for the errors).
     /// </summary>
     public ImmutableConfigurationSection Section { get; }
-
-    /// <summary>
-    /// Gets the keys of the party in the section of the App.
-    /// </summary>
-    public IReadOnlyList<ImmutableConfigurationSection> Keys { get; }
 
     /// <summary>
     /// Gets the unresolved party name of a fleet App ("$Trolley-{Name}"): the name of the type set that its instances
@@ -43,11 +42,10 @@ sealed class PartyDeclaration
     /// "MaxInstanceCount"), the party of each checked instance (see <see cref="AppIdentityAppBuilderContributor.CheckedInstances"/>),
     /// its placeholders resolved.
     /// </summary>
-    public IReadOnlyList<(ConfigurationInstance? Instance, ApplicationIdentityServiceConfiguration Configuration)> Parties => _parties;
+    public IReadOnlyList<(ConfigurationInstance? Instance, AppIdentityResolution Resolution)> Parties => _parties;
 
     /// <summary>
-    /// Reads and validates the party of an App (<see cref="ApplicationIdentityServiceConfiguration"/>: the party of the App
-    /// name is the default party name).
+    /// Reads and validates the party of an App (the party of the App name is the default party name).
     /// </summary>
     /// <param name="monitor">The monitor that receives the errors.</param>
     /// <param name="app">The section of the App.</param>
@@ -57,7 +55,7 @@ sealed class PartyDeclaration
     /// The folder of the host project (its content root): a relative "StoreRootPath" is resolved against it. Null when it
     /// is unknown: a relative "StoreRootPath" is then an error.
     /// </param>
-    /// <param name="declaration">The declaration. Null when the App has no key of a party: it is not a party.</param>
+    /// <param name="declaration">The declaration. Null when the App has no "AppIdentity" section: it is not a party.</param>
     /// <returns>True on success, false on error (errors are logged).</returns>
     public static bool TryRead( IActivityMonitor monitor,
                                 ImmutableConfigurationSection app,
@@ -67,12 +65,9 @@ sealed class PartyDeclaration
                                 out PartyDeclaration? declaration )
     {
         declaration = null;
-        var keys = app.GetChildren().Where( c => ApplicationIdentityServiceConfiguration.RootKeys.Contains( c.Key ) ).ToList();
-        if( keys.Count == 0 ) return true;
-        var party = new MutableConfigurationSection( app.Path );
-        foreach( var k in keys ) Copy( party, k.Key, k );
-        var section = new ImmutableConfigurationSection( party );
-        var d = declaration = new PartyDeclaration( section, keys );
+        var section = app.TryGetSection( SectionName );
+        if( section == null ) return true;
+        var d = declaration = new PartyDeclaration( section );
         // A fleet App: its party is validated for each instance (and the first dynamic one of an Opened fleet), its
         // placeholders resolved; the instances share the type sets, named after the templates ("$Trolley-{Name}").
         if( !ConfigurationTemplate.TryReadInstances( monitor, app, AppIdentityAppBuilderContributor.PlaceholderName( appName ), out var instances ) )
@@ -90,6 +85,12 @@ sealed class PartyDeclaration
                 monitor.Error( $"The party name '{rootSetName}' of the fleet {appDisplay} must use the \"{{Name}}\" or \"{{Index}}\" placeholder: its instances are different parties." );
                 return false;
             }
+            // Each process of a fleet would create the same tenant domains.
+            if( section.TryGetSection( "Tenants" ) is { } tenants && tenants.GetChildren().Any() )
+            {
+                monitor.Error( $"The fleet {appDisplay} can't have \"Tenants\" ('{tenants.Path}'): each process of a fleet is one party." );
+                return false;
+            }
             d.RootSetName = rootSetName;
         }
         bool success = true;
@@ -101,28 +102,25 @@ sealed class PartyDeclaration
                 var defaultPartyName = AppIdentityAppBuilderContributor.PartyOf( appName ).TrimStart( '$' );
                 if( i != null )
                 {
-                    s = ConfigurationTemplate.Instantiate( monitor, section, i );
+                    s = ConfigurationTemplate.Instantiate( monitor, section, i, PartyReader.GetParent( section ) );
                     ConfigurationTemplate.TryResolve( monitor, d.RootSetName!, section.Path, i, [], out defaultPartyName );
                     defaultPartyName = defaultPartyName.TrimStart( '$' );
                 }
-                var c = s != null
-                        ? ApplicationIdentityServiceConfiguration.Create( monitor, s, defaultPartyName: defaultPartyName, basePath: hostProjectPath )
-                        : null;
-                if( c == null )
+                var c = s != null ? AppIdentityConfiguration.Create( monitor, s ) : null;
+                var resolution = c != null
+                                    ? AppIdentityResolution.Resolve( monitor,
+                                                                     c,
+                                                                     AppIdentityModels.ByReflection,
+                                                                     new HostDefaults( defaultPartyName, CoreApplicationIdentity.DefaultEnvironmentName, hostProjectPath ) )
+                                    : null;
+                if( resolution == null )
                 {
                     monitor.Error( i == null ? $"Invalid party in {appDisplay}." : $"Invalid party in {appDisplay} for its {i}." );
                     success = false;
                 }
-                else d._parties.Add( (i, c) );
+                else d._parties.Add( (i, resolution) );
             }
         }
         return success;
-
-        // In the order of the configuration (the order of the declared clients is the one of the file).
-        static void Copy( MutableConfigurationSection target, string path, ImmutableConfigurationSection s )
-        {
-            if( s.Value != null ) target[path] = s.Value;
-            foreach( var c in s.GetChildren() ) Copy( target, $"{path}:{c.Key}", c );
-        }
     }
 }

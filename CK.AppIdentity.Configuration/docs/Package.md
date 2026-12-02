@@ -1,6 +1,9 @@
-The configuration of an application identity: what you write in the "CK-AppIdentity" section, and the immutable objects
-it becomes. Built on CK.Configuration.
+The configuration of an application identity: the "AppIdentity" section of an application (its local party, its
+remotes and its tenant domains) and its configuration models. Built on CK.ConfigurationModel.
 
-`ApplicationIdentityServiceConfiguration` is the root: it holds `RemotePartyConfiguration` and `TenantDomainPartyConfiguration`, and with the
-tenant domains an `ApplicationIdentityLocalConfiguration` (the "Local" section). The parties (a "Local", a remote) declare their features by their keys
-("AuthCenter": true, or a section; false turns off a feature allowed by default) and carry their `AssemblyConfiguration`, resolved along the "Defaults" sections of the levels above them.
+`AppIdentityConfiguration` is the root: its `Local` (`LocalPartyConfiguration`), its `Remotes` (`RemotePartyConfiguration`)
+and its `Tenants` (`TenantConfiguration`), keyed by their party name. The parties declare their features by their keys
+("AuthCenter": true, or a section; false turns off a feature allowed by default), read in their own section and in the
+"Defaults" above them.
+
+See the [README](https://github.com/signature-opensource/CK-AppIdentity/blob/stable/CK.AppIdentity.Configuration/README.md).

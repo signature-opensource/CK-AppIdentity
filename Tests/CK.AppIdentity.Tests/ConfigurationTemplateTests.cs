@@ -12,33 +12,31 @@ namespace CK.AppIdentity.Tests;
 public class ConfigurationTemplateTests
 {
     [Test]
-    public void a_template_entry_of_Parties_is_a_party_per_instance()
+    public void a_template_entry_is_a_party_per_instance()
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "Shops/$Center/#Dev";
             // A tenant template: a tenant domain per instance.
-            c["Parties:0:FullName"] = "Shop-{Name}/$Shop-{Name}";
-            c["Parties:0:Instances:0"] = "Paris";
-            c["Parties:0:Instances:1"] = "Lyon";
+            c["Tenants:Shop-{Name}:FullName"] = "Shop-{Name}/$Shop-{Name}";
+            c["Tenants:Shop-{Name}:Instances:0"] = "Paris";
+            c["Tenants:Shop-{Name}:Instances:1"] = "Lyon";
             // A remote template (the server side of a fleet): a remote per instance.
-            c["Parties:1:PartyName"] = "Trolley-{Name}";
-            c["Parties:1:InstanceCount"] = "3";
-            c["Parties:1:Address"] = "tcp:127.0.0.1:{37300+Index}";
-            // In a group too.
-            c["Parties:2:DomainName"] = "Fleet";
-            c["Parties:2:Parties:0:PartyName"] = "Cart-{Index}";
-            c["Parties:2:Parties:0:InstanceCount"] = "2";
+            c["Remotes:Trolley-{Name}:InstanceCount"] = "3";
+            c["Remotes:Trolley-{Name}:Address"] = "tcp:127.0.0.1:{37300+Index}";
+            // In another domain too.
+            c["Remotes:Cart-{Index}:DomainName"] = "Fleet";
+            c["Remotes:Cart-{Index}:InstanceCount"] = "2";
         } );
         config.ShouldNotBeNull();
-        config.TenantDomains.Select( t => t.FullName.Path ).ShouldBe( ["Shop-Paris/$Shop-Paris/#Dev", "Shop-Lyon/$Shop-Lyon/#Dev"] );
-        var remotes = config.Remotes.OfType<RemotePartyConfiguration>().ToList();
-        remotes.Select( r => (r.PartyName, r.Address) ).ShouldBe( [("$Trolley-1", "tcp:127.0.0.1:37301"),
-                                                                  ("$Trolley-2", "tcp:127.0.0.1:37302"),
-                                                                  ("$Trolley-3", "tcp:127.0.0.1:37303"),
-                                                                  ("$Cart-1", null),
-                                                                  ("$Cart-2", null)] );
-        remotes[3].FullName.Path.ShouldBe( "Fleet/$Cart-1/#Dev" );
+        config.Tenants.Select( t => t.Names.FullName.Path ).ShouldBe( ["Shop-Paris/$Shop-Paris/#Dev", "Shop-Lyon/$Shop-Lyon/#Dev"] );
+        var remotes = config.Remotes;
+        remotes.Select( r => (r.Names.PartyName, r.Configuration.Address) ).ShouldBe( [("$Trolley-1", "tcp:127.0.0.1:37301"),
+                                                                                      ("$Trolley-2", "tcp:127.0.0.1:37302"),
+                                                                                      ("$Trolley-3", "tcp:127.0.0.1:37303"),
+                                                                                      ("$Cart-1", null),
+                                                                                      ("$Cart-2", null)], ignoreOrder: true );
+        remotes.Single( r => r.Names.PartyName == "$Cart-1" ).Names.FullName.Path.ShouldBe( "Fleet/$Cart-1/#Dev" );
     }
 
     [Test]
@@ -46,11 +44,12 @@ public class ConfigurationTemplateTests
     {
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
-            ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+            TestConfiguration.Resolve( c =>
             {
                 c["FullName"] = "Shops/$Center/#Dev";
-                c["Parties:0:PartyName"] = "Trolley-{Name}";
-                c["Parties:0:InstanceCount"] = "0";
+
+                c["Remotes:Shop:PartyName"] = "Trolley-{Name}";
+                c["Remotes:Shop:InstanceCount"] = "0";
             } ).ShouldBeNull();
             texts.ShouldContain( t => t.Contains( "A positive integer is expected" ) );
         }

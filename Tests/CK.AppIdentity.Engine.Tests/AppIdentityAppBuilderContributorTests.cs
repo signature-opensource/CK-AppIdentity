@@ -27,8 +27,10 @@ public class AppIdentityAppBuilderContributorTests
     {
         var context = CreateContext( """
             {
-              "FullName": "Sample/$Front",
-              "Local": { "PartyClient": { "App": { "Build": { "Port": 3000, "Window": true }, "Serve": true } } }
+              "AppIdentity": {
+                "FullName": "Sample/$Front",
+                "Local": { "PartyClient": { "App": { "Build": { "Port": 3000, "Window": true }, "Serve": true } } }
+              }
             }
             """ );
         context.Apps[0].ConfigurableTypes = [typeof( Fake.BuildClientFeature ), typeof( Fake.ServeClientFeature ), typeof( Fake.WindowOption )];
@@ -38,9 +40,9 @@ public class AppIdentityAppBuilderContributorTests
         app.GetCompileView<Fake.BuildConfiguration>( "Build" ).ShouldNotBeNull().Port.ShouldBe( 3000 );
         app.GetCompileView<Fake.BuildConfiguration>( "Serve" ).ShouldBeNull( "Serve has no model." );
         // The Compile keys of the model are burnt (the option "Window" is not); the section stays declared.
-        context.Apps[0].CompileKeys.ShouldBe( ["Local:PartyClient:App:Build:Port"] );
-        context.Apps[0].CompileValues.ShouldBe( ["Local:PartyClient:App:Build:Port"] );
-        context.Apps[0].DeclarationKeys.ShouldContain( "Local:PartyClient:App:Build" );
+        context.Apps[0].CompileKeys.ShouldBe( ["AppIdentity:Local:PartyClient:App:Build:Port"] );
+        context.Apps[0].CompileValues.ShouldBe( ["AppIdentity:Local:PartyClient:App:Build:Port"] );
+        context.Apps[0].DeclarationKeys.ShouldContain( "AppIdentity:Local:PartyClient:App:Build" );
         // The build knows the options that the configuration enables.
         app.IsOptionEnabled( "Build", typeof( Fake.WindowOption ) ).ShouldBeTrue();
         app.IsOptionEnabled( "Serve", typeof( Fake.WindowOption ) ).ShouldBeFalse();
@@ -55,7 +57,7 @@ public class AppIdentityAppBuilderContributorTests
         client.ShouldContain( "### Client feature `Serve`" );
 
         // An unknown key of a feature that has Compile values is a build error.
-        context = CreateContext( """{ "FullName": "Sample/$Front", "Local": { "PartyClient": { "App": { "Build": { "Nope": 1 } } } } }""" );
+        context = CreateContext( """{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "PartyClient": { "App": { "Build": { "Nope": 1 } } } } } }""" );
         context.Apps[0].ConfigurableTypes = [typeof( Fake.BuildClientFeature ), typeof( Fake.WindowOption )];
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
@@ -69,15 +71,17 @@ public class AppIdentityAppBuilderContributorTests
     {
         var context = CreateContext( $$"""
             {
-              "FullName": "Sample/$Front",
-              "Local": {
-                "ExcludedTypes": [ "{{OtherType}}" ],
-                "PartyClient": {
-                  "App": { "Types": [ "{{FakeType}}" ], "NgApp": { "ActiveCultures": "fr", "RequestPath": "/" }, "Hosting": true },
-                  "Tool": { "Types": [ "{{FakeType}}" ], "Native": { "Store": "Play" } }
-                }
-              },
-              "Parties": [ { "FullName": "Tenant/$Tenant", "Local": { "Types": [ "{{OtherType}}" ] } } ]
+              "AppIdentity": {
+                "FullName": "Sample/$Front",
+                "Local": {
+                  "ExcludedTypes": [ "{{OtherType}}" ],
+                  "PartyClient": {
+                    "App": { "Types": [ "{{FakeType}}" ], "NgApp": { "ActiveCultures": "fr", "RequestPath": "/" }, "Hosting": true },
+                    "Tool": { "Types": [ "{{FakeType}}" ], "Native": { "Store": "Play" } }
+                  }
+                },
+                "Tenants": { "Tenant": { "Local": { "Types": [ "{{OtherType}}" ] } } }
+              }
             }
             """ );
         var c = new AppIdentityAppBuilderContributor();
@@ -92,8 +96,11 @@ public class AppIdentityAppBuilderContributorTests
         binPath.FindTypeSet( "App" )!.ExcludedTypes.ShouldBe( [typeof( Fake.FakeService )] );
         binPath.FindTypeSet( "$Tenant" ).ShouldNotBeNull().Types.ShouldBe( [typeof( Fake.FakeService )] );
         // The clients are the anchors of the restrictions of the client features.
-        context.Apps[0].Anchors.Where( a => a.Kinds.Contains( "Client" ) ).Select( a => a.Path ).ShouldBe( ["Local:PartyClient:App", "Local:PartyClient:Tool"], ignoreOrder: true );
-        context.Apps[0].CompileKeys.ShouldBe( ["Local:ExcludedTypes", "Local:PartyClient:App:Types", "Local:PartyClient:Tool:Types", "Parties:0:Local:Types"], ignoreOrder: true );
+        context.Apps[0].Anchors.Where( a => a.Kinds.Contains( "Client" ) ).Select( a => a.Path ).ShouldBe( ["AppIdentity:Local:PartyClient:App", "AppIdentity:Local:PartyClient:Tool"], ignoreOrder: true );
+        context.Apps[0].CompileKeys.ShouldBe( ["AppIdentity:Local:ExcludedTypes",
+                                               "AppIdentity:Local:PartyClient:App:Types",
+                                               "AppIdentity:Local:PartyClient:Tool:Types",
+                                               "AppIdentity:Tenants:Tenant:Local:Types"], ignoreOrder: true );
 
         // A client that no contributor builds is an error, and a client has one build feature.
         c.Clients[0].SetHandled( "NgApp" ).ShouldBeTrue();
@@ -111,33 +118,30 @@ public class AppIdentityAppBuilderContributorTests
     {
         var context = CreateContext( """
             {
-              "FullName": "Sample/$Front",
-              "Defaults": { "KeyManagement": { "AutoTrustKey": "Once" } },
-              "Local": { "HttpEndpoint": true },
-              "Parties": [
-                { "PartyName": "$Back", "Address": "tcp:127.0.0.1:3712" },
-                { "PartyName": "$Worker-{Name}", "MaxInstanceCount": 5 },
-                { "PartyName": "$Cart-{Index}", "InstanceCount": 2 }
-              ]
+              "AppIdentity": {
+                "FullName": "Sample/$Front",
+                "Defaults": { "KeyManagement": { "AutoTrustKey": "Once" } },
+                "Local": { "HttpEndpoint": true },
+                "Remotes": {
+                  "Back": { "Address": "tcp:127.0.0.1:3712" },
+                  "Worker-{Name}": { "MaxInstanceCount": 5 },
+                  "Cart-{Index}": { "InstanceCount": 2 }
+                }
+              }
             }
             """ );
         var contributor = new AppIdentityAppBuilderContributor();
         contributor.Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
         var app = context.Apps[0];
-        app.InitSections.ShouldBe( ["FullName", "Defaults", "Local", "Parties"], ignoreOrder: true );
+        app.InitSections.ShouldBe( ["AppIdentity"] );
         var anchors = app.Anchors.ToDictionary( a => a.Path );
-        anchors.Keys.ShouldBe( ["Local", "Parties:0", "Parties:1", "Parties:2"], ignoreOrder: true );
-        anchors["Local"].Kinds.ShouldBe( ["Party", "Local"], ignoreOrder: true );
-        anchors["Parties:0"].Kinds.ShouldBe( ["Party", "Remote"], ignoreOrder: true );
-        anchors["Parties:1"].Kinds.ShouldContain( "OpenedRemoteTemplate" );
-        anchors["Parties:2"].Kinds.ShouldContain( "RemoteTemplate" );
-        anchors["Parties:2"].Kinds.ShouldNotContain( "OpenedRemoteTemplate" );
-        anchors["Parties:1"].Fallbacks.ShouldBe( ["Defaults"] );
-
-        // The address of a remote is per deployment ([assembly: ConfigurationPerDeployment( "Remote:Address" )] of the
-        // engine): in every remote (and the "Defaults" above them).
-        AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor, app, [], [contributor], out var perDeployment ).ShouldBeTrue();
-        perDeployment.Select( k => k.Pattern ).ShouldBe( ["Parties:[*]:Address", "Defaults:Address"] );
+        anchors.Keys.ShouldBe( ["AppIdentity:Local", "AppIdentity:Remotes:Back", "AppIdentity:Remotes:Worker-{Name}", "AppIdentity:Remotes:Cart-{Index}"], ignoreOrder: true );
+        anchors["AppIdentity:Local"].Kinds.ShouldBe( ["Party", "Local"], ignoreOrder: true );
+        anchors["AppIdentity:Remotes:Back"].Kinds.ShouldBe( ["Party", "Remote"], ignoreOrder: true );
+        anchors["AppIdentity:Remotes:Worker-{Name}"].Kinds.ShouldContain( "OpenedRemoteTemplate" );
+        anchors["AppIdentity:Remotes:Cart-{Index}"].Kinds.ShouldContain( "RemoteTemplate" );
+        anchors["AppIdentity:Remotes:Cart-{Index}"].Kinds.ShouldNotContain( "OpenedRemoteTemplate" );
+        anchors["AppIdentity:Remotes:Worker-{Name}"].Fallbacks.ShouldBe( ["AppIdentity:Defaults"] );
 
         // What KeyManagement declares: the Opened template gets "Never" (the "Defaults" say "Once").
         var restriction = new PackageConfigurationLock( "KeyManagementFeatureDriver",
@@ -145,8 +149,8 @@ public class AppIdentityAppBuilderContributorTests
                                                         new ConfigurationLockAttribute( "OpenedRemoteTemplate:AutoTrustKey", ConfigurationLevel.Compile ) { Value = "Never" } );
         AppContextConfiguration.ApplyLocks( TestHelper.Monitor, app, [restriction] ).ShouldBeTrue();
         app.BinPathConfiguration.CompiledValues.Count.ShouldBe( 1 );
-        app.BinPathConfiguration.CompiledValues["CK-AppIdentity:Parties:1:KeyManagement:AutoTrustKey"].ShouldBe( "Never" );
-        app.BurntKeys.ShouldBe( ["Parties:1:KeyManagement:AutoTrustKey"] );
+        app.BinPathConfiguration.CompiledValues["AppIdentity:Remotes:Worker-{Name}:KeyManagement:AutoTrustKey"].ShouldBe( "Never" );
+        app.BurntKeys.ShouldBe( ["AppIdentity:Remotes:Worker-{Name}:KeyManagement:AutoTrustKey"] );
     }
 
     [Test]
@@ -184,26 +188,30 @@ public class AppIdentityAppBuilderContributorTests
     }
 
     [Test]
-    public void the_keys_of_the_party_are_projected_in_CK_AppIdentity()
+    public void the_AppIdentity_section_of_the_App_is_the_one_of_the_host_read_at_start()
     {
         var context = CreateContext( """
             {
-              "FullName": "Sample/$Front",
-              "Defaults": { "ListeningAddress": [ "tcp:127.0.0.1:37300" ] },
-              "Local": { "HttpEndpoint": true },
-              "Parties": [ { "PartyName": "$Back" } ],
+              "AppIdentity": {
+                "FullName": "Sample/$Front",
+                "Defaults": { "ListeningAddress": [ "tcp:127.0.0.1:37300" ] },
+                "Local": { "HttpEndpoint": true },
+                "Remotes": { "Back": {} }
+              },
               "Logging": { "LogLevel": { "Default": "Warning" } }
             }
             """ );
         new AppIdentityAppBuilderContributor().Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
-        context.Apps[0].ProjectedSections.ShouldBe( new[] { "FullName", "Defaults", "Local", "Parties" }.ToDictionary( k => k, _ => "CK-AppIdentity" ), ignoreOrder: true );
+        context.Apps[0].InitSections.ShouldBe( ["AppIdentity"] );
     }
 
-    [TestCase( """{ "FullName": "Sample/$Front", "Local": { "Types": [ "No.Such.Type, No.Such.Assembly" ] } }""",
-               "Unable to find the type 'No.Such.Type, No.Such.Assembly' of \"ckonf:Apps:Front:Local:Types:0\"" )]
-    [TestCase( """{ "FullName": "Sample/$Front", "Local": { "ExcludedTypes": [ "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests" ], "PartyClient": { "App": { "Types": [ "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests" ] } } } }""",
-               "The type set 'App' (\"ckonf:Apps:Front:Local:PartyClient:App\") adds the type" )]
-    [TestCase( """{ "FullName": "not a valid full name!" }""",
+    [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "Types": [ "No.Such.Type, No.Such.Assembly" ] } } }""",
+               "Unable to find the type 'No.Such.Type, No.Such.Assembly' of \"ckonf:Apps:Front:AppIdentity:Local:Types:0\"" )]
+    [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "ExcludedTypes": [ "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests" ], "PartyClient": { "App": { "Types": [ "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests" ] } } } } }""",
+               "The type set 'App' (\"ckonf:Apps:Front:AppIdentity:Local:PartyClient:App\") adds the type" )]
+    [TestCase( """{ "AppIdentity": { "FullName": "not a valid full name!" } }""",
+               "Invalid party in App 'Front'" )]
+    [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Parties": [ { "PartyName": "$Back" } ] } }""",
                "Invalid party in App 'Front'" )]
     public void invalid_parties_are_build_errors( string json, string expected )
     {
@@ -216,13 +224,16 @@ public class AppIdentityAppBuilderContributorTests
     }
 
     [Test]
-    public void an_App_without_the_keys_of_a_party_is_not_a_party()
+    public void an_App_without_an_AppIdentity_section_is_not_a_party()
     {
-        var context = CreateContext( """{ "Logging": {} }""" );
+        // The keys of a party directly in the App are not a party anymore.
+        var context = CreateContext( """{ "FullName": "Sample/$Front", "Logging": {} }""" );
         var c = new AppIdentityAppBuilderContributor();
         c.Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
         c.Clients.ShouldBeEmpty();
-        context.Apps[0].ProjectedSections.ShouldBeEmpty();
+        context.Apps[0].InitSections.ShouldBeEmpty();
+        context.Apps[0].Anchors.ShouldBeEmpty();
+        context.Apps[0].BinPathConfiguration.TypeSets.ShouldBeEmpty();
     }
 
     [Test]
@@ -231,21 +242,26 @@ public class AppIdentityAppBuilderContributorTests
         var context = CreateContext( """
             {
               "Instances": [ "Red", "Blue" ],
-              "FullName": "Sample/$Trolley-{Name}/#Dev",
-              "Local": { "HttpEndpoint": { "Urls": "http://localhost:{5400+Index}" } },
-              "Parties": [ { "FullName": "Shop-{Name}/$Shop-{Name}", "InstanceCount": 2 } ]
+              "AppIdentity": {
+                "FullName": "Sample/$Trolley-{Name}/#Dev",
+                "Local": { "HttpEndpoint": { "Urls": "http://localhost:{5400+Index}" } },
+                "Remotes": { "Shop-{Name}": { "InstanceCount": 2 } }
+              }
             }
             """ );
         new AppIdentityAppBuilderContributor().Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
-        // The sets are named after the templates: an instance finds its set at run time ("$Trolley-Red").
-        context.Apps[0].BinPathConfiguration.TypeSets.Select( s => s.Name ).ShouldBe( ["$Trolley-{Name}", "$Shop-{Name}"], ignoreOrder: true );
+        // The set is named after the template: an instance finds its set at run time ("$Trolley-Red"). (A remote has no
+        // type set, and a fleet has no tenant domains.)
+        context.Apps[0].BinPathConfiguration.TypeSets.Select( s => s.Name ).ShouldBe( ["$Trolley-{Name}"] );
         // The size of a fleet is the one of a deployment (a rule of the App builder).
         AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor, context.Apps[0], [], [], out var perDeployment ).ShouldBeTrue();
         perDeployment.Select( k => k.Pattern ).ShouldBe( ["InstanceCount", "Instances", "MaxInstanceCount"], ignoreOrder: true );
     }
 
-    [TestCase( """{ "InstanceCount": 2, "FullName": "Sample/$Trolley/#Dev" }""", "must use the \"{Name}\" or \"{Index}\" placeholder" )]
-    [TestCase( """{ "InstanceCount": 0, "FullName": "Sample/$Trolley-{Name}/#Dev" }""", "A positive integer is expected" )]
+    [TestCase( """{ "InstanceCount": 2, "AppIdentity": { "FullName": "Sample/$Trolley/#Dev" } }""", "must use the \"{Name}\" or \"{Index}\" placeholder" )]
+    [TestCase( """{ "InstanceCount": 0, "AppIdentity": { "FullName": "Sample/$Trolley-{Name}/#Dev" } }""", "A positive integer is expected" )]
+    [TestCase( """{ "InstanceCount": 2, "AppIdentity": { "FullName": "Sample/$Trolley-{Name}/#Dev", "Tenants": { "Shop": {} } } }""",
+               "The fleet App 'Front' can't have \"Tenants\" ('ckonf:Apps:Front:AppIdentity:Tenants'): each process of a fleet is one party." )]
     public void invalid_fleets_are_build_errors( string json, string expected )
     {
         var context = CreateContext( json );

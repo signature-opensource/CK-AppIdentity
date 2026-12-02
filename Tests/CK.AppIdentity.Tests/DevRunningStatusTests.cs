@@ -49,26 +49,27 @@ public class DevRunningStatusTests
     // useDevStore: the configuration is created with the dev store, like a host in Development that runs from a solution.
     static IHost BuildHost( Action<MutableConfigurationSection>? configure = null, bool useDevStore = true )
     {
-        var ckApp = new MutableConfigurationSection( "CK-AppIdentity" );
+        var ckApp = new MutableConfigurationSection( "AppIdentity" );
         ckApp["FullName"] = "D/$App/#Dev";
-        ckApp["Parties:0:PartyName"] = "Incoming";
-        ckApp["Parties:1:PartyName"] = "Outgoing";
-        ckApp["Parties:1:Address"] = "tcp:127.0.0.1:1";
+        ckApp["Remotes:Incoming:PartyName"] = "Incoming";
+        ckApp["Remotes:Outgoing:PartyName"] = "Outgoing";
+        ckApp["Remotes:Outgoing:Address"] = "tcp:127.0.0.1:1";
         configure?.Invoke( ckApp );
-        var configuration = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor,
-                                                                            ckApp,
-                                                                            null,
-                                                                            null,
-                                                                            CoreApplicationIdentity.DefaultEnvironmentName,
-                                                                            TestHelper.TestProjectFolder,
-                                                                            useDevStore ? StoreFolder : default ).ShouldNotBeNull();
+        var configuration = AppIdentityConfiguration.Create( TestHelper.Monitor, ckApp ).ShouldNotBeNull();
+        // The tests set the DefaultStoreRootPath: a host in Development never uses the dev store of the solution. The service
+        // is created on a resolution with the defaults of a host in Development that runs from a solution.
+        var resolution = TestConfiguration.Resolve( configuration,
+                                                    new HostDefaults( null,
+                                                                      CoreApplicationIdentity.DefaultEnvironmentName,
+                                                                      TestHelper.TestProjectFolder,
+                                                                      useDevStore ? StoreFolder : default ) ).ShouldNotBeNull();
         var builder = Host.CreateEmptyApplicationBuilder( new HostApplicationBuilderSettings
         {
             DisableDefaults = true,
             ContentRootPath = TestHelper.TestProjectFolder
         } );
         builder.Services.AddSingleton( configuration );
-        builder.Services.AddSingleton<ApplicationIdentityService>();
+        builder.Services.AddSingleton( sp => CreateService( resolution, sp ) );
         builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
         builder.Services.AddSingleton<DevRunningStatusFeatureDriver>();
         builder.Services.AddSingleton<IApplicationIdentityFeatureDriver>( sp => sp.GetRequiredService<DevRunningStatusFeatureDriver>() );
@@ -76,6 +77,14 @@ public class DevRunningStatusTests
         builder.Services.AddSingleton<TestContributor>();
         builder.Services.AddSingleton<IDevRunningStatusContributor>( sp => sp.GetRequiredService<TestContributor>() );
         return builder.CKBuild();
+    }
+
+    // The public constructor resolves the configuration with the defaults of the host: the private one takes a resolution.
+    static ApplicationIdentityService CreateService( AppIdentityResolution resolution, IServiceProvider services )
+    {
+        var ctor = typeof( ApplicationIdentityService ).GetConstructor( System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                                                                        [typeof( AppIdentityResolution ), typeof( IServiceProvider )] ).ShouldNotBeNull();
+        return (ApplicationIdentityService)ctor.Invoke( [resolution, services] );
     }
 
     static JsonElement Read( NormalizedPath path ) => JsonDocument.Parse( File.ReadAllText( path ) ).RootElement.Clone();
@@ -172,10 +181,10 @@ public class DevRunningStatusTests
     public void the_dev_store_is_used_in_Development_unless_the_DefaultStoreRootPath_is_set( bool isDevelopment, bool isDefaultStoreRootPathSet, bool expected )
     {
         var solution = new NormalizedPath( "C:/Dev/MySolution" );
-        var p = ApplicationIdentityServiceConfiguration.GetDevStoreRootPath( isDevelopment, isDefaultStoreRootPathSet, solution );
+        var p = HostDefaults.GetDevStoreRootPath( isDevelopment, isDefaultStoreRootPathSet, solution );
         p.ShouldBe( expected ? solution.Combine( "#Dev/Store" ) : default );
         // Not in a solution (a deployed application): no dev store.
-        ApplicationIdentityServiceConfiguration.GetDevStoreRootPath( isDevelopment, isDefaultStoreRootPathSet, default ).IsEmptyPath.ShouldBeTrue();
+        HostDefaults.GetDevStoreRootPath( isDevelopment, isDefaultStoreRootPathSet, default ).IsEmptyPath.ShouldBeTrue();
     }
 
     [Test]
@@ -183,19 +192,20 @@ public class DevRunningStatusTests
     {
         var devFolder = TestHelper.TestProjectFolder.Combine( "TestStore/Solution/#Dev" );
         TestHelper.CleanupFolder( devFolder.RemoveLastPart(), ensureFolderAvailable: false );
-        var ckApp = new MutableConfigurationSection( "CK-AppIdentity" );
+        var ckApp = new MutableConfigurationSection( "AppIdentity" );
         ckApp["FullName"] = "D/$App/#Dev";
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, ckApp, null, null, "#Dev", TestHelper.TestProjectFolder, devFolder.AppendPart( "Store" ) ).ShouldNotBeNull();
-        c.IsDevStore.ShouldBeTrue();
-        c.IsPrivateStore.ShouldBeTrue();
-        c.IsRelativeStore.ShouldBeFalse();
-        c.StoreRootPath.ShouldBe( devFolder.AppendPart( "Store" ) );
+        var defaults = new HostDefaults( null, "#Dev", TestHelper.TestProjectFolder, devFolder.AppendPart( "Store" ) );
+        var c = TestConfiguration.Resolve( AppIdentityConfiguration.Create( TestHelper.Monitor, ckApp ).ShouldNotBeNull(), defaults ).ShouldNotBeNull();
+        c.Store.IsDevStore.ShouldBeTrue();
+        c.Store.IsPrivate.ShouldBeTrue();
+        c.Store.IsRelative.ShouldBeFalse();
+        c.Store.Root.ShouldBe( devFolder.AppendPart( "Store" ) );
         // Its content is ignored by git.
         File.ReadAllText( devFolder.AppendPart( ".gitignore" ) ).Trim().ShouldBe( "*" );
 
         ckApp["StoreRootPath"] = "TestStore/Other";
-        c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, ckApp, null, null, "#Dev", TestHelper.TestProjectFolder, devFolder.AppendPart( "Store" ) ).ShouldNotBeNull();
-        c.IsDevStore.ShouldBeFalse();
-        c.IsRelativeStore.ShouldBeTrue();
+        c = TestConfiguration.Resolve( AppIdentityConfiguration.Create( TestHelper.Monitor, ckApp ).ShouldNotBeNull(), defaults ).ShouldNotBeNull();
+        c.Store.IsDevStore.ShouldBeFalse();
+        c.Store.IsRelative.ShouldBeTrue();
     }
 }

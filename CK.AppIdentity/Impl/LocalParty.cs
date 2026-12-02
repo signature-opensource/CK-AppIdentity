@@ -23,7 +23,7 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
     internal readonly PerfectEventSender<IRemoteParty> _remotesChanged;
     readonly PerfectEventSender<ILocalParty> _descriptionChanged;
     readonly PerfectEventSender<IRemoteParty> _remoteDescriptionChanged;
-    readonly ApplicationIdentityLocalConfiguration _localConfiguration;
+    readonly ResolvedLocal _local;
     readonly FileStore _privateStore;
     readonly IReadOnlyList<RemotePartyTemplate> _remoteTemplates;
     // Changes in contained remotes are propagated to the root AllPartyChanged event.
@@ -36,14 +36,17 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
     /// </summary>
     internal const string PartyLockName = "Party";
 
-    internal LocalParty( ApplicationIdentityPartyConfiguration configuration,
-                         IEnumerable<RemotePartyConfiguration> remotes,
+    internal LocalParty( PartyNames names,
+                         ResolvedLocal local,
+                         IEnumerable<ResolvedRemote> remotes,
                          IReadOnlyList<RemotePartyTemplate> remoteTemplates,
-                         ApplicationIdentityLocalConfiguration localConfiguration,
+                         StoreFileSystem store,
+                         ConfigurationAccessTracker tracker,
                          bool isDynamic,
                          ApplicationIdentityService? appIdentityService )
-        : base( configuration, isDynamic, appIdentityService )
+        : base( names, new PartyFeatureConfiguration( local.Anchor, local.Configuration.Features, tracker ), store, isDynamic, appIdentityService )
     {
+        _local = local;
         _remotesChanged = new PerfectEventSender<IRemoteParty>();
         _descriptionChanged = new PerfectEventSender<ILocalParty>();
         _remoteDescriptionChanged = new PerfectEventSender<IRemoteParty>();
@@ -55,10 +58,9 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
         // The ApplicationIdentityService constructor will get the IBridge.Target. 
         var bridgeTarget = appIdentityService?._allPartyChanged ?? new PerfectEventSender<IOwnedParty>();
         _remotesChangedBridge = _remotesChanged.CreateBridge( bridgeTarget!, Unsafe.As<IOwnedParty> );
-        _privateStore = new FileStore( ApplicationIdentityService.Configuration.StoreFileSystem,
+        _privateStore = new FileStore( store,
                                        SharedFileStore.FolderPath.AppendPart( FileStore.LocalStoreName ),
                                        createFolder: !isDynamic );
-        _localConfiguration = localConfiguration;
     }
 
     /// <inheritdoc />
@@ -87,7 +89,10 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
     public IReadOnlyCollection<IRemoteParty> Remotes => _remotes;
 
     /// <inheritdoc />
-    public ApplicationIdentityLocalConfiguration LocalConfiguration => _localConfiguration;
+    public LocalPartyConfiguration LocalConfiguration => _local.Configuration;
+
+    // The resolved local party: the anchor of the dynamic remotes.
+    internal ResolvedLocal ResolvedLocal => _local;
 
     /// <inheritdoc />
     public IFileStore LocalFileStore => _privateStore;
@@ -95,13 +100,13 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
     /// <inheritdoc />
     public async Task<IReadOnlyCollection<IRemoteParty>?> AddMultipleRemotesAsync( IActivityMonitor monitor, Action<MutableConfigurationSection> configuration )
     {
-        return (await AddDynamicPartiesAsync( monitor, configuration, false, false, null ).ConfigureAwait( false ))?.Remotes;
+        return (await AddDynamicPartiesAsync( monitor, configuration, single: false, tenants: false ).ConfigureAwait( false ))?.Remotes;
     }
 
     /// <inheritdoc />
     public async Task<IRemoteParty?> AddRemoteAsync( IActivityMonitor monitor, Action<MutableConfigurationSection> configuration )
     {
-        return (await AddDynamicPartiesAsync( monitor, configuration, true, false, null ).ConfigureAwait( false ))?.Remotes.Single();
+        return (await AddDynamicPartiesAsync( monitor, configuration, single: true, tenants: false ).ConfigureAwait( false ))?.Remotes.Single();
     }
 
     public IReadOnlyList<RemotePartyTemplate> RemoteTemplates => _remoteTemplates;
@@ -117,7 +122,7 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
             if( _remotes.Any( r => r.FullName.Path.Equals( fullName.Path, StringComparison.OrdinalIgnoreCase ) ) ) return null;
             var c = t.CreateInstance( monitor, instance );
             // The party name matches: the full name must be the one of the instance (its domain and environment).
-            if( c == null || !c.FullName.Path.Equals( fullName.Path, StringComparison.OrdinalIgnoreCase ) ) continue;
+            if( c == null || !c.Names.FullName.Path.Equals( fullName.Path, StringComparison.OrdinalIgnoreCase ) ) continue;
             using( monitor.OpenInfo( $"'{fullName}' is a candidate dynamic instance of the template {t}." ) )
             {
                 return await AddTemplateInstanceAsync( monitor, c ).ConfigureAwait( false );
@@ -127,12 +132,12 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
     }
 
     // Adds a dynamic instance of a template (a candidate, or an instance pinned in the store at start).
-    internal async Task<IRemoteParty?> AddTemplateInstanceAsync( IActivityMonitor monitor, RemotePartyConfiguration c )
+    internal async Task<IRemoteParty?> AddTemplateInstanceAsync( IActivityMonitor monitor, ResolvedRemote c )
     {
-        Throw.DebugAssert( c.IsDynamicInstance );
+        Throw.DebugAssert( c.Instance != null && c.Template!.IsDynamic( c.Instance ) );
         if( this is TenantDomainParty { IsDestroyed: true } )
         {
-            monitor.Error( $"Unable to add '{c.FullName}' to '{this}': it is destroyed." );
+            monitor.Error( $"Unable to add '{c.Names.FullName}' to '{this}': it is destroyed." );
             return null;
         }
         var r = new RemoteParty( c, this, true );
@@ -145,12 +150,12 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
     {
         Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( remote );
-        if( remote is not RemoteParty r || r.Owner != this || !r.Configuration.IsDynamicInstance )
+        if( remote is not RemoteParty r || r.Owner != this || !r.IsDynamicInstance )
         {
             monitor.Error( $"'{remote}' is not a dynamic instance of a template of '{this}': it can't be removed." );
             return false;
         }
-        using( monitor.OpenInfo( $"Removing the dynamic instance '{r.FullName}' of the template {r.Configuration.Template}." ) )
+        using( monitor.OpenInfo( $"Removing the dynamic instance '{r.FullName}' of the template {r.Template}." ) )
         {
             if( !r.IsDestroyed ) await r.DestroyAsync().ConfigureAwait( false );
             TrashTrustFiles( monitor, r.SharedFileStore );
@@ -172,12 +177,13 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
         return count;
     }
 
+    // Adds dynamic remotes (a "Remotes" section) or, for the root service, dynamic tenant domains (a "Tenants" section).
     private protected async Task<AddedDynamicParties?> AddDynamicPartiesAsync( IActivityMonitor monitor,
                                                                                Action<MutableConfigurationSection> configuration,
-                                                                               bool singleRemote,
-                                                                               bool singleTenant,
-                                                                               ApplicationIdentityService? withTenants )
+                                                                               bool single,
+                                                                               bool tenants )
     {
+        Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( configuration );
         // Early check (the agent checks it again when adding the parties).
         if( this is TenantDomainParty { IsDestroyed: true } )
@@ -185,39 +191,27 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
             monitor.Error( $"Unable to add parties to '{this}': it is destroyed." );
             return null;
         }
-        var c = Configuration.CreateDynamicRemoteConfiguration( monitor, configuration, ApplicationIdentityService.Configuration.StrictConfigurationMode );
-        if( c == null ) return null;
-        if( c.Value.Count == 0 ) return new AddedDynamicParties( Array.Empty<RemoteParty>(), Array.Empty<TenantDomainParty>() );
-        if( singleTenant )
+        var service = ApplicationIdentityService;
+        RemoteParty[] r;
+        TenantDomainParty[] t;
+        if( tenants )
         {
-            if( c.Value.Tenants.Count > 1 || c.Value.Remotes.Count > 0 )
-            {
-                Throw.ArgumentException( nameof( configuration ), $"A single tenant domain configuration is expected " +
-                                                                  $"(found '{c.Value.Parties.Select( p => p.ToString() ).Concatenate( "', '" )}')." );
-            }
+            var c = service.Resolution.ReadDynamicTenants( monitor, configuration, service.StrictConfigurationMode );
+            if( c == null ) return null;
+            CheckSingle( c, single, "tenant domain" );
+            r = [];
+            t = c.Select( c => new TenantDomainParty( c, true, service ) ).ToArray();
         }
-        if( singleRemote )
+        else
         {
-            if( c.Value.Remotes.Count > 1 || c.Value.Tenants.Count > 0 )
-            {
-                Throw.ArgumentException( nameof( configuration ), $"A single remote configuration is expected " +
-                                                                  $"(found '{c.Value.Parties.Select( p => p.ToString() ).Concatenate( "', '" )}')." );
-            }
+            var c = service.Resolution.ReadDynamicRemotes( monitor, _local, Names, configuration, service.StrictConfigurationMode );
+            if( c == null ) return null;
+            CheckSingle( c, single, "remote" );
+            r = c.Select( c => new RemoteParty( c, this, true ) ).ToArray();
+            t = [];
         }
-        if( withTenants == null )
-        {
-            if( c.Value.Tenants.Count > 0 )
-            {
-                Throw.ArgumentException( nameof( configuration ), $"No tenant domain configuration is allowed " +
-                                                                  $"(found '{c.Value.Tenants.Select( d => d.ToString() ).Concatenate( "', '" )}')." );
-            }
-        }
-        RemoteParty[] r = c.Value.Remotes.Select( c => new RemoteParty( c, this, true ) ).ToArray();
-        TenantDomainParty[] t = withTenants == null
-                                ? Array.Empty<TenantDomainParty>()
-                                : c.Value.Tenants.Select( c => new TenantDomainParty( c, true, withTenants ) ).ToArray();
-
         var added = new AddedDynamicParties( r, t );
+        if( added.Count == 0 ) return added;
         if( !await ApplicationIdentityService.Agent.InitializeDynamicPartiesAsync( added ).ConfigureAwait( false ) )
         {
             return null;
@@ -225,6 +219,15 @@ public abstract class LocalParty : ApplicationIdentityParty, ILocalParty
         // The items are InterlockedAdded to the _remotes and service _domains only on success (and in the second
         // round of OnSuccess trampoline) by the agent (ApplicationIdentityService.OnCreatedAsync is called for each remote or domain).
         return added;
+
+        static void CheckSingle<T>( List<T> parties, bool single, string kind )
+        {
+            if( single && parties.Count != 1 )
+            {
+                var found = parties.Count == 0 ? "none" : $"'{parties.Select( p => p!.ToString() ).Concatenate( "', '" )}'";
+                Throw.ArgumentException( nameof( configuration ), $"A single {kind} configuration is expected (found {found})." );
+            }
+        }
     }
 
 

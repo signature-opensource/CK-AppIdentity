@@ -1,67 +1,100 @@
 using CK.Core;
-using System.Diagnostics;
+using Microsoft.Extensions.Configuration;
+using System.Collections.Generic;
 
 namespace CK.AppIdentity;
 
 /// <summary>
-/// Remote or External party configuration.
-/// The Address is always optional.
+/// The configuration of a remote party: an entry of <c>"Remotes"</c>, keyed by its party name. Its keys that are not
+/// described here are its features (its <see cref="Features"/>).
 /// <para>
-/// An external party is in the domain "External", it may have an Address or not and its
-/// <see cref="ApplicationIdentityPartyConfiguration.EnvironmentName"/> is mostly irrelevant.
+/// A remote is in the domain and the environment of its level (the application or its tenant domain) unless it writes
+/// them. An external party is in the domain "External": it may have an <see cref="Address"/> or not, its environment is
+/// mostly irrelevant.
+/// </para>
+/// <para>
+/// An entry with <see cref="InstanceCount"/>, <see cref="Instances"/> or <see cref="MaxInstanceCount"/> is a template:
+/// one remote per instance, its placeholders resolved (see <see cref="RemotePartyTemplate"/>). The configuration of an
+/// instance is the one of its template, resolved.
 /// </para>
 /// </summary>
-public sealed class RemotePartyConfiguration : ApplicationIdentityPartyConfiguration
+public sealed class RemotePartyConfiguration : IConfigurationModel
 {
-    readonly string? _address;
-    RemotePartyTemplate? _template;
-    ConfigurationInstance? _instance;
-
-    internal RemotePartyConfiguration( ImmutableConfigurationSection configuration,
-                                       string domainName,
-                                       NormalizedPath fullName,
-                                       string? address,
-                                       ref ResolvedConfigurationProps props )
-        : base( configuration, domainName, fullName, ref props )
-    {
-        Throw.DebugAssert( CoreApplicationIdentity.TryParseFullName( fullName.Path, out var d, out var p, out var e )
-                      && d == domainName && e == fullName.LastPart && p == fullName.Parts[^2] );
-
-        _address = address;
-    }
+    /// <summary>
+    /// Gets the full name of the remote: <c>"Domain/$Party/#Environment"</c>. When it is written, <see cref="DomainName"/>
+    /// can't be, nor the parts it gives.
+    /// </summary>
+    [ConfigurationNoDefaults]
+    public string? FullName { get; init; }
 
     /// <summary>
-    /// Gets whether this is an External party: its <see cref="ApplicationIdentityPartyConfiguration.DomainName"/>
-    /// is <see cref="ApplicationIdentityPartyConfiguration.ExternalDomainName"/>.
+    /// Gets the domain name of the remote, when <see cref="FullName"/> doesn't give it. Defaults to the domain of its level.
     /// </summary>
-    public bool IsExternalParty => DomainName == ExternalDomainName;
+    [ConfigurationNoDefaults]
+    public string? DomainName { get; init; }
 
     /// <summary>
-    /// Gets the address of this party.
-    /// This is null if this application cannot reach the remote: this remote must be a server that accepts the remote as a client).
+    /// Gets the party name of the remote, when it differs from its key (a template: "$Worker-{Name}").
     /// </summary>
-    public string? Address => _address;
+    [ConfigurationNoDefaults]
+    public string? PartyName { get; init; }
 
     /// <summary>
-    /// Gets the template of this remote when it is the instance of a template, null otherwise.
+    /// Gets the environment name of the remote, when <see cref="FullName"/> doesn't give it. Defaults to the environment
+    /// of its level.
     /// </summary>
-    public RemotePartyTemplate? Template => _template;
+    [ConfigurationNoDefaults]
+    public string? EnvironmentName { get; init; }
 
     /// <summary>
-    /// Gets the instance of the <see cref="Template"/> that this remote is, null when it is not the instance of a template.
+    /// Gets the address of the remote: where it can be reached. The party that declares the address initiates the
+    /// communication (the client), the other side listens (the server). Null if this application can't reach the remote
+    /// (it is a server that accepts the remote as a client). Each deployment writes it.
     /// </summary>
-    public ConfigurationInstance? Instance => _instance;
+    [ConfigurationNoDefaults]
+    [ConfigurationPerDeployment]
+    public string? Address { get; init; }
 
     /// <summary>
-    /// Gets whether this remote is a dynamic instance of an Opened template: it is not configured, it exists because it
-    /// has been approved (its identity is pinned in the store) or because it is a candidate to the approval.
+    /// Gets the default assembly of the party: see the <c>AssemblyConfiguration</c> of CK.Configuration.
     /// </summary>
-    public bool IsDynamicInstance => _instance != null && _template!.IsDynamic( _instance );
+    public string? DefaultAssembly { get; init; }
 
-    internal void SetInstance( RemotePartyTemplate template, ConfigurationInstance instance )
-    {
-        _template = template;
-        _instance = instance;
-    }
+    /// <summary>
+    /// Gets the allowed assemblies of the party: see the <c>AssemblyConfiguration</c> of CK.Configuration.
+    /// </summary>
+    public IConfiguration? Assemblies { get; init; }
 
+    /// <summary>
+    /// Gets the number of instances of a template: "{Index}" is 1 to this count.
+    /// </summary>
+    [ConfigurationNoDefaults]
+    public int? InstanceCount { get; init; }
+
+    /// <summary>
+    /// Gets the names of the instances of a template: "{Name}" is each name ("{Index}" its position).
+    /// </summary>
+    [ConfigurationNoDefaults]
+    public IReadOnlyList<string>? Instances { get; init; }
+
+    /// <summary>
+    /// Gets the maximal number of instances of an Opened template: its dynamic instances, after the configured ones, are
+    /// accepted up to this count.
+    /// </summary>
+    [ConfigurationNoDefaults]
+    public int? MaxInstanceCount { get; init; }
+
+    /// <summary>
+    /// Gets whether this entry is a template: it has <see cref="InstanceCount"/>, <see cref="Instances"/> or
+    /// <see cref="MaxInstanceCount"/>.
+    /// </summary>
+    public bool IsTemplate => InstanceCount.HasValue || Instances != null || MaxInstanceCount.HasValue;
+
+    /// <summary>
+    /// Gets the features declared by the remote itself: its keys that are the keys of the party features of the App (the
+    /// symmetric features and the Remote side of the asymmetric ones, "XXXRemote"). Their owner is the anchor of their
+    /// readings: a feature is also pulled from the "Defaults" above the remote.
+    /// </summary>
+    [ConfigurationSlots( "Party", "Remote" )]
+    public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
 }

@@ -86,10 +86,11 @@ public class PartyClientFeatureTests
 
     static IHost BuildHost( Action<MutableConfigurationSection> configure, Dictionary<string, IEnumerable<Type>>? typeSets, params Type[] drivers )
     {
-        var ckApp = new MutableConfigurationSection( "CK-AppIdentity" );
-        ckApp["FullName"] = "Clients/$App";
+        var ckApp = new MutableConfigurationSection( "AppIdentity" );
+        // The environment is written: the service resolves its names with the defaults of the host (#Production).
+        ckApp["FullName"] = "Clients/$App/#Dev";
         configure( ckApp );
-        var configuration = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, ckApp ).ShouldNotBeNull();
+        var configuration = AppIdentityConfiguration.Create( TestHelper.Monitor, ckApp ).ShouldNotBeNull();
         var builder = Host.CreateEmptyApplicationBuilder( new HostApplicationBuilderSettings { DisableDefaults = true } );
         builder.Services.AddSingleton( configuration );
         builder.Services.AddSingleton<ApplicationIdentityService>();
@@ -133,7 +134,7 @@ public class PartyClientFeatureTests
         {
             await host.StartAsync( cancel );
             FeatureNames( host ).ShouldBe( ["Tool"] );
-            (await logs.WaitForAsync( "Redundant \"CK-AppIdentity:Local:PartyClient:App:Served\" = false: a client feature is opt-in, it is off unless declared." )).ShouldBeTrue();
+            (await logs.WaitForAsync( "Redundant \"AppIdentity:Local:PartyClient:App:Served\" = false: a client feature is opt-in, it is off unless declared." )).ShouldBeTrue();
             await host.StopAsync( cancel );
         }
     }
@@ -174,7 +175,7 @@ public class PartyClientFeatureTests
         using var host = BuildHost( c => c["Local:PartyClient:App:Unknown"] = "true", _drivers );
         {
             await Should.ThrowAsync<CKException>( () => host.StartAsync( cancel ) );
-            (await logs.WaitForAsync( "Unknown \"CK-AppIdentity:Local:PartyClient:App:Unknown\": the keys of a client are its features (Served, Tool) and its type set (Types, ExcludedTypes)." )).ShouldBeTrue();
+            (await logs.WaitForAsync( "Unknown \"AppIdentity:Local:PartyClient:App:Unknown\": the keys of a client are its features (Served, Tool) and its type set (Types, ExcludedTypes)." )).ShouldBeTrue();
         }
     }
 
@@ -186,7 +187,7 @@ public class PartyClientFeatureTests
         using var host = BuildHost( c => c["Local:PartyClient:App:Tool"] = "maybe", _drivers );
         {
             await Should.ThrowAsync<CKException>( () => host.StartAsync( cancel ) );
-            (await logs.WaitForAsync( "Invalid \"CK-AppIdentity:Local:PartyClient:App:Tool\" = 'maybe': a client feature is declared by true or by its section." )).ShouldBeTrue();
+            (await logs.WaitForAsync( "Invalid \"AppIdentity:Local:PartyClient:App:Tool\" = 'maybe': a client feature is declared by true or by its section." )).ShouldBeTrue();
         }
     }
 
@@ -228,7 +229,7 @@ public class PartyClientFeatureTests
         }, _drivers );
         {
             await Should.ThrowAsync<CKException>( () => host.StartAsync( cancel ) );
-            (await logs.WaitForAsync( "Unknown key 'CK-AppIdentity:Local:PartyClient:App:Served:Origin': the keys of 'CK-AppIdentity:Local:PartyClient:App:Served' are Color." )).ShouldBeTrue();
+            (await logs.WaitForAsync( "Unknown key 'AppIdentity:Local:PartyClient:App:Served:Origin': the keys of 'AppIdentity:Local:PartyClient:App:Served' are Color." )).ShouldBeTrue();
         }
     }
 
@@ -244,7 +245,7 @@ public class PartyClientFeatureTests
         }, _drivers );
         {
             await Should.ThrowAsync<CKException>( () => host.StartAsync( cancel ) );
-            (await logs.WaitForAsync( "Unknown key \"CK-AppIdentity:Local:PartyClient:App:Tool:Size\": the client feature 'Tool' has no configuration model, its keys are its options (none)." )).ShouldBeTrue();
+            (await logs.WaitForAsync( "Unknown key \"AppIdentity:Local:PartyClient:App:Tool:Size\": the client feature 'Tool' has no configuration model, its keys are its options (none)." )).ShouldBeTrue();
         }
     }
 
@@ -267,8 +268,8 @@ public class PartyClientFeatureTests
     {
         using var host = BuildHost( c =>
         {
-            c["Parties:0:FullName"] = "D1/$D1";
-            c["Parties:0:Local:PartyClient:Tool:Tool"] = "true";
+            c["Tenants:D1:FullName"] = "D1/$D1";
+            c["Tenants:D1:Local:PartyClient:Tool:Tool"] = "true";
         }, _drivers );
         await host.StartAsync( cancel );
         var root = host.Services.GetRequiredService<ApplicationIdentityService>();
@@ -288,10 +289,10 @@ public class PartyClientFeatureTests
         using var host = BuildHost( c =>
         {
             c["Local:Serving"] = "true";
-            c["Parties:0:FullName"] = "D1/$D1";
-            c["Parties:0:Local:Serving"] = "true";
-            c["Parties:0:Local:PublicUrl"] = "https://d1.acme.com";
-            c["Parties:0:Local:PartyClient:Admin:Served"] = "true";
+            c["Tenants:D1:FullName"] = "D1/$D1";
+            c["Tenants:D1:Local:Serving"] = "true";
+            c["Tenants:D1:Local:PublicUrl"] = "https://d1.acme.com";
+            c["Tenants:D1:Local:PartyClient:Admin:Served"] = "true";
         }, _drivers );
         await host.StartAsync( cancel );
         var root = host.Services.GetRequiredService<ApplicationIdentityService>();
@@ -340,7 +341,7 @@ public class PartyClientFeatureTests
         using( var host = BuildHost( c => c["Local:PartyClient:App:Served"] = "true", sets, _drivers ) )
         {
             await Should.ThrowAsync<CKException>( () => host.StartAsync( cancel ) );
-            (await logs.WaitForAsync( t => t.StartsWith( "The client feature \"CK-AppIdentity:Local:PartyClient:App:Served\" is not a member of the type set of the client 'App'" ) )).ShouldBeTrue();
+            (await logs.WaitForAsync( t => t.StartsWith( "The client feature \"AppIdentity:Local:PartyClient:App:Served\" is not a member of the type set of the client 'App'" ) )).ShouldBeTrue();
         }
     }
 
@@ -357,8 +358,8 @@ public class PartyClientFeatureTests
             c["Local:PartyClient:Tool:Tool:Size"] = "3";
         }, _drivers );
         await host.StartAsync( cancel );
-        (await logs.WaitForAsync( "Unknown key 'CK-AppIdentity:Local:PartyClient:App:Served:Origin': the keys of 'CK-AppIdentity:Local:PartyClient:App:Served' are Color. Its default is used." )).ShouldBeTrue();
-        (await logs.WaitForAsync( "Unknown key \"CK-AppIdentity:Local:PartyClient:Tool:Tool:Size\": the client feature 'Tool' has no configuration model, its keys are its options (none). It is ignored." )).ShouldBeTrue();
+        (await logs.WaitForAsync( "Unknown key 'AppIdentity:Local:PartyClient:App:Served:Origin': the keys of 'AppIdentity:Local:PartyClient:App:Served' are Color. Its default is used." )).ShouldBeTrue();
+        (await logs.WaitForAsync( "Unknown key \"AppIdentity:Local:PartyClient:Tool:Tool:Size\": the client feature 'Tool' has no configuration model, its keys are its options (none). It is ignored." )).ShouldBeTrue();
         await host.StopAsync( cancel );
     }
 }

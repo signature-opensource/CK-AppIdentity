@@ -20,7 +20,7 @@ public sealed partial class AppIdentityAgent
 
     FileStore OpenLocalStore( NormalizedPath fullName )
     {
-        return new FileStore( _service.Configuration.StoreFileSystem,
+        return new FileStore( _service.Store,
                               _service.ComputeSharedStorePath( fullName ).AppendPart( FileStore.LocalStoreName ),
                               createFolder: false );
     }
@@ -68,14 +68,14 @@ public sealed partial class AppIdentityAgent
     // The tenant domains of a template that are loaded (configured or run-time), but the excluded one.
     IEnumerable<TenantDomainParty> LoadedInstances( TenantDomainTemplate template, TenantDomainParty? except = null )
     {
-        return _service._domains.Where( d => d != except && !d.IsDestroyed && d.Configuration.Template == template );
+        return _service._domains.Where( d => d != except && !d.IsDestroyed && d.Template == template );
     }
 
     // The first free index of the run-time instances: no configured instance, no loaded tenant has it. An unloaded tenant
     // holds no index (its own is taken, or above the bound). 0 when there is none.
     int FindFreeIndex( TenantDomainTemplate template )
     {
-        var used = LoadedInstances( template ).Select( d => d.Configuration.Instance!.Index ).ToHashSet();
+        var used = LoadedInstances( template ).Select( d => d.Instance!.Index ).ToHashSet();
         for( int i = template.Instances.Count + 1; i <= template.Instances.MaxInstanceCount; ++i )
         {
             if( !used.Contains( i ) ) return i;
@@ -105,7 +105,7 @@ public sealed partial class AppIdentityAgent
     async Task AddCreatedTenantsAsync( IActivityMonitor monitor )
     {
         var unloaded = new List<UnloadedTenant>();
-        foreach( var template in _service.Configuration.TenantTemplates )
+        foreach( var template in _service.TenantTemplates )
         {
             // {StoreRoot}/{Env}/{DomainPrefix}: the folder of the domains of the instances.
             var prefixFolder = _service.ComputeSharedStorePath( template.GetFullName( "Probe" ) ).RemoveLastPart().RemoveLastPart();
@@ -157,7 +157,7 @@ public sealed partial class AppIdentityAgent
             return new UnloadedTenant( template, name, index, UnloadedTenantReason.IndexTaken,
                                        $"Its index {index} is the one of the configured instance '{instances[index - 1].Name}'." );
         }
-        if( LoadedInstances( template ).FirstOrDefault( d => d.Configuration.Instance!.Index == index ) is { } other )
+        if( LoadedInstances( template ).FirstOrDefault( d => d.Instance!.Index == index ) is { } other )
         {
             return new UnloadedTenant( template, name, index, UnloadedTenantReason.IndexTaken, $"Its index {index} is the one of '{other.FullName}'." );
         }
@@ -210,7 +210,7 @@ public sealed partial class AppIdentityAgent
         var fullName = template.GetFullName( name );
         using( monitor.OpenInfo( $"Moving the run-time tenant '{fullName}' to the index {index}." ) )
         {
-            if( LoadedInstances( template ).FirstOrDefault( d => d.Configuration.Instance!.Index == index ) is { } other )
+            if( LoadedInstances( template ).FirstOrDefault( d => d.Instance!.Index == index ) is { } other )
             {
                 monitor.Error( $"The index {index} is the one of '{other.FullName}'." );
                 await RestoreAsync( previousLoadedIndex ).ConfigureAwait( false );
@@ -283,7 +283,7 @@ public sealed partial class AppIdentityAgent
                 {
                     foreach( var (folder, _) in FindPinnedInstanceFolders( monitor, rt ).ToList() )
                     {
-                        LocalParty.TrashTrustFiles( monitor, new FileStore( _service.Configuration.StoreFileSystem, folder, createFolder: false ) );
+                        LocalParty.TrashTrustFiles( monitor, new FileStore( _service.Store, folder, createFolder: false ) );
                     }
                 }
             }

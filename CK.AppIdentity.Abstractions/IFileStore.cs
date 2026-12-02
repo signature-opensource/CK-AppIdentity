@@ -41,7 +41,7 @@ public interface IFileStore
     /// <summary>
     /// Gets the trash bin path.
     /// <para>
-    /// Trashed files are deleted once they are older than <see cref="ApplicationIdentityServiceConfiguration.TrashBinRetention"/>
+    /// Trashed files are deleted once they are older than <see cref="AppIdentityConfiguration.TrashBinRetention"/>
     /// (7 days by default): the trash bins are purged when the service starts, every 6 hours, when it shuts down and when
     /// a party is destroyed. A trashed file is named with its UTC trash time ("yyyyMMddTHHmmssZ-guid", without extension) and a ".binInfo"
     /// file beside it contains its original path (relative to <see cref="FolderPath"/>).
@@ -68,7 +68,7 @@ public interface IFileStore
 
     /// <summary>
     /// Creates a directory, and any missing parent directory, with the store's access policy
-    /// (see <see cref="ApplicationIdentityServiceConfiguration.StoreRootPath"/>).
+    /// (see <see cref="AppIdentityConfiguration.StoreRootPath"/>).
     /// Directories that already exist are left as-is.
     /// <para>
     /// The <paramref name="fullPath"/> must be <see cref="FolderPath"/> or follow the path rules of the store
@@ -80,7 +80,7 @@ public interface IFileStore
 
     /// <summary>
     /// Opens a write stream on a file in <see cref="FolderPath"/>. Missing parent directories are created
-    /// and a created file has the store's access policy (see <see cref="ApplicationIdentityServiceConfiguration.StoreRootPath"/>).
+    /// and a created file has the store's access policy (see <see cref="AppIdentityConfiguration.StoreRootPath"/>).
     /// <para>
     /// The policy only applies when the file is created: a file that already exists (opened with
     /// <see cref="FileMode.Open"/>, <see cref="FileMode.Truncate"/>, <see cref="FileMode.Append"/>, etc.)

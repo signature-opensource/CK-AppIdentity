@@ -17,7 +17,7 @@ public class PartyLockTests
 
     static ApplicationIdentityService CreateService( string fullName, Action<MutableConfigurationSection>? configure = null )
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = fullName;
             configure?.Invoke( c );
@@ -55,13 +55,13 @@ public class PartyLockTests
     [Test]
     public async Task a_configured_tenant_is_a_party_of_its_own_and_a_failed_start_releases_its_locks_Async()
     {
-        var first = CreateService( "Lock/$HolderA", c => c["Parties:0:FullName"] = "LockTenant/$LockTenant" );
+        var first = CreateService( "Lock/$HolderA", c => c["Tenants:LockTenant:FullName"] = "LockTenant/$LockTenant" );
         await using( first )
         {
             await first.StartAndInitializeAsync().WaitAsync( _timeout );
 
             // Another application with the same tenant: it fails to start.
-            var second = CreateService( "Lock/$HolderB", c => c["Parties:0:FullName"] = "LockTenant/$LockTenant" );
+            var second = CreateService( "Lock/$HolderB", c => c["Tenants:LockTenant:FullName"] = "LockTenant/$LockTenant" );
             await using( second )
             {
                 await Should.ThrowAsync<Exception>( () => second.StartAndInitializeAsync().WaitAsync( _timeout ) );
@@ -86,15 +86,15 @@ public class PartyLockTests
             await first.StartAndInitializeAsync().WaitAsync( _timeout );
             await second.StartAndInitializeAsync().WaitAsync( _timeout );
 
-            var t = await first.AddTenantDomainAsync( TestHelper.Monitor, c => c["FullName"] = "LockDynamic/$LockDynamic" ).WaitAsync( _timeout );
+            var t = await first.AddTenantDomainAsync( TestHelper.Monitor, c => c["LockDynamic:FullName"] = "LockDynamic/$LockDynamic" ).WaitAsync( _timeout );
             t.ShouldNotBeNull();
 
-            (await second.AddTenantDomainAsync( TestHelper.Monitor, c => c["FullName"] = "LockDynamic/$LockDynamic" ).WaitAsync( _timeout ))
+            (await second.AddTenantDomainAsync( TestHelper.Monitor, c => c["LockDynamic:FullName"] = "LockDynamic/$LockDynamic" ).WaitAsync( _timeout ))
                 .ShouldBeNull();
 
             // Destroyed, it is released: the other application can create it.
             await t.DestroyAsync().WaitAsync( _timeout );
-            var t2 = await second.AddTenantDomainAsync( TestHelper.Monitor, c => c["FullName"] = "LockDynamic/$LockDynamic" ).WaitAsync( _timeout );
+            var t2 = await second.AddTenantDomainAsync( TestHelper.Monitor, c => c["LockDynamic:FullName"] = "LockDynamic/$LockDynamic" ).WaitAsync( _timeout );
             t2.ShouldNotBeNull();
             await t2.DestroyAsync().WaitAsync( _timeout );
         }

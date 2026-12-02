@@ -45,10 +45,10 @@ public class FeatureActivationTests
                                                                                                  CancellationToken cancel,
                                                                                                  Dictionary<string, IEnumerable<Type>>? typeSets = null )
     {
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "Activation/$App";
-            c["Parties:0:PartyName"] = "Remote";
+            c["Remotes:Remote:PartyName"] = "Remote";
             configure( c );
         } ).ShouldNotBeNull();
         var services = new ServiceCollection();
@@ -102,7 +102,7 @@ public class FeatureActivationTests
     [CancelAfter( 5000 )]
     public async Task false_turns_an_opt_out_feature_off_Async( CancellationToken cancel )
     {
-        var (sp, s) = await StartAsync( c => c["Parties:0:OptOut"] = "false", cancel );
+        var (sp, s) = await StartAsync( c => c["Remotes:Remote:OptOut"] = "false", cancel );
         await using( sp )
         {
             await s.InitializationTask.WaitAsync( cancel );
@@ -140,7 +140,7 @@ public class FeatureActivationTests
         {
             // Strict mode: a configuration problem fails the start (in the "#Dev" environment, it is a warning).
             c["StrictConfigurationMode"] = "true";
-            c["Parties:0:OptOut:Some"] = "Setting";
+            c["Remotes:Remote:OptOut:Some"] = "Setting";
         }, cancel );
         await using( sp )
         {
@@ -173,7 +173,7 @@ public class FeatureActivationTests
     public async Task declaring_a_feature_that_is_not_a_member_is_an_error_Async( CancellationToken cancel )
     {
         using var logs = GrandOutput.Default.ShouldNotBeNull().CreateMemoryCollector( 200 );
-        var (sp, s) = await StartAsync( c => c["Parties:0:OptOut:Some"] = "Setting", cancel, _restricted );
+        var (sp, s) = await StartAsync( c => c["Remotes:Remote:OptOut:Some"] = "Setting", cancel, _restricted );
         await using( sp )
         {
             await Should.ThrowAsync<CKException>( () => s.InitializationTask.WaitAsync( cancel ) );

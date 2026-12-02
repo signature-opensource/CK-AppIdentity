@@ -61,8 +61,10 @@ static class PartyConfigurationCheck
         return success;
     }
 
-    static bool Check( IActivityMonitor monitor, BinPathTypeGroup group, PartyComponentAnalysis.Result result, ApplicationIdentityServiceConfiguration c )
+    static bool Check( IActivityMonitor monitor, BinPathTypeGroup group, PartyComponentAnalysis.Result result, AppIdentityResolution c )
     {
+        // The readings of the build are not tracked (the run time reports the "Defaults" that nobody reads).
+        var tracker = new ConfigurationAccessTracker();
         var sets = group.TypeSets.ToDictionary( kv => kv.Key, kv => kv.Value.Select( t => t.Type ).ToHashSet(), StringComparer.OrdinalIgnoreCase );
         var drivers = result.Components.Where( i => typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( i.ComponentType ) ).ToList();
         var clientFeatures = result.Components.Where( i => !typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( i.ComponentType ) ).ToList();
@@ -71,13 +73,13 @@ static class PartyConfigurationCheck
         var partyDrivers = new Dictionary<string, HashSet<Type>>( StringComparer.OrdinalIgnoreCase );
         bool success = true;
 
-        CheckParty( c.PartyName, c.LocalConfiguration, c.Remotes );
+        CheckParty( c.Names.PartyName, c.Local, c.Remotes );
         // A tenant domain of a template uses the set of its template (as at run time: see ApplicationIdentityFeatureDriver).
-        foreach( var t in c.TenantDomains ) CheckParty( t.Template?.PartyNamePattern ?? t.PartyName, t.LocalConfiguration, t.Remotes );
+        foreach( var t in c.Tenants ) CheckParty( t.Template?.PartyNamePattern ?? t.Names.PartyName, t.Local, t.Remotes );
         // The clients are declared by the root party only.
-        if( c.LocalConfiguration.Configuration.TryGetSection( PartyClientSectionName ) is { } clients )
+        if( c.Local.Configuration.Features.TryGetSlot( PartyClientSectionName ) is { } clients )
         {
-            var outer = partyDrivers[c.PartyName];
+            var outer = partyDrivers[c.Names.PartyName];
             foreach( var client in clients.GetChildren() )
             {
                 var scope = clientFeatures.Where( f => IsMember( client.Key, f.ComponentType ) && IsActive( f, client.TryGetSection( f.FeatureName ) ) ).ToList();
@@ -102,24 +104,25 @@ static class PartyConfigurationCheck
         }
         return success;
 
-        void CheckParty( string partyName, ApplicationIdentityConfiguration local, IEnumerable<ApplicationIdentityConfiguration> remotes )
+        void CheckParty( string partyName, ResolvedLocal resolvedLocal, IEnumerable<ResolvedRemote> remotes )
         {
-            var scope = drivers.Where( d => IsMember( partyName, d.ComponentType ) && IsActive( d, local.GetFeatureDeclarationSection( d.FeatureName ) ) ).ToList();
+            var local = new PartyFeatureConfiguration( resolvedLocal.Anchor, resolvedLocal.Configuration.Features, tracker );
+            var scope = drivers.Where( d => IsMember( partyName, d.ComponentType ) && IsActive( d, local.GetDeclaration( d.FeatureName ) ) ).ToList();
             partyDrivers[partyName] = scope.Select( d => d.ComponentType ).ToHashSet();
             CheckKeys( partyName, local, isLocal: true );
-            foreach( var r in remotes ) CheckKeys( partyName, r, isLocal: false );
+            foreach( var r in remotes ) CheckKeys( partyName, new PartyFeatureConfiguration( r.Anchor, r.Configuration.Features, tracker ), isLocal: false );
             success &= PartyComponentDirectory.CheckScope( monitor, $"the party '{partyName}'", scope, result.MultipleAbstractions.Contains, _ => false );
         }
 
         // The keys of a party (and of the "Defaults" above it): the drivers that read a key; it is fine when one of them
         // is a member (the two sides of an asymmetric feature read "XXXRemote").
-        void CheckKeys( string setName, ApplicationIdentityConfiguration p, bool isLocal )
+        void CheckKeys( string setName, PartyFeatureConfiguration p, bool isLocal )
         {
             foreach( var key in p.GetFeatureKeys() )
             {
                 var readers = drivers.Where( d => string.Equals( ConfigurationKey( d, isLocal ), key, StringComparison.OrdinalIgnoreCase ) ).ToList();
                 if( readers.Count == 0 ) continue;
-                var declaration = p.GetFeatureDeclarationSection( key );
+                var declaration = p.GetDeclaration( key );
                 if( declaration == null || IsFalse( declaration ) ) continue;
                 var member = readers.FirstOrDefault( d => IsMember( setName, d.ComponentType ) );
                 if( member == null )
@@ -129,7 +132,7 @@ static class PartyConfigurationCheck
                 else
                 {
                     // The features of a remote are the ones of its local party (the party of the options).
-                    CheckOptions( member.ComponentType, setName, name => p.TryGetFeatureSection( key, name ), partyDrivers[setName] );
+                    CheckOptions( member.ComponentType, setName, name => p.GetSections( key, name ).FirstOrDefault( s => s != null ), partyDrivers[setName] );
                 }
             }
         }

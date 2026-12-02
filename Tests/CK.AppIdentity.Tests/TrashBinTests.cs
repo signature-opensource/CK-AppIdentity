@@ -17,7 +17,7 @@ public class TrashBinTests
 
     static ApplicationIdentityService CreateService( string partyName, string? trashBinRetention = null )
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = $"Test/${partyName}";
             if( trashBinRetention != null ) c["TrashBinRetention"] = trashBinRetention;
@@ -37,24 +37,24 @@ public class TrashBinTests
     [Test]
     public void TrashBinRetention_configuration()
     {
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "Test/$App" )
+        AppIdentityConfiguration.Create( TestHelper.Monitor, c => c["FullName"] = "Test/$App" )
             .ShouldNotBeNull().TrashBinRetention.ShouldBe( TimeSpan.FromDays( 7 ) );
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "Test/$App";
             c["TrashBinRetention"] = "12:00:00";
         } ).ShouldNotBeNull().TrashBinRetention.ShouldBe( TimeSpan.FromHours( 12 ) );
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "Test/$App";
             c["TrashBinRetention"] = "-01:00:00";
         } ).ShouldBeNull();
-        ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "Test/$App";
             c["TrashBinRetention"] = "a week";
         } ).ShouldBeNull();
-        ApplicationIdentityServiceConfiguration.CreateEmpty().TrashBinRetention.ShouldBe( TimeSpan.FromDays( 7 ) );
+        new AppIdentityConfiguration().TrashBinRetention.ShouldBe( TimeSpan.FromDays( 7 ) );
     }
 
     [Test]
@@ -164,7 +164,7 @@ public class TrashBinTests
         var s = CreateService( "TrashDestroy", trashBinRetention: "00:00:00" );
         await using var _s = s;
         await s.StartAndInitializeAsync().WaitAsync( _timeout );
-        var r = await s.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "TrashedRemote" ).WaitAsync( _timeout );
+        var r = await s.AddRemoteAsync( TestHelper.Monitor, c => c["TrashedRemote:PartyName"] = "TrashedRemote" ).WaitAsync( _timeout );
         Throw.DebugAssert( r != null );
         var file = r.SharedFileStore.FolderPath.AppendPart( "Data.txt" );
         r.SharedFileStore.WriteAllBytes( file, new byte[] { 1 } );
@@ -186,7 +186,7 @@ public class TrashBinTests
         var s = CreateService( "TrashDestroyKept" );
         await using var _s = s;
         await s.StartAndInitializeAsync().WaitAsync( _timeout );
-        var r = await s.AddRemoteAsync( TestHelper.Monitor, c => c["PartyName"] = "KeptRemote" ).WaitAsync( _timeout );
+        var r = await s.AddRemoteAsync( TestHelper.Monitor, c => c["KeptRemote:PartyName"] = "KeptRemote" ).WaitAsync( _timeout );
         Throw.DebugAssert( r != null );
         // A pin, a description, the private store of a party that runs in another application: any file keeps it.
         r.SharedFileStore.WriteAllBytes( r.SharedFileStore.FolderPath.AppendPart( "Identity.0.trust" ), new byte[] { 1 } );

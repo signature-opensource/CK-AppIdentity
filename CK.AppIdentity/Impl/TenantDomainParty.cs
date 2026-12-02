@@ -20,20 +20,30 @@ sealed class TenantDomainParty : LocalParty, ITenantDomainParty, IOwnedPartyInte
     RemoteParty[]? _destroyedRemotes;
     int _isDestroyed;
     readonly bool _isDynamic;
+    readonly ResolvedTenant _resolved;
 
-    internal TenantDomainParty( TenantDomainPartyConfiguration configuration, bool isDynamic, ApplicationIdentityService root )
-        : base( configuration,
-                configuration.Remotes,
-                configuration.RemoteTemplates,
-                configuration.LocalConfiguration,
+    internal TenantDomainParty( ResolvedTenant resolved, bool isDynamic, ApplicationIdentityService root )
+        : base( resolved.Names,
+                resolved.Local,
+                resolved.Remotes,
+                resolved.RemoteTemplates,
+                root.Store,
+                root.FeatureConfiguration.Tracker,
                 isDynamic,
                 root )
     {
+        _resolved = resolved;
         _isDynamic = isDynamic;
         if( isDynamic ) _destroyTCS = new TaskCompletionSource( TaskCreationOptions.RunContinuationsAsynchronously );
     }
 
-    public new TenantDomainPartyConfiguration Configuration => Unsafe.As<TenantDomainPartyConfiguration>( _configuration );
+    public TenantConfiguration Configuration => _resolved.Configuration;
+
+    public TenantDomainTemplate? Template => _resolved.Template;
+
+    public ConfigurationInstance? Instance => _resolved.Instance;
+
+    public bool IsDynamicInstance => _resolved.Instance != null && _resolved.Template!.Instances.IsDynamicIndex( _resolved.Instance.Index );
 
     ILocalParty IOwnedParty.Owner => ApplicationIdentityService;
 

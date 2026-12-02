@@ -1,10 +1,13 @@
 using CK.Core;
+using CK.Monitoring;
 using CK.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Shouldly;
 using System;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using static CK.Testing.MonitorTestHelper;
 
 namespace CK.AppIdentity.Tests;
@@ -16,7 +19,7 @@ public class ConfigurationDefaultsTests
     {
         using( TestHelper.Monitor.CollectTexts( out var logs ) )
         {
-            ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+            TestConfiguration.Resolve( c =>
             {
                 c["FullName"] = "Acme/$App";
                 configure( c );
@@ -29,118 +32,138 @@ public class ConfigurationDefaultsTests
     public void the_structural_levels_only_have_their_identity_and_their_structure()
     {
         ShouldFail( c => c["KeyManagement"] = "true",
-                    "'CK-AppIdentity:KeyManagement' is not allowed: 'CK-AppIdentity' is the root" );
+                    "Unknown key 'AppIdentity:KeyManagement': the keys of 'AppIdentity' are " );
         ShouldFail( c => c["Assemblies:CK.Core"] = "C",
-                    "'CK-AppIdentity:Assemblies' is not allowed: 'CK-AppIdentity' is the root" );
+                    "Unknown key 'AppIdentity:Assemblies': the keys of 'AppIdentity' are " );
         ShouldFail( c =>
         {
-            c["Parties:0:FullName"] = "Acme/Tenant/$Tenant";
-            c["Parties:0:MaxClockOffset"] = "00:00:10";
-        }, "'CK-AppIdentity:Parties:0:MaxClockOffset' is not allowed: 'CK-AppIdentity:Parties:0' is a tenant domain" );
-        ShouldFail( c =>
-        {
-            c["Parties:0:DomainName"] = "Group";
-            c["Parties:0:Options:X"] = "1";
-            c["Parties:0:Parties:0:PartyName"] = "A";
-        }, "'CK-AppIdentity:Parties:0:Options' is not allowed: 'CK-AppIdentity:Parties:0' is a group of parties" );
+            c["Tenants:Tenant:FullName"] = "Acme/Tenant/$Tenant";
+            c["Tenants:Tenant:MaxClockOffset"] = "00:00:10";
+        }, "Unknown key 'AppIdentity:Tenants:Tenant:MaxClockOffset': the keys of 'AppIdentity:Tenants:Tenant' are " );
     }
 
-    [Test]
-    public void a_remote_has_no_Local_and_no_Defaults()
+    // A remote has no "Local" (its keys are its features: "Local" is an unknown feature) and its "Defaults" applies to
+    // nothing (no party is below a remote: its values are never read).
+    [TestCase( "Local:A", "Unknown feature 'Local' declared by 'DefaultsReport/$Remote/#Dev'" )]
+    [TestCase( "Defaults:A", "Unknown feature 'A' in \"AppIdentity:Remotes:Remote:Defaults:A\"" )]
+    [CancelAfter( 5000 )]
+    public async Task a_remote_has_no_Local_and_no_Defaults_Async( string key, string expectedError, CancellationToken cancel )
     {
-        ShouldFail( c =>
+        using var logs = GrandOutput.Default.ShouldNotBeNull().CreateMemoryCollector( 200 );
+        var (sp, s, init) = await DefaultsReportTests.StartAsync( $"RemoteKeys{key.Replace( ":", "" )}", c =>
         {
-            c["Parties:0:PartyName"] = "Remote";
-            c["Parties:0:Local:A"] = "true";
-        }, "'CK-AppIdentity:Parties:0:Local' is not allowed: 'CK-AppIdentity:Parties:0' is a remote party" );
-        ShouldFail( c =>
+            c["StrictConfigurationMode"] = "true";
+            c["Remotes:Remote:" + key] = "true";
+        }, cancel );
+        await using( sp )
         {
-            c["Parties:0:PartyName"] = "Remote";
-            c["Parties:0:Defaults:A"] = "true";
-        }, "'CK-AppIdentity:Parties:0:Defaults' is not allowed: 'CK-AppIdentity:Parties:0' is a remote party" );
+            init.IsFaulted.ShouldBeTrue();
+            var texts = await DefaultsReportTests.CollectAsync( logs, expectedError );
+            texts.ShouldContain( t => t.Contains( expectedError ), customMessage: expectedError );
+        }
     }
 
-    [Test]
-    public void Defaults_hold_values_not_an_identity_or_a_structure()
+    // The names, the address, the public URL of a party are its own: a "Defaults" can't set them. An unknown key in a
+    // "Defaults" (a structure) is an unknown feature.
+    [TestCase( "Defaults:EnvironmentName", "#Prod", "Invalid \"AppIdentity:Defaults:EnvironmentName\": 'EnvironmentName' is the value of one party, a \"Defaults\" can't set it." )]
+    [TestCase( "Defaults:Address", "http://x", "Invalid \"AppIdentity:Defaults:Address\": 'Address' is the value of one party, a \"Defaults\" can't set it." )]
+    [TestCase( "Defaults:Parties:0:PartyName", "A", "Unknown feature 'Parties' in \"AppIdentity:Defaults:Parties:0:PartyName\"" )]
+    [CancelAfter( 5000 )]
+    public async Task Defaults_hold_values_not_an_identity_or_a_structure_Async( string key, string value, string expectedError, CancellationToken cancel )
     {
-        ShouldFail( c => c["Defaults:EnvironmentName"] = "#Prod",
-                    "'CK-AppIdentity:Defaults:EnvironmentName' is not allowed: \"Defaults\" holds the default values of the parties" );
-        ShouldFail( c => c["Defaults:Parties:0:PartyName"] = "A",
-                    "'CK-AppIdentity:Defaults:Parties' is not allowed: \"Defaults\" holds the default values of the parties" );
+        using var logs = GrandOutput.Default.ShouldNotBeNull().CreateMemoryCollector( 200 );
+        var name = $"DefaultsValues{key.Split( ':' )[1]}";
+        var (sp, s, init) = await DefaultsReportTests.StartAsync( name, c =>
+        {
+            c["StrictConfigurationMode"] = "true";
+            c[key] = value;
+            c["Remotes:R:PartyName"] = "R";
+        }, cancel );
+        await using( sp )
+        {
+            init.IsFaulted.ShouldBeTrue();
+            var texts = await DefaultsReportTests.CollectAsync( logs, expectedError );
+            texts.ShouldContain( t => t.Contains( expectedError ), customMessage: expectedError );
+        }
     }
+
+    // The declaration of a feature: true for a section, its value otherwise, null when there is none.
+    static bool? GetDeclaration( IParty p, string featureName )
+    {
+        return ((ApplicationIdentityParty)p).FeatureConfiguration.GetDeclaration( featureName ) is { } s
+                ? !(s.Value != null && !s.GetChildren().Any() && s.Value.Equals( "false", StringComparison.OrdinalIgnoreCase ))
+                : null;
+    }
+
+    static bool HasOwnKey( IParty p, string key ) => ((ApplicationIdentityParty)p).FeatureConfiguration.TryGetOwn( key ) != null;
 
     [Test]
     public void the_features_are_resolved_along_the_Defaults_the_nearest_wins()
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = TestConfiguration.Create( c =>
         {
             c["FullName"] = "Acme/$App";
             c["Defaults:A"] = "true";
             c["Defaults:Z"] = "false";
             c["Local:L:Setting"] = "1";
-            c["Parties:0:PartyName"] = "R1";
-            c["Parties:1:FullName"] = "Acme/Tenant/$Tenant";
-            c["Parties:1:Defaults:Z"] = "true";
-            c["Parties:1:Defaults:A"] = "false";
-            c["Parties:1:Local:A"] = "true";
-            c["Parties:1:Parties:0:PartyName"] = "R2";
-            c["Parties:2:DomainName"] = "Acme/Group";
-            c["Parties:2:Defaults:G"] = "true";
-            c["Parties:2:Parties:0:PartyName"] = "R3";
-            c["Parties:2:Parties:0:A"] = "false";
-        } ).ShouldNotBeNull();
+            c["Remotes:R1:PartyName"] = "R1";
+            c["Tenants:Tenant:FullName"] = "Acme/Tenant/$Tenant";
+            c["Tenants:Tenant:Defaults:Z"] = "true";
+            c["Tenants:Tenant:Defaults:A"] = "false";
+            c["Tenants:Tenant:Local:A"] = "true";
+            c["Tenants:Tenant:Remotes:R2:PartyName"] = "R2";
+            c["Remotes:R3:DomainName"] = "Acme/Group";
+            c["Remotes:R3:A"] = "false";
+        } );
+        var s = new ApplicationIdentityService( config, AppIdentityTestHelper.CreateServiceProvider() );
 
-        // The root is a structural level: it declares nothing, its local party is its "Local".
-        config.GetFeatureDeclaration( "A" ).ShouldBeNull();
         // A section declares its feature.
-        config.LocalConfiguration.GetFeatureDeclaration( "L" ).ShouldBe( true );
-        config.LocalConfiguration.GetFeatureDeclaration( "a" ).ShouldBe( true );
-        config.LocalConfiguration.GetFeatureDeclaration( "Z" ).ShouldBe( false );
-        config.LocalConfiguration.GetFeatureDeclaration( "G" ).ShouldBeNull();
-        // The keys of a party are its own ones (PublicUrl...) or features.
-        config.LocalConfiguration.GetFeatureKeys().ShouldBe( ["L", "A", "Z"], ignoreOrder: true );
+        GetDeclaration( s, "L" ).ShouldBe( true );
+        GetDeclaration( s, "a" ).ShouldBe( true );
+        GetDeclaration( s, "Z" ).ShouldBe( false );
+        GetDeclaration( s, "G" ).ShouldBeNull();
+        // The feature keys of a party are its own ones and the ones of the "Defaults" above it.
+        s.FeatureConfiguration.GetFeatureKeys().ShouldBe( ["L", "A", "Z"], ignoreOrder: true );
         // Its own keys are the ones of its section, not the ones of the "Defaults" above it.
-        config.LocalConfiguration.HasOwnKey( "l" ).ShouldBeTrue();
-        config.LocalConfiguration.HasOwnKey( "A" ).ShouldBeFalse();
-        config.HasOwnKey( "A" ).ShouldBeFalse();
+        HasOwnKey( s, "l" ).ShouldBeTrue();
+        HasOwnKey( s, "A" ).ShouldBeFalse();
 
-        var r1 = config.Remotes.Single( r => r.PartyName == "$R1" );
-        r1.GetFeatureDeclaration( "A" ).ShouldBe( true );
-        r1.GetFeatureDeclaration( "Z" ).ShouldBe( false );
-        r1.GetFeatureDeclaration( "L" ).ShouldBeNull();
+        var r1 = s.Remotes.Single( r => r.PartyName == "$R1" );
+        GetDeclaration( r1, "A" ).ShouldBe( true );
+        GetDeclaration( r1, "Z" ).ShouldBe( false );
+        GetDeclaration( r1, "L" ).ShouldBeNull();
 
         // The nearest wins: the tenant's "Defaults", then its own keys.
-        var tenant = config.TenantDomains.Single();
-        tenant.GetFeatureDeclaration( "A" ).ShouldBeNull();
-        tenant.LocalConfiguration.GetFeatureDeclaration( "A" ).ShouldBe( true );
-        tenant.LocalConfiguration.GetFeatureDeclaration( "Z" ).ShouldBe( true );
+        var tenant = s.TenantDomains.Single();
+        GetDeclaration( tenant, "A" ).ShouldBe( true );
+        GetDeclaration( tenant, "Z" ).ShouldBe( true );
         var r2 = tenant.Remotes.Single();
-        r2.GetFeatureDeclaration( "A" ).ShouldBe( false );
-        r2.GetFeatureDeclaration( "Z" ).ShouldBe( true );
+        GetDeclaration( r2, "A" ).ShouldBe( false );
+        GetDeclaration( r2, "Z" ).ShouldBe( true );
 
-        var r3 = config.Remotes.Single( r => r.PartyName == "$R3" );
-        r3.HasOwnKey( "A" ).ShouldBeTrue();
-        r3.HasOwnKey( "G" ).ShouldBeFalse();
-        r3.GetFeatureDeclaration( "G" ).ShouldBe( true );
-        r3.GetFeatureDeclaration( "A" ).ShouldBe( false );
-        r3.GetFeatureDeclaration( "Z" ).ShouldBe( false );
-        r3.IsAllowedFeature( "Other", isAllowedByDefault: true ).ShouldBeTrue();
-        r3.IsAllowedFeature( "Other", isAllowedByDefault: false ).ShouldBeFalse();
+        // An own key wins over the "Defaults".
+        var r3 = s.Remotes.Single( r => r.PartyName == "$R3" );
+        r3.DomainName.ShouldBe( "Acme/Group" );
+        HasOwnKey( r3, "A" ).ShouldBeTrue();
+        GetDeclaration( r3, "A" ).ShouldBe( false );
+        GetDeclaration( r3, "Z" ).ShouldBe( false );
+        var c3 = ((ApplicationIdentityParty)r3).FeatureConfiguration;
+        c3.IsAllowedFeature( "Other", isAllowedByDefault: true ).ShouldBeTrue();
+        c3.IsAllowedFeature( "Other", isAllowedByDefault: false ).ShouldBeFalse();
     }
 
     [Test]
     public void the_assemblies_are_resolved_along_the_Defaults()
     {
-        var config = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var config = TestConfiguration.Resolve( c =>
         {
             c["FullName"] = "Acme/$App";
             c["Defaults:Assemblies:CK.Core"] = "Core";
             c["Local:Assemblies:CK.AppIdentity"] = "App";
-            c["Parties:0:PartyName"] = "R1";
+            c["Remotes:R1:PartyName"] = "R1";
         } ).ShouldNotBeNull();
-        config.LocalConfiguration.AssemblyConfiguration.Assemblies.Values.ShouldBe( ["CK.Core", "CK.AppIdentity"], ignoreOrder: true );
-        config.Remotes.Single().AssemblyConfiguration.Assemblies.Values.ShouldBe( ["CK.Core"] );
-        config.AssemblyConfiguration.Assemblies.ShouldBeEmpty();
+        config.Local.Assemblies.Assemblies.Values.ShouldBe( ["CK.Core", "CK.AppIdentity"], ignoreOrder: true );
+        config.Remotes.Single().Assemblies.Assemblies.Values.ShouldBe( ["CK.Core"] );
     }
 
     // An optional symmetric feature.
@@ -153,13 +176,12 @@ public class ConfigurationDefaultsTests
     [Test]
     public void a_feature_driver_reads_a_local_party_in_its_Local()
     {
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "Acme/$App";
             c["Defaults:Asym"] = "true";
-            c["Parties:0:PartyName"] = "R1";
-            c["Parties:1:PartyName"] = "R2";
-            c["Parties:1:Asym"] = "false";
+            c["Remotes:R1:PartyName"] = "R1";
+            c["Remotes:R2:Asym"] = "false";
         } ).ShouldNotBeNull();
         var s = new ApplicationIdentityService( c, AppIdentityTestHelper.CreateServiceProvider( typeof( AsymFeatureDriver ) ) );
         var driver = new AsymFeatureDriver( s );
@@ -169,11 +191,11 @@ public class ConfigurationDefaultsTests
         driver.IsAllowedFeature( s.Remotes.Single( r => r.PartyName == "$R2" ) ).ShouldBeFalse();
 
         // Declared only in the root's Local: the remotes don't have it.
-        var c2 = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var c2 = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "Acme/$App";
             c["Local:Asym"] = "true";
-            c["Parties:0:PartyName"] = "R1";
+            c["Remotes:R1:PartyName"] = "R1";
         } ).ShouldNotBeNull();
         var s2 = new ApplicationIdentityService( c2, AppIdentityTestHelper.CreateServiceProvider( typeof( AsymFeatureDriver ) ) );
         var driver2 = new AsymFeatureDriver( s2 );

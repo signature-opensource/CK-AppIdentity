@@ -26,10 +26,10 @@ public class FeatureNamesTests
 
     static async Task<(ServiceProvider Services, ApplicationIdentityService Service)> StartAsync( Action<MutableConfigurationSection> configure, CancellationToken cancel )
     {
-        var c = ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = "Names/$App";
-            c["Parties:0:PartyName"] = "Remote";
+            c["Remotes:Remote:PartyName"] = "Remote";
             configure( c );
         } ).ShouldNotBeNull();
         var services = new ServiceCollection();
@@ -66,7 +66,7 @@ public class FeatureNamesTests
         var (sp, s) = await StartAsync( c =>
         {
             c["Local:OPTOUT"] = "false";
-            c["Parties:0:asymremote"] = "true";
+            c["Remotes:Remote:asymremote"] = "true";
         }, cancel );
         await using( sp )
         {
@@ -87,8 +87,8 @@ public class FeatureNamesTests
         {
             c["Local:OptOutt"] = "false";
             // "Asym" on a local party and "AsymRemote" on a remote are known names.
-            c["Parties:0:OptOutt"] = "false";
-            c["Parties:0:AsymRemote"] = "false";
+            c["Remotes:Remote:OptOutt"] = "false";
+            c["Remotes:Remote:AsymRemote"] = "false";
         }, cancel );
         await using( sp )
         {
@@ -106,10 +106,10 @@ public class FeatureNamesTests
     // in a party's own keys is an error (it means nothing there), unless it is false (it declares nothing: it switches off
     // the key that a "Defaults" gives the party). A "Defaults" holds the keys of all the parties below it.
     [TestCase( "Local:OptOut", "yes", ":Local:OptOut\" = 'yes': a feature is declared by true, false or its section" )]
-    [TestCase( "Parties:0:Asym", "true", "\"Asym\" is the key of the Local side of the feature 'Asym'" )]
-    [TestCase( "Parties:0:Asym:Setting", "1", "\"Asym\" is the key of the Local side of the feature 'Asym'" )]
+    [TestCase( "Remotes:Remote:Asym", "true", "\"Asym\" is the key of the Local side of the feature 'Asym'" )]
+    [TestCase( "Remotes:Remote:Asym:Setting", "1", "\"Asym\" is the key of the Local side of the feature 'Asym'" )]
     [TestCase( "Local:AsymRemote", "true", "\"AsymRemote\" is the key of the Remote side of the feature 'Asym'" )]
-    [TestCase( "Parties:0:Asym", "false", null )]
+    [TestCase( "Remotes:Remote:Asym", "false", null )]
     [TestCase( "Local:AsymRemote", "false", null )]
     [TestCase( "Defaults:AsymRemote", "true", null )]
     [CancelAfter( 5000 )]
@@ -147,7 +147,7 @@ public class FeatureNamesTests
         var (sp, s) = await StartAsync( c =>
         {
             c["Defaults:Asym"] = "true";
-            if( switchedOff ) c["Parties:0:Asym"] = "false";
+            if( switchedOff ) c["Remotes:Remote:Asym"] = "false";
         }, cancel );
         await using( sp )
         {
@@ -173,7 +173,7 @@ public class FeatureNamesTests
         var (sp, s) = await StartAsync( c =>
         {
             c["StrictConfigurationMode"] = "true";
-            c["Parties:0:Tranport"] = "false";
+            c["Remotes:Remote:Tranport"] = "false";
         }, cancel );
         await using( sp )
         {
@@ -191,13 +191,13 @@ public class FeatureNamesTests
             await s.InitializationTask.WaitAsync( cancel );
             (await s.AddRemoteAsync( TestHelper.Monitor, c =>
             {
-                c["PartyName"] = "Dynamic";
-                c["OptOutt"] = "false";
+                c["Dynamic:PartyName"] = "Dynamic";
+                c["Dynamic:OptOutt"] = "false";
             } )).ShouldBeNull();
             (await s.AddRemoteAsync( TestHelper.Monitor, c =>
             {
-                c["PartyName"] = "Dynamic";
-                c["optout"] = "false";
+                c["Dynamic:PartyName"] = "Dynamic";
+                c["Dynamic:optout"] = "false";
             } )).ShouldNotBeNull();
         }
     }

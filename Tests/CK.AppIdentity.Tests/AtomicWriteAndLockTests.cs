@@ -155,7 +155,7 @@ public class AtomicWriteAndLockTests
     [Test]
     public async Task waiting_for_a_lock_can_be_canceled_Async()
     {
-        var path = ApplicationIdentityServiceConfiguration.DefaultStoreRootPath.AppendPart( $"{Guid.NewGuid()}.lock" );
+        var path = AppIdentityConfiguration.DefaultStoreRootPath.AppendPart( $"{Guid.NewGuid()}.lock" );
         using( var held = FileLock.TryAcquire( path ) )
         {
             held.ShouldNotBeNull();
@@ -205,7 +205,7 @@ public class AtomicWriteAndLockTests
     [Test]
     public async Task the_lock_excludes_other_processes_Async()
     {
-        var path = ApplicationIdentityServiceConfiguration.DefaultStoreRootPath.AppendPart( $"{Guid.NewGuid()}.lock" );
+        var path = AppIdentityConfiguration.DefaultStoreRootPath.AppendPart( $"{Guid.NewGuid()}.lock" );
         // Created first: the external processes open it as is.
         using( FileLock.TryAcquire( path ) ) { }
         try
@@ -246,7 +246,7 @@ public class AtomicWriteAndLockTests
 
     static ApplicationIdentityService CreateService()
     {
-        var config = ApplicationIdentityServiceConfiguration.CreateEmpty( "Test", "AtomicAndLock" );
+        var config = new AppIdentityConfiguration { FullName = "Test/$AtomicAndLock" };
         return new ApplicationIdentityService( config, new ServiceCollection().BuildServiceProvider() );
     }
 }

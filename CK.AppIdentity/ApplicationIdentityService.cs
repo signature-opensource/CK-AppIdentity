@@ -40,18 +40,37 @@ public sealed partial class ApplicationIdentityService : LocalParty, IApplicatio
     readonly CancellationTokenSource _hostStopping;
     readonly List<ApplicationIdentityStaticFeatureDriver> _hostStarted;
     readonly IServiceProvider _serviceProvider;
+    readonly AppIdentityResolution _resolution;
     PartyComponentDirectory? _componentDirectory;
     PartyComponentOptionDirectory? _optionDirectory;
 
     /// <summary>
-    /// Initializes a new <see cref="ApplicationIdentityService"/> bound to a required configuration.
+    /// Initializes a new <see cref="ApplicationIdentityService"/> on its configuration: the names, the remotes, the tenant
+    /// domains and the instances of their templates are resolved here (with the defaults of the <see cref="IHostEnvironment"/>
+    /// when the <paramref name="serviceProvider"/> has one).
+    /// <para>
+    /// An invalid configuration throws an <see cref="InvalidOperationException"/> with its errors (the warnings are
+    /// errors when the configuration is strict, see <see cref="StrictConfigurationMode"/>).
+    /// </para>
     /// </summary>
     /// <param name="configuration">The configuration.</param>
     /// <param name="serviceProvider">The application service provider.</param>
-    public ApplicationIdentityService( ApplicationIdentityServiceConfiguration configuration, IServiceProvider serviceProvider )
-        : base( configuration, configuration.Remotes, configuration.RemoteTemplates, configuration.LocalConfiguration, false, null )
+    public ApplicationIdentityService( AppIdentityConfiguration configuration, IServiceProvider serviceProvider )
+        : this( Resolve( configuration, serviceProvider ), serviceProvider )
     {
-        Throw.CheckNotNullArgument( serviceProvider );
+    }
+
+    ApplicationIdentityService( AppIdentityResolution resolution, IServiceProvider serviceProvider )
+        : base( resolution.Names,
+                resolution.Local,
+                resolution.Remotes,
+                resolution.RemoteTemplates,
+                resolution.Store,
+                new ConfigurationAccessTracker(),
+                false,
+                null )
+    {
+        _resolution = resolution;
         _serviceProvider = serviceProvider;
         _describer = new PartyDescriber( this );
         _builders = new List<ApplicationIdentityFeatureDriver>();
@@ -60,18 +79,49 @@ public sealed partial class ApplicationIdentityService : LocalParty, IApplicatio
         _agent = new AppIdentityAgent( this, serviceProvider, _systemClock.HeartBeatPeriod );
         _heartbeat = new PerfectEventSender<int>();
         _allPartyChanged = (PerfectEventSender<IOwnedParty>)_remotesChangedBridge.Target;
-        _domains = configuration.TenantDomains.Select( c => new TenantDomainParty( c, false, this ) ).ToArray();
+        _domains = resolution.Tenants.Select( c => new TenantDomainParty( c, false, this ) ).ToArray();
         _hostLock = new object();
         _hostStarted = new List<ApplicationIdentityStaticFeatureDriver>();
         _hostStopping = new CancellationTokenSource();
     }
 
-    internal NormalizedPath ComputeSharedStorePath( NormalizedPath fullName )
+    // Resolves the configuration: the errors are thrown.
+    static AppIdentityResolution Resolve( AppIdentityConfiguration configuration, IServiceProvider serviceProvider )
+    {
+        Throw.CheckNotNullArgument( configuration );
+        Throw.CheckNotNullArgument( serviceProvider );
+        var monitor = new ActivityMonitor( $"Resolving the {AppIdentityResolution.SectionName} configuration." );
+        try
+        {
+            using( monitor.CollectEntries( out var errors ) )
+            {
+                var host = serviceProvider.GetService<IHostEnvironment>();
+                var r = AppIdentityResolution.Resolve( monitor,
+                                                       configuration,
+                                                       AppIdentityModels.ByReflection,
+                                                       host != null ? HostDefaults.FromHost( host ) : HostDefaults.None );
+                if( r != null ) return r;
+                throw new InvalidOperationException( $"Invalid {AppIdentityResolution.SectionName} configuration:{Environment.NewLine}"
+                                                     + errors.Select( e => e.Text ).Concatenate( Environment.NewLine ) );
+            }
+        }
+        finally
+        {
+            monitor.MonitorEnd();
+        }
+    }
+
+    // The resolved configuration.
+    internal AppIdentityResolution Resolution => _resolution;
+
+    internal NormalizedPath ComputeSharedStorePath( NormalizedPath fullName ) => ComputeSharedStorePath( Store.Root, fullName );
+
+    internal static NormalizedPath ComputeSharedStorePath( NormalizedPath storeRoot, NormalizedPath fullName )
     {
         Throw.DebugAssert( fullName.Parts.Count >= 2 && fullName.LastPart[0] == '#' );
         var env = fullName.LastPart;
         var p = fullName.Path;
-        return Configuration.StoreRootPath.Combine( $"{env}/{p.AsSpan( 0, p.Length - env.Length - 1 )}" );
+        return storeRoot.Combine( $"{env}/{p.AsSpan( 0, p.Length - env.Length - 1 )}" );
     }
 
     internal AppIdentityAgent Agent => _agent;
@@ -103,7 +153,7 @@ public sealed partial class ApplicationIdentityService : LocalParty, IApplicatio
     /// Gets the trash time before which trashed files are deleted.
     /// The trash time is the actual time (the file system's one), not the <see cref="SystemClock"/>.
     /// </summary>
-    internal DateTime TrashBinLimitUtc => DateTime.UtcNow - Configuration.TrashBinRetention;
+    internal DateTime TrashBinLimitUtc => DateTime.UtcNow - TrashBinRetention;
 
     /// <summary>
     /// Purges the trash bins of all the parties (including this root one).
@@ -117,11 +167,29 @@ public sealed partial class ApplicationIdentityService : LocalParty, IApplicatio
         {
             count += Unsafe.As<ApplicationIdentityParty>( p ).PurgeTrashBins( monitor, limit );
         }
-        if( count > 0 ) monitor.Info( $"{count} trashed files older than {Configuration.TrashBinRetention} have been deleted." );
+        if( count > 0 ) monitor.Info( $"{count} trashed files older than {TrashBinRetention} have been deleted." );
     }
 
     /// <inheritdoc />
-    public new ApplicationIdentityServiceConfiguration Configuration => Unsafe.As<ApplicationIdentityServiceConfiguration>( _configuration );
+    public AppIdentityConfiguration Configuration => _resolution.Configuration;
+
+    /// <inheritdoc />
+    public bool StrictConfigurationMode => _resolution.StrictConfigurationMode;
+
+    /// <inheritdoc />
+    public NormalizedPath StoreRootPath => Store.Root;
+
+    /// <inheritdoc />
+    public bool IsPrivateStore => Store.IsPrivate;
+
+    /// <inheritdoc />
+    public bool IsRelativeStore => Store.IsRelative;
+
+    /// <inheritdoc />
+    public bool IsDevStore => Store.IsDevStore;
+
+    /// <inheritdoc />
+    public TimeSpan TrashBinRetention => _resolution.TrashBinRetention;
 
     /// <inheritdoc />
     public PerfectEvent<IOwnedParty> AnyPartyChanged => _allPartyChanged.PerfectEvent;
@@ -175,8 +243,9 @@ public sealed partial class ApplicationIdentityService : LocalParty, IApplicatio
     public Core.ISystemClock SystemClock => _systemClock;
 
     /// <summary>
-    /// Tries to create and initialize one tenant domain from a configuration section.
-    /// This tenant domain is <see cref="IOwnedParty.IsDynamic"/> and can be destroyed as well as all its remotes.
+    /// Tries to create and initialize one tenant domain from a configuration section: a "Tenants" section with one tenant
+    /// domain keyed by its party name. This tenant domain is <see cref="IOwnedParty.IsDynamic"/> and can be destroyed as
+    /// well as all its remotes.
     /// <para>
     /// Internal: a tenant domain from a free configuration section has nothing to create it again at start. The run-time
     /// tenant domains are the instances of the Opened tenant templates (<see cref="AddTenantInstanceAsync"/>); this one is
@@ -188,7 +257,7 @@ public sealed partial class ApplicationIdentityService : LocalParty, IApplicatio
     /// <returns>The newly created tenant domain or null if an error occurred.</returns>
     internal async Task<ITenantDomainParty?> AddTenantDomainAsync( IActivityMonitor monitor, Action<MutableConfigurationSection> configuration )
     {
-        return (await AddDynamicPartiesAsync( monitor, configuration, false, true, this ).ConfigureAwait( false ))?.Tenants.Single();
+        return (await AddDynamicPartiesAsync( monitor, configuration, single: true, tenants: true ).ConfigureAwait( false ))?.Tenants.Single();
     }
 
     internal Task OnDestroyedAsync( IActivityMonitor monitor, IOwnedParty owned )

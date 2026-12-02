@@ -147,11 +147,11 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     internal static string TypeSetName( IParty p )
     {
         var local = p as ILocalParty ?? (p as IOwnedParty)?.Owner;
-        if( local is ITenantDomainParty { Configuration.Template: { } template } ) return template.PartyNamePattern;
+        if( local is ITenantDomainParty { Template: { } template } ) return template.PartyNamePattern;
         return (local ?? p).PartyName;
     }
 
-    bool IsAllowed( ApplicationIdentityConfiguration c, string name ) => c.IsAllowedFeature( name, _isAllowedByDefault );
+    bool IsAllowed( PartyFeatureConfiguration c, string name ) => c.IsAllowedFeature( name, _isAllowedByDefault );
 
     /// <summary>
     /// Gets whether this feature is opt-out (declared by its <see cref="PartyFeatureAttribute"/>): a party has it unless
@@ -238,7 +238,8 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
         return true;
     }
 
-    static ApplicationIdentityConfiguration GetConfiguration( IParty p ) => p is ILocalParty local ? local.LocalConfiguration : p.Configuration;
+    // The configuration of the features of a party: the "Local" of a local party, the entry of a remote.
+    static PartyFeatureConfiguration GetConfiguration( IParty p ) => ((ApplicationIdentityParty)p).FeatureConfiguration;
 
     /// <summary>
     /// Gets the options of this feature for a party, in their order: the options of this driver
@@ -280,7 +281,9 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
 
     // The model of an asymmetric feature is the one of its side: the Local side reads the "XXX" section of the local
     // parties, the Remote side the "XXXRemote" section of the remotes.
-    bool IsModelSide( IParty p ) => _asymmetric == null || (p is ILocalParty) == (_asymmetric.Local == this);
+    bool IsModelSide( IParty p ) => IsModelSide( p is ILocalParty );
+
+    bool IsModelSide( bool isLocal ) => _asymmetric == null || isLocal == (_asymmetric.Local == this);
 
     // Reads the model and creates the options of the parties on which this feature is allowed (once per party), before
     // the driver's setup. The option of a feature is looked up in the party's own keys, then in the "Defaults" above it
@@ -293,7 +296,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
         // The keys of the section that are not the model's: the options.
         var reserved = options.Select( o => o.Name ).ToList();
         // Not strict ("#Dev" by default): an unknown key or an unreadable value is a warning (the key keeps its default).
-        bool lenient = !_s.Configuration.StrictConfigurationMode;
+        bool lenient = !_s.StrictConfigurationMode;
         if( _model != null )
         {
             foreach( var p in parties )
@@ -301,7 +304,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
                 if( _models.TryGetValue( p, out _ ) || !IsAllowedFeature( p ) || !IsModelSide( p ) ) continue;
                 var c = GetConfiguration( p );
                 var key = GetFeatureName( p );
-                var model = FeatureModelReader.Read( monitor, _model, c, key, reserved, lenient );
+                var model = c.ReadModel( monitor, _model, key, reserved, lenient );
                 if( model == null ) success = false;
                 else _models.Add( p, model );
             }
@@ -316,7 +319,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
                 _models.Add( p, this );
                 var c = GetConfiguration( p );
                 var key = GetFeatureName( p );
-                foreach( var level in c.GetFeatureLevels( key ) )
+                foreach( var level in c.GetLevels( key ) )
                 {
                     if( level == null ) continue;
                     foreach( var k in level.GetChildren() )
@@ -344,18 +347,57 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
             var key = GetFeatureName( p );
             if( PartyComponentOptionDirectory.TryCreate( monitor,
                                                          options,
-                                                         name => c.GetFeatureSections( key, name ),
-                                                         $"{c.Configuration.Path}:{key}",
+                                                         name => c.GetSections( key, name ),
+                                                         $"{c.Path}:{key}",
                                                          _s.Services,
                                                          out var created,
                                                          o => o.FindMissingFeature( _s.Services, p ),
-                                                         lenient ) )
+                                                         lenient,
+                                                         c.Tracker ) )
             {
                 _options.Add( p, created );
             }
             else success = false;
         }
         return success;
+    }
+
+    // The keys that declare this feature: the FeatureName, and FeatureName + "Remote" for an asymmetric feature.
+    internal IEnumerable<string> GetFeatureNames() => _asymmetric != null ? [_featureName, _featureName + "Remote"] : [_featureName];
+
+    // Whether a key of the section of this feature is known: a key of its model (on its model side), the name of one of
+    // its options, any key when this driver owns its section.
+    internal bool IsKnownKey( string featureKey, string key )
+    {
+        if( OwnsItsSection ) return true;
+        bool isLocal = _asymmetric == null || !featureKey.EndsWith( "Remote", System.StringComparison.OrdinalIgnoreCase );
+        if( _model != null && IsModelSide( isLocal ) && _model.Find( key ) != null ) return true;
+        return _s.OptionDirectory?.IsOptionName( _componentType, key ) == true;
+    }
+
+    // Reads the configuration of this feature on a party that is not set up (the probe instance of a template): only the
+    // accesses matter (see AppIdentityAgent.CheckUnreadDefaults), the messages are discarded.
+    internal void ProbeReadings( PartyFeatureConfiguration c, string typeSetName, bool isLocal )
+    {
+        if( !_s.ComponentDirectory.IsMember( typeSetName, _componentType ) ) return;
+        var name = _asymmetric != null && !isLocal ? _featureName + "Remote" : _featureName;
+        if( !c.IsAllowedFeature( name, _isAllowedByDefault ) ) return;
+        var options = _s.OptionDirectory?.GetOptions( _componentType ) ?? [];
+        if( _model != null && IsModelSide( isLocal ) ) c.ReadModel( null, _model, name, options.Select( o => o.Name ), lenient: true );
+        foreach( var o in options )
+        {
+            var levels = c.GetSections( name, o.Name );
+            if( levels.FirstOrDefault( s => s != null ) is not { } declaration ) continue;
+            if( !declaration.GetChildren().Any() ) c.Tracker.Track( declaration );
+            if( o.Model == null ) continue;
+            var collector = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
+            ConfigurationModelReader.TryRead( o.Model,
+                                              levels.Select( s => s != null && s.Value == null ? s : null ).ToArray(),
+                                              $"{c.Path}:{name}:{o.Name}",
+                                              collector,
+                                              lenient: true,
+                                              tracker: c.Tracker );
+        }
     }
 
     // Called before the setup of the first registered driver of an asymmetric feature: a remote that declares only "XXX"

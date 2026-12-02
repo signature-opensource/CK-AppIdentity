@@ -36,15 +36,14 @@ public class TenantTemplateTests
         }
     }
 
-    static ApplicationIdentityServiceConfiguration? Configure( string domain, Action<MutableConfigurationSection>? configure = null, int maxInstanceCount = 3 )
+    static AppIdentityConfiguration? Configure( string domain, Action<MutableConfigurationSection>? configure = null, int maxInstanceCount = 3 )
     {
-        return ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+        return AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
         {
             c["FullName"] = $"{domain}/$Holder";
-            c["Parties:0:DomainName"] = $"{domain}/Customers/{{Name}}";
-            c["Parties:0:PartyName"] = "${Name}";
-            c["Parties:0:Instances:0"] = "Configured";
-            c["Parties:0:MaxInstanceCount"] = maxInstanceCount.ToString( System.Globalization.CultureInfo.InvariantCulture );
+            c["Tenants:{Name}:DomainName"] = $"{domain}/Customers/{{Name}}";
+            c["Tenants:{Name}:Instances:0"] = "Configured";
+            c["Tenants:{Name}:MaxInstanceCount"] = maxInstanceCount.ToString( System.Globalization.CultureInfo.InvariantCulture );
             configure?.Invoke( c );
         } );
     }
@@ -62,7 +61,7 @@ public class TenantTemplateTests
     // The domain folders of a test are cleared: the store is shared by the runs.
     static void Clear( string domain )
     {
-        var f = ApplicationIdentityServiceConfiguration.DefaultStoreRootPath.Combine( $"#Dev/{domain}" );
+        var f = AppIdentityConfiguration.DefaultStoreRootPath.Combine( $"#Dev/{domain}" );
         if( Directory.Exists( f ) ) Directory.Delete( f, recursive: true );
     }
 
@@ -74,66 +73,66 @@ public class TenantTemplateTests
     [Test]
     public void an_Opened_tenant_template_is_kept_and_its_configured_instances_are_expanded()
     {
-        var c = Configure( "TTRead" ).ShouldNotBeNull();
+        var c = TestConfiguration.Resolve( Configure( "TTRead" ).ShouldNotBeNull() ).ShouldNotBeNull();
         var t = c.TenantTemplates.ShouldHaveSingleItem();
         t.DomainPrefix.ShouldBe( "TTRead/Customers" );
         t.Instances.IsOpened.ShouldBeTrue();
         t.Instances.TemplateName.ShouldBe( "Tenant" );
         t.GetFullName( "Acme" ).Path.ShouldBe( "TTRead/Customers/Acme/$Acme/#Dev" );
-        var configured = c.TenantDomains.ShouldHaveSingleItem();
-        configured.FullName.Path.ShouldBe( "TTRead/Customers/Configured/$Configured/#Dev" );
+        var configured = c.Tenants.ShouldHaveSingleItem();
+        configured.Names.FullName.Path.ShouldBe( "TTRead/Customers/Configured/$Configured/#Dev" );
         configured.Template.ShouldBeSameAs( t );
-        configured.IsDynamicInstance.ShouldBeFalse();
+        t.Instances.IsDynamicIndex( configured.Instance.ShouldNotBeNull().Index ).ShouldBeFalse();
     }
 
     [Test]
     public void the_tenant_qualifier_resolves_in_an_inner_template()
     {
-        var c = Configure( "TTQualifier", c =>
+        var c = TestConfiguration.Resolve( Configure( "TTQualifier", c =>
         {
-            c["Parties:0:Parties:0:PartyName"] = "$Worker-{Name}";
-            c["Parties:0:Parties:0:InstanceCount"] = "1";
-            c["Parties:0:Parties:0:Address"] = "tcp:127.0.0.1:{5400+Tenant.Index}";
-        } ).ShouldNotBeNull();
-        var configured = c.TenantDomains.ShouldHaveSingleItem();
-        configured.Remotes.ShouldHaveSingleItem().Address.ShouldBe( "tcp:127.0.0.1:5401" );
+            c["Tenants:{Name}:Remotes:Worker-{Name}:InstanceCount"] = "1";
+            c["Tenants:{Name}:Remotes:Worker-{Name}:Address"] = "tcp:127.0.0.1:{5400+Tenant.Index}";
+        } ).ShouldNotBeNull() ).ShouldNotBeNull();
+        var configured = c.Tenants.ShouldHaveSingleItem();
+        configured.Remotes.ShouldHaveSingleItem().Configuration.Address.ShouldBe( "tcp:127.0.0.1:5401" );
         var acme = c.TenantTemplates[0].CreateInstance( TestHelper.Monitor, c.TenantTemplates[0].Instances.CreateDynamic( 3, "Acme" ) ).ShouldNotBeNull();
-        acme.Remotes.ShouldHaveSingleItem().Address.ShouldBe( "tcp:127.0.0.1:5403" );
+        acme.Remotes.ShouldHaveSingleItem().Configuration.Address.ShouldBe( "tcp:127.0.0.1:5403" );
     }
 
-    [TestCase( "FullName", "must have a \"DomainName\" that ends with \"/{Name}\"" )]
-    [TestCase( "PartyName", "must have a \"DomainName\" that ends with \"/{Name}\"" )]
-    [TestCase( "Nested", "is a tenant template inside a tenant template" )]
+    [TestCase( "FullName", "have a domain that ends with \"/{Name}\" (not a \"FullName\")" )]
+    [TestCase( "PartyName", "must be keyed \"{Name}\" and have a domain that ends with \"/{Name}\"" )]
+    [TestCase( "Nested", "Unknown key 'AppIdentity:Tenants:{Name}:Tenants'" )]
     [TestCase( "IndexInName", "uses the index of the tenant" )]
     public void the_shape_of_a_tenant_template_is_checked( string error, string expected )
     {
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
-            ApplicationIdentityServiceConfiguration.Create( TestHelper.Monitor, c =>
+            TestConfiguration.Resolve( c =>
             {
                 c["FullName"] = "TTShape/$Holder";
-                c["Parties:0:MaxInstanceCount"] = "3";
                 switch( error )
                 {
                     case "FullName":
-                        c["Parties:0:FullName"] = "TTShape/Customers/{Name}/${Name}";
+                        c["Tenants:{Name}:MaxInstanceCount"] = "3";
+                        c["Tenants:{Name}:FullName"] = "TTShape/Customers/{Name}/${Name}";
                         break;
                     case "PartyName":
-                        c["Parties:0:DomainName"] = "TTShape/Customers/T-{Name}";
-                        c["Parties:0:PartyName"] = "$T-{Name}";
+                        // The party of a tenant is its key: "T-{Name}" is not "{Name}".
+                        c["Tenants:T-{Name}:MaxInstanceCount"] = "3";
+                        c["Tenants:T-{Name}:DomainName"] = "TTShape/Customers/T-{Name}";
                         break;
                     default:
-                        c["Parties:0:DomainName"] = "TTShape/Customers/{Name}";
-                        c["Parties:0:PartyName"] = "${Name}";
+                        c["Tenants:{Name}:MaxInstanceCount"] = "3";
+                        c["Tenants:{Name}:DomainName"] = "TTShape/Customers/{Name}";
                         if( error == "Nested" )
                         {
-                            c["Parties:0:Parties:0:DomainName"] = "TTShape/Customers/{Tenant.Name}/{Name}";
-                            c["Parties:0:Parties:0:PartyName"] = "${Name}";
-                            c["Parties:0:Parties:0:InstanceCount"] = "1";
+                            // A tenant has no "Tenants": a tenant template inside a tenant template can't be written.
+                            c["Tenants:{Name}:Tenants:{Name}:DomainName"] = "TTShape/Customers/{Tenant.Name}/{Name}";
+                            c["Tenants:{Name}:Tenants:{Name}:InstanceCount"] = "1";
                         }
                         else
                         {
-                            c["Parties:0:Parties:0:PartyName"] = "$Worker-{Tenant.Index}";
+                            c["Tenants:{Name}:Remotes:Worker-{Tenant.Index}:Address"] = "http://w";
                         }
                         break;
                 }
@@ -153,8 +152,8 @@ public class TenantTemplateTests
         {
             var template = s.TenantTemplates.ShouldHaveSingleItem();
             var acme = (await s.AddTenantInstanceAsync( TestHelper.Monitor, template, "Acme" )).ShouldNotBeNull();
-            acme.Configuration.IsDynamicInstance.ShouldBeTrue();
-            acme.Configuration.Instance.ShouldNotBeNull().Index.ShouldBe( 2, "The first free run-time index (1 is configured)." );
+            acme.IsDynamicInstance.ShouldBeTrue();
+            acme.Instance.ShouldNotBeNull().Index.ShouldBe( 2, "The first free run-time index (1 is configured)." );
             acme.IsDynamic.ShouldBeTrue();
             acmeName = acme.FullName;
             acmeLocal = acme.LocalFileStore.FolderPath;
@@ -167,7 +166,7 @@ public class TenantTemplateTests
             (await s.AddTenantInstanceAsync( TestHelper.Monitor, template, "acme" )).ShouldBeNull();
             (await s.AddTenantInstanceAsync( TestHelper.Monitor, template, "3rd" )).ShouldBeNull();
             // The bound: 3 instances at most (1 configured, 2 run-time).
-            (await s.AddTenantInstanceAsync( TestHelper.Monitor, template, "Beta" )).ShouldNotBeNull().Configuration.Instance!.Index.ShouldBe( 3 );
+            (await s.AddTenantInstanceAsync( TestHelper.Monitor, template, "Beta" )).ShouldNotBeNull().Instance!.Index.ShouldBe( 3 );
             (await s.AddTenantInstanceAsync( TestHelper.Monitor, template, "Gamma" )).ShouldBeNull();
             (await s.RemoveTenantInstanceAsync( TestHelper.Monitor, template.GetFullName( "Beta" ) )).ShouldBeTrue();
         }
@@ -176,14 +175,14 @@ public class TenantTemplateTests
         await using( s )
         {
             var acme = s.TenantDomains.Single( t => t.FullName == acmeName );
-            acme.Configuration.Instance!.Index.ShouldBe( 2 );
+            acme.Instance!.Index.ShouldBe( 2 );
             s.TenantDomains.Count.ShouldBe( 2, "The configured one and Acme: Beta has been removed." );
 
             // Moved: its index changes, not its identity.
             (await s.SetTenantIndexAsync( TestHelper.Monitor, acmeName, 3 )).ShouldBeTrue();
             var moved = s.TenantDomains.Single( t => t.FullName == acmeName );
             moved.ShouldNotBeSameAs( acme, "A moved tenant is created again." );
-            moved.Configuration.Instance!.Index.ShouldBe( 3 );
+            moved.Instance!.Index.ShouldBe( 3 );
             File.ReadAllText( acmeLocal.AppendPart( "Instance.json" ) ).ShouldContain( "\"Index\": 3" );
             (await s.SetTenantIndexAsync( TestHelper.Monitor, acmeName, 1 )).ShouldBeFalse( "1 is a configured index." );
             (await s.SetTenantIndexAsync( TestHelper.Monitor, s.TenantTemplates[0].GetFullName( "Configured" ), 2 )).ShouldBeFalse( "A configured tenant is not moved." );
@@ -202,7 +201,7 @@ public class TenantTemplateTests
         s = await StartAsync( "TTLife" );
         await using( s )
         {
-            s.TenantDomains.ShouldHaveSingleItem().Configuration.Instance!.Name.ShouldBe( "Configured" );
+            s.TenantDomains.ShouldHaveSingleItem().Instance!.Name.ShouldBe( "Configured" );
             s.UnloadedTenants.ShouldBeEmpty();
         }
     }
@@ -216,9 +215,9 @@ public class TenantTemplateTests
         await using( s )
         {
             var template = s.TenantTemplates[0];
-            (await s.AddTenantInstanceAsync( TestHelper.Monitor, template, "Acme" )).ShouldNotBeNull().Configuration.Instance!.Index.ShouldBe( 2 );
+            (await s.AddTenantInstanceAsync( TestHelper.Monitor, template, "Acme" )).ShouldNotBeNull().Instance!.Index.ShouldBe( 2 );
             var beta = (await s.AddTenantInstanceAsync( TestHelper.Monitor, template, "Beta" )).ShouldNotBeNull();
-            beta.Configuration.Instance!.Index.ShouldBe( 3 );
+            beta.Instance!.Index.ShouldBe( 3 );
             acmeName = template.GetFullName( "Acme" );
         }
         // The bound is lowered: Beta (3) is above it.
@@ -231,15 +230,15 @@ public class TenantTemplateTests
             u.Index.ShouldBe( 3 );
         }
         // A configured instance is added: it takes the index 2 of Acme.
-        s = await StartAsync( "TTUnloaded", c => c["Parties:0:Instances:1"] = "Second", maxInstanceCount: 4 );
+        s = await StartAsync( "TTUnloaded", c => c["Tenants:{Name}:Instances:1"] = "Second", maxInstanceCount: 4 );
         await using( s )
         {
             s.UnloadedTenants.Single( u => u.Name == "Acme" ).Reason.ShouldBe( UnloadedTenantReason.IndexTaken );
-            s.TenantDomains.Single( t => t.Configuration.Instance?.Name == "Beta" ).Configuration.Instance!.Index.ShouldBe( 3 );
+            s.TenantDomains.Single( t => t.Instance?.Name == "Beta" ).Instance!.Index.ShouldBe( 3 );
             // The operator moves Acme to a free index: it is loaded, with its keys.
             (await s.SetTenantIndexAsync( TestHelper.Monitor, acmeName, 4 )).ShouldBeTrue();
             s.UnloadedTenants.ShouldBeEmpty();
-            s.TenantDomains.Single( t => t.FullName == acmeName ).Configuration.Instance!.Index.ShouldBe( 4 );
+            s.TenantDomains.Single( t => t.FullName == acmeName ).Instance!.Index.ShouldBe( 4 );
         }
     }
 
@@ -253,7 +252,7 @@ public class TenantTemplateTests
             var template = s.TenantTemplates[0];
             var created = await Task.WhenAll( new[] { "A", "B", "C", "D", "E" }.Select( n => s.AddTenantInstanceAsync( TestHelper.Monitor, template, n ) ) );
             created.ShouldAllBe( t => t != null );
-            created.Select( t => t!.Configuration.Instance!.Index ).OrderBy( i => i ).ShouldBe( [2, 3, 4, 5, 6] );
+            created.Select( t => t!.Instance!.Index ).OrderBy( i => i ).ShouldBe( [2, 3, 4, 5, 6] );
         }
     }
 
@@ -263,9 +262,8 @@ public class TenantTemplateTests
         Clear( "TTPinned" );
         static void WithOpenedRemoteTemplate( MutableConfigurationSection c )
         {
-            c["Parties:0:Parties:0:PartyName"] = "$Worker-{Name}";
-            c["Parties:0:Parties:0:InstanceCount"] = "0";
-            c["Parties:0:Parties:0:MaxInstanceCount"] = "2";
+            c["Tenants:{Name}:Remotes:Worker-{Name}:InstanceCount"] = "0";
+            c["Tenants:{Name}:Remotes:Worker-{Name}:MaxInstanceCount"] = "2";
         }
         NormalizedPath workerFolder;
         NormalizedPath acmeName;
@@ -275,7 +273,7 @@ public class TenantTemplateTests
             var acme = (await s.AddTenantInstanceAsync( TestHelper.Monitor, s.TenantTemplates[0], "Acme" )).ShouldNotBeNull();
             acmeName = acme.FullName;
             // The approval of "$Worker-1" pinned its identity in its folder of the store.
-            workerFolder = ApplicationIdentityServiceConfiguration.DefaultStoreRootPath.Combine( "#Dev/TTPinned/Customers/Acme/$Worker-1" );
+            workerFolder = AppIdentityConfiguration.DefaultStoreRootPath.Combine( "#Dev/TTPinned/Customers/Acme/$Worker-1" );
             Directory.CreateDirectory( workerFolder );
             File.WriteAllBytes( workerFolder.AppendPart( "Identity.0.trust" ), [1] );
         }
@@ -313,7 +311,7 @@ public class TenantTemplateTests
             // A tenant named like an instance of the fleet: its set is its template's, not the fleet's.
             var tenant = (await s.AddTenantInstanceAsync( TestHelper.Monitor, s.TenantTemplates[0], "Worker-9" )).ShouldNotBeNull();
             forgetful.IsMember( tenant ).ShouldBeFalse( "A tenant of the template uses the set of its template." );
-            s.TenantDomains.Single( t => t.Configuration.Instance?.Name == "Configured" ).ShouldSatisfyAllConditions(
+            s.TenantDomains.Single( t => t.Instance?.Name == "Configured" ).ShouldSatisfyAllConditions(
                 t => forgetful.IsMember( t ).ShouldBeFalse( "A configured instance of the template too." ) );
         }
     }
