@@ -28,6 +28,26 @@ public static class AppIdentityTestHelper
     public static PartyComponentDirectory CreateComponentDirectory( IEnumerable<Type> components ) => CreateComponentDirectory( components, null );
 
     /// <summary>
+    /// Gets or sets the dev store of a host in Development: the store of its party when it doesn't configure its
+    /// <c>"StoreRootPath"</c> (<see cref="IApplicationIdentityService.IsDevStore"/>), instead of the "#Dev/Store" of the
+    /// solution (that the tests don't use: their <see cref="AppIdentityConfiguration.DefaultStoreRootPath"/> is set).
+    /// The empty path (the default) resets it. It applies to the whole process: a test that sets it resets it.
+    /// <para>
+    /// The value must be the empty path or a valid fully qualified path (otherwise an <see cref="ArgumentException"/> is thrown).
+    /// </para>
+    /// </summary>
+    public static NormalizedPath DevStoreRootPath
+    {
+        get => AppIdentityConfiguration.TestDevStoreRootPath ?? default;
+        set
+        {
+            Throw.CheckArgument( "The dev store root path must be a valid fully qualified path.",
+                                 value.IsEmptyPath || (FileUtil.IndexOfInvalidPathChars( value.Path ) < 0 && System.IO.Path.IsPathFullyQualified( value.Path )) );
+            AppIdentityConfiguration.TestDevStoreRootPath = value.IsEmptyPath ? null : value.Path;
+        }
+    }
+
+    /// <summary>
     /// Creates the <see cref="PartyComponentDirectory"/> of party component types with the members of type sets (a
     /// local party's set is named after its party name, a client's set after the client's name): the components that
     /// are not members of the set of a party (or of a client) don't apply to it (see <see cref="PartyComponentDirectory.IsMember"/>).

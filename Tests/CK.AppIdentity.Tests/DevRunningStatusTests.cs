@@ -188,6 +188,35 @@ public class DevRunningStatusTests
     }
 
     [Test]
+    public void a_test_can_give_the_dev_store_of_a_host_in_Development()
+    {
+        var store = TestHelper.TestProjectFolder.Combine( "TestStore/GivenDev/#Dev/Store" );
+        var host = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment
+        {
+            EnvironmentName = Environments.Development,
+            ApplicationName = "App",
+            ContentRootPath = TestHelper.TestProjectFolder
+        };
+        // The DefaultStoreRootPath of these tests is set: no dev store.
+        HostDefaults.FromHost( host ).DevStoreRootPath.IsEmptyPath.ShouldBeTrue();
+        AppIdentityTestHelper.DevStoreRootPath = store;
+        try
+        {
+            HostDefaults.FromHost( host ).DevStoreRootPath.ShouldBe( store );
+            // Only in Development.
+            host.EnvironmentName = Environments.Production;
+            HostDefaults.FromHost( host ).DevStoreRootPath.IsEmptyPath.ShouldBeTrue();
+        }
+        finally
+        {
+            AppIdentityTestHelper.DevStoreRootPath = default;
+        }
+        host.EnvironmentName = Environments.Development;
+        HostDefaults.FromHost( host ).DevStoreRootPath.IsEmptyPath.ShouldBeTrue();
+        Should.Throw<ArgumentException>( () => AppIdentityTestHelper.DevStoreRootPath = "Relative/Path" );
+    }
+
+    [Test]
     public void the_dev_store_creates_the_Dev_folder_and_a_configured_store_wins()
     {
         var devFolder = TestHelper.TestProjectFolder.Combine( "TestStore/Solution/#Dev" );

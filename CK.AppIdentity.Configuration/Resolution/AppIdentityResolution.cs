@@ -49,7 +49,8 @@ readonly record struct HostDefaults( string? PartyName,
     /// <summary>
     /// Gets the defaults of a host: its application name is the party name, its environment the environment name ("#Dev"
     /// in Development), its content root the base path of a relative store; in Development, the "#Dev/Store" of the
-    /// solution is the default store (unless the <see cref="AppIdentityConfiguration.DefaultStoreRootPath"/> has been set).
+    /// solution is the default store (unless the <see cref="AppIdentityConfiguration.DefaultStoreRootPath"/> has been set;
+    /// a test can give it, see <c>AppIdentityTestHelper.DevStoreRootPath</c> in CK.Testing.AppIdentity).
     /// </summary>
     /// <param name="hostEnvironment">The environment of the host.</param>
     /// <returns>The defaults.</returns>
@@ -68,7 +69,9 @@ readonly record struct HostDefaults( string? PartyName,
         {
             env = env.Substring( 0, CoreApplicationIdentity.EnvironmentNameMaxLength );
         }
-        var devStore = GetDevStoreRootPath( hostEnvironment.IsDevelopment(), AppIdentityConfiguration.IsDefaultStoreRootPathSet, LocalDevSolution.SolutionFolder );
+        var devStore = hostEnvironment.IsDevelopment() && AppIdentityConfiguration.TestDevStoreRootPath is { } testDevStore
+                        ? new NormalizedPath( testDevStore )
+                        : GetDevStoreRootPath( hostEnvironment.IsDevelopment(), AppIdentityConfiguration.IsDefaultStoreRootPathSet, LocalDevSolution.SolutionFolder );
         return new HostDefaults( string.IsNullOrEmpty( hostEnvironment.ApplicationName ) ? null : hostEnvironment.ApplicationName,
                                  env,
                                  hostEnvironment.ContentRootPath,
