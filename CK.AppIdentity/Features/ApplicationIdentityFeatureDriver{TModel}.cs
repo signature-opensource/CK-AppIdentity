@@ -34,6 +34,16 @@ public abstract class ApplicationIdentityFeatureDriver<TModel> : ApplicationIden
     /// <param name="party">A party on which this feature is allowed.</param>
     /// <returns>The model.</returns>
     public TModel GetModel( IParty party ) => (TModel)GetModelObject( party );
+
+    /// <summary>
+    /// Reads the configuration model of this feature for a party before it is set up (what must be known before the host
+    /// starts): the model of <see cref="GetModel(IParty)"/> once it is read, otherwise it is read now (and not kept: the
+    /// setup reads it again). The errors are logged.
+    /// </summary>
+    /// <param name="monitor">The monitor that receives the errors.</param>
+    /// <param name="party">The party.</param>
+    /// <returns>The model, null when the configuration is invalid.</returns>
+    protected TModel? ReadModel( IActivityMonitor monitor, IParty party ) => (TModel?)ReadModelObject( monitor, party );
 }
 
 /// <summary>

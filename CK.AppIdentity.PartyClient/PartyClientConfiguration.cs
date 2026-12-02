@@ -1,0 +1,39 @@
+using CK.Core;
+using System.Collections.Generic;
+
+namespace CK.AppIdentity;
+
+/// <summary>
+/// The configuration of the "PartyClient" feature of a local party: its clients, by name. A party declares its own
+/// clients: they are read on its own section only (a "Defaults" can't declare a client).
+/// </summary>
+public sealed class PartyClientConfiguration : IConfigurationModel
+{
+    /// <summary>
+    /// Gets the clients of the party: each key of the "PartyClient" section is a client.
+    /// </summary>
+    [ConfigurationEntries, ConfigurationNoDefaults]
+    public IReadOnlyDictionary<string, ClientConfiguration> Clients { get; init; } = new Dictionary<string, ClientConfiguration>();
+}
+
+/// <summary>
+/// The configuration of a client of a local party: its type set and its client features (the other keys of its section).
+/// </summary>
+public sealed class ClientConfiguration : IConfigurationModel
+{
+    /// <summary>
+    /// Gets the types of the client (its type set): the build reads them (a host ignores them).
+    /// </summary>
+    public IReadOnlyList<string>? Types { get; init; }
+
+    /// <summary>
+    /// Gets the types excluded from the type set of the client: the build reads them (a host ignores them).
+    /// </summary>
+    public IReadOnlyList<string>? ExcludedTypes { get; init; }
+
+    /// <summary>
+    /// Gets the client features of the client: a feature is declared by <c>true</c> or by its section.
+    /// </summary>
+    [ConfigurationSlots( "Client" )]
+    public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
+}

@@ -238,9 +238,11 @@ generates the description of the model
 (`PartyComponentInfo.Model`, CK.ConfigurationModel.Engine): no reflection at run time; the model must be public.
 
 **No model, no configuration:** a feature without model has no key of its own: the levels of its section have only its
-options; any other key is an error and the setup fails. A driver never reads its section. Only a driver whose section is a set of named entries
-that it handles generically overrides `ApplicationIdentityFeatureDriver.OwnsItsSection` ("PartyClient": its section is
-the set of the clients).
+options; any other key is an error and the setup fails. A driver never reads its section: a section that is a set of
+named entries is a model with entries (`[ConfigurationEntries]`: the clients of "PartyClient").
+
+A driver that must know its model before the setup (before the host starts) reads it with the protected `ReadModel`
+of `ApplicationIdentityFeatureDriver<TModel>`.
 
 __Important:__ There is no namespace or other partitioning of names/keys: drivers who don't know each other can perfectly well use
 common keys... or should but don't. We didn't consider this to be an issue at this stage, and even saw it as a

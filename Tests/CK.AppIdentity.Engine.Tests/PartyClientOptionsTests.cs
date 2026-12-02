@@ -147,6 +147,19 @@ public class PartyClientOptionsTests
     }
 
     [Test]
+    public async Task a_party_declares_its_own_clients_Async()
+    {
+        // The clients are the entries of the "PartyClient" model, read on the party's own section only: a "Defaults" can't
+        // declare one.
+        var texts = await FailAsync( c =>
+        {
+            c["Local:PartyClient:App:Serve"] = "true";
+            c["Defaults:PartyClient:Other:Serve"] = "true";
+        } );
+        texts.ShouldContain( t => t.Contains( "'AppIdentity:Defaults:PartyClient:Other' can't be set here: 'Clients' is read on its owner's own section only" ), string.Join( Environment.NewLine, texts ) );
+    }
+
+    [Test]
     public async Task an_option_may_require_another_feature_of_its_client_Async()
     {
         // Window (an option of Build) requires Serve, that is created after Build: the options are selected once every

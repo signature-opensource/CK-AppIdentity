@@ -273,6 +273,17 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
         return m;
     }
 
+    // The model of a party, read now when it is not read yet (see ApplicationIdentityFeatureDriver<TModel>.ReadModel).
+    internal object? ReadModelObject( IActivityMonitor monitor, IParty party )
+    {
+        Throw.CheckNotNullArgument( monitor );
+        Throw.CheckNotNullArgument( party );
+        if( _model == null ) Throw.InvalidOperationException( $"The feature '{_featureName}' has no configuration model (its driver doesn't derive from ApplicationIdentityFeatureDriver<TModel>)." );
+        if( _models.TryGetValue( party, out var m ) ) return m;
+        var options = _s.OptionDirectory?.GetOptions( _componentType ) ?? [];
+        return GetConfiguration( party ).ReadModel( monitor, _model, GetFeatureName( party ), options.Select( o => o.Name ), !_s.StrictConfigurationMode );
+    }
+
     /// <summary>
     /// Gets an option of this feature for a party (see <see cref="GetOptions(IParty)"/>).
     /// </summary>
@@ -280,13 +291,6 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     /// <param name="party">The party.</param>
     /// <returns>The option, null when it is not enabled.</returns>
     public T? GetOption<T>( IParty party ) where T : class => GetOptions( party ).OfType<T>().FirstOrDefault();
-
-    /// <summary>
-    /// Gets whether this driver reads the section of its feature itself: only a driver whose section is a set of named
-    /// entries that it handles generically (the clients of "PartyClient"). False by default: a feature without
-    /// configuration model has no configuration of its own, its section has only its options (an unknown key is an error).
-    /// </summary>
-    protected virtual bool OwnsItsSection => false;
 
     // The model of an asymmetric feature is the one of its side: the Local side reads the "XXX" section of the local
     // parties, the Remote side the "XXXRemote" section of the remotes.
@@ -318,7 +322,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
                 else _models.Add( p, model );
             }
         }
-        else if( !OwnsItsSection )
+        else
         {
             // No model, no configuration: the section of the feature has only its options.
             foreach( var p in parties )
@@ -375,12 +379,11 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     internal IEnumerable<string> GetFeatureNames() => _asymmetric != null ? [_featureName, _featureName + "Remote"] : [_featureName];
 
     // Whether a key of the section of this feature is known: a key of its model (on its model side), the name of one of
-    // its options, any key when this driver owns its section.
+    // its options, any key when its model has entries or slots (an undescribed key is an entry or a slot).
     internal bool IsKnownKey( string featureKey, string key )
     {
-        if( OwnsItsSection ) return true;
         bool isLocal = _asymmetric == null || !featureKey.EndsWith( "Remote", System.StringComparison.OrdinalIgnoreCase );
-        if( _model != null && IsModelSide( isLocal ) && _model.Find( key ) != null ) return true;
+        if( _model != null && IsModelSide( isLocal ) && (_model.Find( key ) != null || _model.Entries != null || _model.Slots != null) ) return true;
         return _s.OptionDirectory?.IsOptionName( _componentType, key ) == true;
     }
 

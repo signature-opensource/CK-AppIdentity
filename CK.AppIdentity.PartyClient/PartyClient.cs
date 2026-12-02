@@ -19,7 +19,7 @@ public sealed class PartyClient
     readonly List<ClientFeature> _features;
     ClientApplicationDescription? _description;
 
-    internal PartyClient( ILocalParty party, string name, ImmutableConfigurationSection configuration )
+    internal PartyClient( ILocalParty party, string name, ClientConfiguration configuration )
     {
         Party = party;
         Name = name;
@@ -38,9 +38,9 @@ public sealed class PartyClient
     public string Name { get; }
 
     /// <summary>
-    /// Gets the "Local:PartyClient:{Name}" configuration section of this client.
+    /// Gets the configuration of this client (its "Local:PartyClient:{Name}" section): its features are its slots.
     /// </summary>
-    public ImmutableConfigurationSection Configuration { get; }
+    public ClientConfiguration Configuration { get; }
 
     /// <summary>
     /// Gets the features of this client, in their order (a feature comes after the ones it requires). While the client is

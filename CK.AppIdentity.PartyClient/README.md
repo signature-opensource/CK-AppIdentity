@@ -19,7 +19,9 @@ A client is to its features what a party is to its features: [`PartyClient`](Par
   (`ClientFeature.Name`); the names are unique among the client features. A client feature is always opt-in: a client
   has it when it declares it (`true` or its section); a redundant `false` is a warning.
 - **A party declares its clients**, in its "Local:PartyClient" section: only the configuration says which party has which
-  client. The keys of a client are its features (their section is their configuration) and its type set:
+  client. The feature's model, `PartyClientConfiguration`, is the dictionary of the clients (its entries, see
+  `[ConfigurationEntries]`); a client is a `ClientConfiguration`: its type set ("Types", "ExcludedTypes") and its
+  features, the slots of kind "Client" (their section is their configuration):
 
 ```jsonc
 "Local": {
@@ -71,7 +73,7 @@ The rules fail closed:
 | Two features of a client that implement a unique abstraction | An error. |
 | A key of a feature that is neither a key of its model nor one of its options nor a key of its compile time model | An error. |
 
-The declarations are read on the party only: a "Defaults" section doesn't declare clients.
+The declarations are read on the party only (`[ConfigurationNoDefaults]`): a client in a "Defaults" section is an error.
 
 ## A client feature with a configuration model
 

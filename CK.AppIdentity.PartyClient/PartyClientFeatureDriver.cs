@@ -10,11 +10,12 @@ namespace CK.AppIdentity;
 /// The "PartyClient" feature: the clients of the local parties (the root and the tenant domains, initial or dynamic).
 /// It is allowed by default: <c>"PartyClient": false</c> makes a party without clients.
 /// <para>
-/// A client is <b>declared</b> by a party, in its "Local:PartyClient:{Name}" section: only the configuration says which
-/// party has which client. A client is a bag of client features (<see cref="ClientFeature"/>): the keys of its section
-/// are its features ("NgApp", "Hosting"...), each one created by its <see cref="IClientFeatureDriver"/>, plus its type
-/// set ("Types" and "ExcludedTypes": compile time keys, accepted and ignored). A feature without configuration is declared
-/// by <c>true</c> (<c>"NgApp": true</c>).
+/// A client is <b>declared</b> by a party, in its "Local:PartyClient:{Name}" section (an entry of the
+/// <see cref="PartyClientConfiguration"/>): only the configuration says which party has which client. A client is a bag
+/// of client features (<see cref="ClientFeature"/>): the slots of its <see cref="ClientConfiguration"/> are its features
+/// ("NgApp", "Hosting"...), each one created by its <see cref="IClientFeatureDriver"/>, beside its type set ("Types" and
+/// "ExcludedTypes": read by the build, ignored at run time). A feature without configuration is declared by <c>true</c>
+/// (<c>"NgApp": true</c>).
 /// </para>
 /// <list type="bullet">
 ///   <item>A key of a client that is no feature of the application is an error; a client without feature is an error.</item>
@@ -29,13 +30,8 @@ namespace CK.AppIdentity;
 /// </list>
 /// </summary>
 [PartyFeature( "PartyClient", OptOut = true, LocalOnly = true )]
-public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
+public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<PartyClientConfiguration>
 {
-    /// <summary>
-    /// The configuration section of the clients, in the "Local" section of a local party.
-    /// </summary>
-    public const string PartyClientSectionName = "PartyClient";
-
     readonly Dictionary<string, IClientFeatureDriver> _drivers;
     readonly IServiceProvider _services;
     readonly PartyComponentDirectory _componentDirectory;
@@ -72,11 +68,6 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
     }
 
     /// <summary>
-    /// Gets the keys of a client section that are its type set: compile time keys, ignored at run time.
-    /// </summary>
-    public static IReadOnlySet<string> TypeSetKeys { get; } = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { "Types", "ExcludedTypes" };
-
-    /// <summary>
     /// Finds the clients of the root party whose feature enables an option, and reads the option's configuration model,
     /// before the party is set up (the options are created by its setup): for what must be known before the host starts
     /// (the window of a desktop application). The configuration says it: the requirements of the option are checked
@@ -91,17 +82,17 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
         Throw.CheckNotNullArgument( optionType );
         var result = new List<(string, object?)>();
         found = result;
-        if( _optionDirectory == null ) return true;
-        var clients = _s.LocalConfiguration.Features.TryGetSlot( PartyClientSectionName );
-        if( clients == null ) return true;
+        if( _optionDirectory == null || !IsAllowedFeature( _s ) ) return true;
+        var clients = ReadModel( monitor, _s );
+        if( clients == null ) return false;
         bool success = true;
-        foreach( var client in clients.GetChildren() )
+        foreach( var (clientName, client) in clients.Clients )
         {
             foreach( var (name, driver) in _drivers )
             {
                 var option = _optionDirectory.GetOptions( driver.FeatureType ).FirstOrDefault( o => o.OptionType == optionType );
                 if( option == null ) continue;
-                var feature = client.TryGetSection( name );
+                var feature = client.Features.TryGetSlot( name );
                 if( feature == null || IsFalse( feature ) ) continue;
                 var section = feature.TryGetSection( option.Name );
                 if( section == null ? !option.IsEnabledByDefault : IsFalse( section ) ) continue;
@@ -120,7 +111,7 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
                         continue;
                     }
                 }
-                result.Add( (client.Key, model) );
+                result.Add( (clientName, model) );
             }
         }
         return success;
@@ -130,12 +121,6 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
 
     // Not strict ("#Dev" by default): an unknown key or an unreadable value is a warning (the key keeps its default).
     bool Lenient => !_s.StrictConfigurationMode;
-
-    /// <summary>
-    /// The section of "PartyClient" is the set of the clients of the party: this driver reads it (the client features
-    /// are configured by their models).
-    /// </summary>
-    protected override bool OwnsItsSection => true;
 
     /// <inheritdoc />
     protected override Task<bool> SetupAsync( FeatureLifetimeContext context )
@@ -184,13 +169,12 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
         // Declaring clients declares the feature (its section): a party without the feature has no clients.
         if( !IsAllowedFeature( local ) ) return true;
         // The declaration is read on the party only (no "Defaults"): a party declares its own clients.
-        var section = local.LocalConfiguration.Features.TryGetSlot( PartyClientSectionName );
-        var declared = section?.GetChildren() ?? [];
+        var declared = GetModel( local ).Clients;
         bool success = true;
         var clients = new List<PartyClient>( declared.Count );
-        foreach( var c in declared )
+        foreach( var (name, c) in declared )
         {
-            var client = new PartyClient( local, c.Key, c );
+            var client = new PartyClient( local, name, c );
             if( TrySetupClient( monitor, local, client ) ) clients.Add( client );
             else success = false;
         }
@@ -204,9 +188,9 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver
         bool success = true;
         var declared = new List<(IClientFeatureDriver Driver, ImmutableConfigurationSection Section)>();
         var keys = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-        foreach( var k in client.Configuration.GetChildren() )
+        foreach( var key in client.Configuration.Features.Keys )
         {
-            if( TypeSetKeys.Contains( k.Key ) ) continue;
+            var k = client.Configuration.Features.TryGetSlot( key )!;
             if( _drivers.TryGetValue( k.Key, out var driver ) )
             {
                 keys.Add( k.Key );
