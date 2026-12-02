@@ -39,7 +39,13 @@ public sealed class KeyManagementFeatureDriver : ApplicationIdentityFeatureDrive
     public KeyManagementFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
 }
 ```
-The engine reads the feature names, opt-in or opt-out and the sides of the drivers (`PartyComponentAnalysis`,
+A feature that only means something for the local parties (the root party and the tenant domains: an endpoint, a pipe, the
+clients) says so with `LocalOnly = true` (`[PartyFeature( "HttpEndpoint", LocalOnly = true )]`): a remote never has it
+(`IsAllowedFeature` is false on a remote), its key in the own keys of a remote is an error (unless it is false), and a
+`"Defaults"` that declares it gives it to the local parties below it only. Its section is a slot of kind `"Local"` (see
+[the slots](#feature-configuration)); a symmetric feature's is a slot of kind `"Party"`.
+
+The engine reads the feature names, opt-in or opt-out, local only and the sides of the drivers (`PartyComponentAnalysis`,
 CK.AppIdentity.Engine) into the generated `PartyComponentDirectory`: a driver reads them there (no reflection at run time).
 A test that assembles its services without the engine gets the same directory from CK.Testing.AppIdentity.
 

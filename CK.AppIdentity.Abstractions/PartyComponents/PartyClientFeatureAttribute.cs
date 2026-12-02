@@ -24,4 +24,9 @@ public sealed class PartyClientFeatureAttribute : Attribute, IConfigurablePackag
 
     /// <inheritdoc />
     public string Name { get; }
+
+    /// <summary>
+    /// The kind of the slots that hold the section of a client feature: "Client" (the keys of a client).
+    /// </summary>
+    string? IConfigurableTypeAttribute.SlotKind => "Client";
 }

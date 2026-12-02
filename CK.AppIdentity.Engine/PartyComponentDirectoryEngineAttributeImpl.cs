@@ -72,6 +72,7 @@ public sealed class PartyComponentDirectoryEngineAttributeImpl : EngineAttribute
                    .Append( i.OptOut ? ", true" : ", false" )
                    .Append( ", global::CK.AppIdentity.FeatureSide." ).Append( i.Side.ToString() )
                    .Append( ", " ).Append( modelDescription ?? "null" )
+                   .Append( i.LocalOnly ? ", true" : ", false" )
                    .Append( " )," ).NewLine();
         }
         provide.Append( "};" ).NewLine()

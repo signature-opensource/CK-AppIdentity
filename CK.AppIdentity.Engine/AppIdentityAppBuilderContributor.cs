@@ -893,9 +893,10 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
 
     /// <summary>
     /// Resolves the configuration model of a party component (see <see cref="PartyComponentAnalysis.TryGetModelType"/>)
-    /// and the kind of the anchors where it is read: a symmetric feature in every "Party", the Local side of an
-    /// asymmetric feature in the "Local" parties, its Remote side in the "Remote" ones, a client feature in the "Client"
-    /// anchors, an option where its owner is. The builder declares its secrets and its values per deployment there.
+    /// and the kind of the anchors where it is read, the kind of the slots that its attribute declares
+    /// (<see cref="IConfigurableTypeAttribute.SlotKind"/>): a symmetric feature in every "Party", the Local side of an
+    /// asymmetric feature and a LocalOnly feature in the "Local" parties, the Remote side in the "Remote" ones, a client
+    /// feature in the "Client" anchors, an option where its owner is. The builder declares its secrets and its values per deployment there.
     /// </summary>
     /// <param name="configurableType">The configurable type.</param>
     /// <returns>The model and the kind of its anchors, null for a type without model or that is not a party component.</returns>
@@ -927,17 +928,11 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                          .Select( i => i.GetGenericArguments()[0] )
                          .FirstOrDefault();
             if( owner != null ) return KindOf( owner );
-            if( typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) )
-            {
-                // A base driver without attribute: every party.
-                return t.GetCustomAttributes( inherit: false ).OfType<PartyFeatureAttribute>().FirstOrDefault()?.Side switch
-                {
-                    FeatureSide.Local => "Local",
-                    FeatureSide.Remote => "Remote",
-                    _ => "Party"
-                };
-            }
-            return typeof( IPartyComponent ).IsAssignableFrom( t ) ? "Client" : null;
+            if( !typeof( IPartyComponent ).IsAssignableFrom( t ) ) return null;
+            // The kind of the slots that its attribute declares ([PartyFeature], [PartyClientFeature]). A base driver
+            // without attribute: every party.
+            return t.GetCustomAttributes( inherit: false ).OfType<IConfigurableTypeAttribute>().FirstOrDefault()?.SlotKind
+                   ?? (typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) ? "Party" : "Client");
         }
     }
 

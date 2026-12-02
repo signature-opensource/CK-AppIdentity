@@ -27,6 +27,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     // The drivers of an asymmetric feature share this (null for a symmetric feature).
     internal readonly AsymmetricDrivers? _asymmetric;
     // Set by ApplicationIdentityStaticFeatureDriver.
+    readonly bool _localOnly;
     internal bool _isStatic;
 
     internal sealed class AsymmetricDrivers
@@ -90,6 +91,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
         _models = new ConditionalWeakTable<IParty, object>();
         _model = info.Model;
         _isAllowedByDefault = info.OptOut;
+        _localOnly = info.LocalOnly;
         _featureName = name;
         // Adding the builder to the list here captures the topological
         // dependency order of the feature builders.
@@ -118,7 +120,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     /// </para>
     /// <para>
     /// A static feature (<see cref="ApplicationIdentityStaticFeatureDriver"/>) is never allowed on a dynamic party that
-    /// is the feature.
+    /// is the feature. A <see cref="LocalOnly"/> feature is never allowed on a remote.
     /// </para>
     /// </summary>
     /// <param name="p">The party to test.</param>
@@ -126,6 +128,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     public bool IsAllowedFeature( IParty p )
     {
         if( _isStatic && IsDynamicFeatureParty( p ) ) return false;
+        if( _localOnly && p is not ILocalParty ) return false;
         if( !IsMember( p ) ) return false;
         return IsAllowed( GetConfiguration( p ), GetFeatureName( p ) );
     }
@@ -159,6 +162,12 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     /// </summary>
     public bool OptOut => _isAllowedByDefault;
 
+    /// <summary>
+    /// Gets whether this feature is a feature of the local parties only, never of a remote (declared by its
+    /// <see cref="PartyFeatureAttribute.LocalOnly"/>).
+    /// </summary>
+    public bool LocalOnly => _localOnly;
+
     // A dynamic party that is the feature: a static feature cannot be allowed on it. For an asymmetric feature, a remote
     // is the feature when its local party is not (otherwise it uses the feature of its local party).
     internal bool IsDynamicFeatureParty( IParty p )
@@ -170,7 +179,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
     }
 
     // Whether the configuration of the party explicitly allows this feature (the default doesn't apply).
-    internal bool IsExplicitlyAllowed( IParty p ) => GetConfiguration( p ).IsAllowedFeature( GetFeatureName( p ), false );
+    internal bool IsExplicitlyAllowed( IParty p ) => (!_localOnly || p is ILocalParty) && GetConfiguration( p ).IsAllowedFeature( GetFeatureName( p ), false );
 
     /// <summary>
     /// Gets this feature name.

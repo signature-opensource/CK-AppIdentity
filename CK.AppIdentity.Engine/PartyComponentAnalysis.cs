@@ -57,7 +57,7 @@ public static class PartyComponentAnalysis
         bool success = true;
         var requires = new Dictionary<Type, List<Type>>();
         var abstractions = new Dictionary<Type, List<Type>>();
-        var names = new Dictionary<Type, (string Name, string Key, bool OptOut, FeatureSide Side)>();
+        var names = new Dictionary<Type, (string Name, string Key, bool OptOut, FeatureSide Side, bool LocalOnly)>();
         var multiple = new HashSet<Type>();
         foreach( var c in cached )
         {
@@ -115,7 +115,13 @@ public static class PartyComponentAnalysis
             }
             // The feature name of a side is the name of the feature (the configuration name of the Remote side is "XXXRemote").
             var side = feature?.Side ?? FeatureSide.None;
-            names.Add( t, (feature?.FeatureName ?? package.Name, package.Name, package.OptOut, side) );
+            if( feature is { LocalOnly: true } && side != FeatureSide.None )
+            {
+                monitor.Error( $"The feature driver '{t:C}' is a side of the asymmetric feature '{feature.FeatureName}': it can't be LocalOnly (only a symmetric feature can)." );
+                success = false;
+                continue;
+            }
+            names.Add( t, (feature?.FeatureName ?? package.Name, package.Name, package.OptOut, side, feature?.LocalOnly ?? false) );
         }
         if( !success ) return null;
         // The scopes of the names: the keys of a party (the feature drivers) and the keys of a client (the client features).
@@ -155,7 +161,7 @@ public static class PartyComponentAnalysis
                 success = false;
                 continue;
             }
-            infos.Add( new PartyComponentInfo( t, requires[t], abstractions[t], names[t].Name, names[t].OptOut, names[t].Side, model ) );
+            infos.Add( new PartyComponentInfo( t, requires[t], abstractions[t], names[t].Name, names[t].OptOut, names[t].Side, model, names[t].LocalOnly ) );
         }
         if( !success ) return null;
         return new Result( infos, multiple );

@@ -24,6 +24,13 @@ public class FeatureNamesTests
         public OptOutFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
     }
 
+    // A feature of the local parties only: a remote never has it.
+    [PartyFeature( "LocalOnly", LocalOnly = true )]
+    public sealed class LocalOnlyFeatureDriver : FeatureBuilderInitializationTests.NoopFeatureDriver
+    {
+        public LocalOnlyFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
+    }
+
     static async Task<(ServiceProvider Services, ApplicationIdentityService Service)> StartAsync( Action<MutableConfigurationSection> configure, CancellationToken cancel )
     {
         var c = AppIdentityConfiguration.Create( TestHelper.Monitor, c =>
@@ -39,7 +46,11 @@ public class FeatureNamesTests
         services.AddSingleton<IApplicationIdentityFeatureDriver>( sp => sp.GetRequiredService<OptOutFeatureDriver>() );
         services.AddSingleton<FeatureBuilderInitializationTests.LocalAsymFeatureDriver>();
         services.AddSingleton<IApplicationIdentityFeatureDriver>( sp => sp.GetRequiredService<FeatureBuilderInitializationTests.LocalAsymFeatureDriver>() );
-        services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( typeof( OptOutFeatureDriver ), typeof( FeatureBuilderInitializationTests.LocalAsymFeatureDriver ) ) );
+        services.AddSingleton<LocalOnlyFeatureDriver>();
+        services.AddSingleton<IApplicationIdentityFeatureDriver>( sp => sp.GetRequiredService<LocalOnlyFeatureDriver>() );
+        services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( typeof( OptOutFeatureDriver ),
+                                                                               typeof( FeatureBuilderInitializationTests.LocalAsymFeatureDriver ),
+                                                                               typeof( LocalOnlyFeatureDriver ) ) );
         var sp = services.BuildServiceProvider();
         var s = sp.GetRequiredService<ApplicationIdentityService>();
         await ((IHostedService)s).StartAsync( cancel );
@@ -126,6 +137,37 @@ public class FeatureNamesTests
             if( error == null )
             {
                 await s.InitializationTask.WaitAsync( cancel );
+            }
+            else
+            {
+                await Should.ThrowAsync<CKException>( () => s.InitializationTask.WaitAsync( cancel ) );
+                var texts = await CollectAsync( logs, error );
+                texts.ShouldContain( t => t.Contains( error ) );
+            }
+        }
+    }
+
+    // A LocalOnly feature: its key in the own keys of a remote is an error (unless it is false), a "Defaults" gives it to the
+    // local parties only.
+    [TestCase( "Remotes:Remote:LocalOnly", "true", "Invalid \"AppIdentity:Remotes:Remote:LocalOnly\": the feature 'LocalOnly' is a feature of the local parties only" )]
+    [TestCase( "Remotes:Remote:LocalOnly:Setting", "1", "Invalid \"AppIdentity:Remotes:Remote:LocalOnly\": the feature 'LocalOnly' is a feature of the local parties only" )]
+    [TestCase( "Remotes:Remote:LocalOnly", "false", null )]
+    [TestCase( "Defaults:LocalOnly", "true", null )]
+    [TestCase( "Local:LocalOnly", "true", null )]
+    [CancelAfter( 5000 )]
+    public async Task a_LocalOnly_feature_is_never_a_feature_of_a_remote_Async( string key, string value, string? error, CancellationToken cancel )
+    {
+        using var logs = GrandOutput.Default.ShouldNotBeNull().CreateMemoryCollector( 200 );
+        var (sp, s) = await StartAsync( c => c[key] = value, cancel );
+        await using( sp )
+        {
+            if( error == null )
+            {
+                await s.InitializationTask.WaitAsync( cancel );
+                var d = sp.GetRequiredService<LocalOnlyFeatureDriver>();
+                d.LocalOnly.ShouldBeTrue();
+                d.IsAllowedFeature( s ).ShouldBe( key != "Remotes:Remote:LocalOnly" );
+                d.IsAllowedFeature( s.Remotes.Single() ).ShouldBeFalse( "A remote never has a LocalOnly feature." );
             }
             else
             {

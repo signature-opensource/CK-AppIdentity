@@ -39,6 +39,10 @@ public enum FeatureSide
 ///   asymmetric feature. The Local side is declared by "AuthCenter", the Remote side by "AuthCenterRemote" (their
 ///   configuration names, see <see cref="IConfigurableTypeAttribute.Name"/>); they agree on <see cref="OptOut"/>.
 ///   </item>
+///   <item>
+///   <c>[PartyFeature( "HttpEndpoint", LocalOnly = true )]</c>: a feature of the local parties only (the root party and the
+///   tenant domains), never of a remote.
+///   </item>
 /// </list>
 /// The engine reads it (the feature names, opt-in or opt-out, the sides): the drivers get them from the
 /// <c>PartyComponentDirectory</c> (CK.AppIdentity).
@@ -73,5 +77,26 @@ public sealed class PartyFeatureAttribute : Attribute, IConfigurablePackageAttri
     /// </summary>
     public bool OptOut { get; init; }
 
+    /// <summary>
+    /// Gets or sets whether this symmetric feature is a feature of the local parties only (the root party and the tenant
+    /// domains): a remote never has it. Its key in the own keys of a remote is an error (unless it is false); a
+    /// <c>"Defaults"</c> that declares it gives it to the local parties below it only. Defaults to false: a symmetric
+    /// feature is a feature of every party. Only a symmetric feature (<see cref="Side"/> is <see cref="FeatureSide.None"/>)
+    /// can be local only.
+    /// </summary>
+    public bool LocalOnly { get; init; }
+
     string IConfigurableTypeAttribute.Name => Side == FeatureSide.Remote ? FeatureName + "Remote" : FeatureName;
+
+    /// <summary>
+    /// The kind of the slots that hold the section of this feature: "Local" for the Local side of an asymmetric feature
+    /// and for a <see cref="LocalOnly"/> feature, "Remote" for the Remote side, "Party" for a symmetric feature (a slot of
+    /// the local parties and of the remotes).
+    /// </summary>
+    string? IConfigurableTypeAttribute.SlotKind => Side switch
+    {
+        FeatureSide.Local => "Local",
+        FeatureSide.Remote => "Remote",
+        _ => LocalOnly ? "Local" : "Party"
+    };
 }

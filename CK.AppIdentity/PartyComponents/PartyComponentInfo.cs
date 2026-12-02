@@ -19,15 +19,18 @@ public sealed class PartyComponentInfo
     /// <param name="optOut">Whether this component is opt-out (a feature driver); false for an opt-in one (a client feature is always opt-in).</param>
     /// <param name="side">The side of an asymmetric feature.</param>
     /// <param name="model">The description of the configuration model of the component (its <c>[Configuration&lt;TModel&gt;]</c>), if any.</param>
+    /// <param name="localOnly">Whether this symmetric feature is a feature of the local parties only (see <see cref="PartyFeatureAttribute.LocalOnly"/>).</param>
     public PartyComponentInfo( Type componentType,
                                IReadOnlyList<Type> requires,
                                IReadOnlyList<Type> abstractions,
                                string featureName,
                                bool optOut,
                                FeatureSide side,
-                               ConfigurationModelDescription? model = null )
+                               ConfigurationModelDescription? model = null,
+                               bool localOnly = false )
     {
         Model = model;
+        LocalOnly = localOnly;
         ComponentType = componentType;
         Requires = requires;
         Abstractions = abstractions;
@@ -75,6 +78,12 @@ public sealed class PartyComponentInfo
     /// Gets the side of an asymmetric feature (see <see cref="PartyFeatureAttribute"/>).
     /// </summary>
     public FeatureSide Side { get; }
+
+    /// <summary>
+    /// Gets whether this symmetric feature is a feature of the local parties only, never of a remote (see
+    /// <see cref="PartyFeatureAttribute.LocalOnly"/>).
+    /// </summary>
+    public bool LocalOnly { get; }
 
     /// <summary>
     /// Gets the description of the configuration model of this component: a feature driver designates it by its base type

@@ -120,7 +120,8 @@ static class PartyConfigurationCheck
         {
             foreach( var key in p.GetFeatureKeys() )
             {
-                var readers = drivers.Where( d => string.Equals( ConfigurationKey( d, isLocal ), key, StringComparison.OrdinalIgnoreCase ) ).ToList();
+                // A LocalOnly feature is no key of a remote: left to the run time (an error there).
+                var readers = drivers.Where( d => (isLocal || !d.LocalOnly) && string.Equals( ConfigurationKey( d, isLocal ), key, StringComparison.OrdinalIgnoreCase ) ).ToList();
                 if( readers.Count == 0 ) continue;
                 var declaration = p.GetDeclaration( key );
                 if( declaration == null || IsFalse( declaration ) ) continue;

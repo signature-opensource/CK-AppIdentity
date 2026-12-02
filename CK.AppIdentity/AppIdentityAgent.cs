@@ -512,7 +512,9 @@ public sealed partial class AppIdentityAgent : MicroAgent
     // The declarations follow whether their feature is opt-in or opt-out: a redundant true (opt-out) or false (opt-in)
     // is a warning. A declaration that is not true, false or a section is an error, and so is the key of the other side
     // of an asymmetric feature in a party's own keys ("XXXRemote" in a "Local", "XXX" in a remote) unless it is false: it
-    // declares nothing, it switches off the key that a "Defaults" above gives the party.
+    // declares nothing, it switches off the key that a "Defaults" above gives the party. The key of a LocalOnly feature in
+    // the own keys of a remote is an error too (unless it is false): a remote never has it (a "Defaults" gives it to the
+    // local parties only).
     bool CheckFeatureKeys( IActivityMonitor monitor, IEnumerable<IParty> parties )
     {
         var known = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
@@ -531,6 +533,17 @@ public sealed partial class AppIdentityAgent : MicroAgent
             var c = ((ApplicationIdentityParty)p).FeatureConfiguration;
             foreach( var d in _service._builders )
             {
+                if( d.LocalOnly && p is not ILocalParty )
+                {
+                    if( c.TryGetOwn( d.FeatureName ) is { } own
+                        && !(own.Value != null
+                             && !own.GetChildren().Any()
+                             && string.Equals( own.Value, "false", StringComparison.OrdinalIgnoreCase )) )
+                    {
+                        invalid.TryAdd( own.Path, $"Invalid \"{own.Path}\": the feature '{d.FeatureName}' is a feature of the local parties only, a remote never has it." );
+                    }
+                    continue;
+                }
                 // A declaration is true, false or the section of the feature (a key with a value and keys is a section).
                 if( c.GetDeclaration( d.GetFeatureName( p ) ) is { Value: { } v } s
                     && !s.GetChildren().Any()
@@ -563,7 +576,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
             }
             // The types drive: a declared feature must be a member of the party's set (false is fine). The two sides of an
             // asymmetric feature read the same key ("XXXRemote" on a remote): one of them must be a member.
-            foreach( var g in _service._builders.GroupBy( d => d.GetFeatureName( p ), StringComparer.OrdinalIgnoreCase ) )
+            foreach( var g in _service._builders.Where( d => !d.LocalOnly || p is ILocalParty ).GroupBy( d => d.GetFeatureName( p ), StringComparer.OrdinalIgnoreCase ) )
             {
                 var declaration = c.GetDeclaration( g.Key );
                 if( declaration != null
@@ -577,6 +590,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
             }
             foreach( var d in _service._builders )
             {
+                if( d.LocalOnly && p is not ILocalParty ) continue;
                 var key = d.GetFeatureName( p );
                 var declaration = c.GetDeclaration( key );
                 if( declaration == null || !d.IsMember( p ) ) continue;
