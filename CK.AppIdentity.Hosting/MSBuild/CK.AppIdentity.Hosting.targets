@@ -1,0 +1,6 @@
+<Project>
+  <Target Name="CK_AppIdentity_Hosting_IsDeprecated" BeforeTargets="ResolveAssemblyReferences">
+    <Error Code="CKDEPRECATED"
+           Text="Package 'CK.AppIdentity.Hosting' is deprecated and must be replaced by 'CK.AppIdentity': see https://github.com/signature-opensource/CK-AppIdentity/blob/stable/CK.AppIdentity/README.md." />
+  </Target>
+</Project>

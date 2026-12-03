@@ -1,6 +1,3 @@
-Wires the application identity into a host: `AddApplicationIdentityServiceConfiguration` initializes
-`CK.Core.CoreApplicationIdentity` from the configured "AppIdentity" singleton of the application (its
-`AppIdentityConfiguration`), with the defaults of the host.
+**Deprecated: replaced by `CK.AppIdentity`** ([documentation](https://github.com/signature-opensource/CK-AppIdentity/blob/stable/CK.AppIdentity/README.md)).
 
-It also ships the MSBuild targets of the "#Dev" folder of a development solution (the parties' manifests and the
-generated `#Dev/Start.ps1`).
+This package is a tombstone: a project that depends on it fails to build (`CKDEPRECATED`).
