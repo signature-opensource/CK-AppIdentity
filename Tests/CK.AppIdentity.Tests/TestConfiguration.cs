@@ -6,7 +6,8 @@ using static CK.Testing.MonitorTestHelper;
 namespace CK.AppIdentity.Tests;
 
 /// <summary>
-/// Reads an "AppIdentity" configuration and resolves it (the names, the remotes, the tenant domains...).
+/// Reads an "AppIdentity" configuration and resolves it (the names, the remotes, the tenant domains...), then creates its
+/// store as the <see cref="ApplicationIdentityService"/> does.
 /// </summary>
 static class TestConfiguration
 {
@@ -21,20 +22,22 @@ static class TestConfiguration
     }
 
     /// <summary>
-    /// Reads and resolves the configuration: null if it can't be read or resolved.
+    /// Reads and resolves the configuration and creates its store: null if it can't be read or resolved, or if the store
+    /// can't be created.
     /// </summary>
     public static AppIdentityResolution? Resolve( Action<MutableConfigurationSection> configuration, HostDefaults? defaults = null )
     {
         var c = AppIdentityConfiguration.Create( TestHelper.Monitor, configuration );
         if( c == null ) return null;
-        return AppIdentityResolution.Resolve( TestHelper.Monitor, c, AppIdentityModels.ByReflection, defaults ?? HostDefaults.None );
+        return Resolve( c, defaults );
     }
 
     /// <summary>
-    /// Resolves the configuration: null if it can't be resolved.
+    /// Resolves the configuration and creates its store: null if it can't be resolved or if the store can't be created.
     /// </summary>
     public static AppIdentityResolution? Resolve( AppIdentityConfiguration c, HostDefaults? defaults = null )
     {
-        return AppIdentityResolution.Resolve( TestHelper.Monitor, c, AppIdentityModels.ByReflection, defaults ?? HostDefaults.None );
+        var r = AppIdentityResolution.Resolve( TestHelper.Monitor, c, AppIdentityModels.ByReflection, defaults ?? HostDefaults.None );
+        return r != null && ApplicationIdentityService.CreateStore( TestHelper.Monitor, r ) != null ? r : null;
     }
 }

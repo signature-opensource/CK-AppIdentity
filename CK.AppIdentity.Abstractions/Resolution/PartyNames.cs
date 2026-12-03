@@ -9,7 +9,7 @@ namespace CK.AppIdentity;
 /// <param name="DomainName">The domain name ("External" for an external party).</param>
 /// <param name="PartyName">The party name (with its leading '$').</param>
 /// <param name="EnvironmentName">The environment name.</param>
-readonly record struct PartyNames( string DomainName, string PartyName, string EnvironmentName )
+public readonly record struct PartyNames( string DomainName, string PartyName, string EnvironmentName )
 {
     /// <summary>
     /// Gets the full name: <c>"{DomainName}/{PartyName}/{EnvironmentName}"</c>.

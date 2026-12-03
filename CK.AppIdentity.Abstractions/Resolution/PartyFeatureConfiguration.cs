@@ -14,7 +14,7 @@ namespace CK.AppIdentity;
 /// nobody read are reported.
 /// </para>
 /// </summary>
-sealed class PartyFeatureConfiguration
+public sealed class PartyFeatureConfiguration
 {
     readonly ImmutableConfigurationSection _anchor;
     readonly ConfigurationSlots _own;

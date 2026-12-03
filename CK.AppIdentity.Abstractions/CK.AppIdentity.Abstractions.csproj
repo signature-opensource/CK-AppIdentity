@@ -8,13 +8,24 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="CK.Abstractions" Version="33.0.0-0.uc.4.ci.7" />
+        <PackageReference Include="CK.Configuration" Version="3.0.0-0.uc.2.ci.28" />
+        <!-- The configuration models: the slots, the anchored readings with the "Defaults". -->
+        <PackageReference Include="CK.ConfigurationReader" Version="0.0.0-0.uc.2.ci.73" />
+        <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
         <PackageReference Include="CK.PerfectEvent" Version="30.0.0-0.uc.1" />
         <!-- The options of the party components are resource groups, ordered by the topology attributes. -->
         <PackageReference Include="CK.ResourceSpace.Abstractions" Version="33.0.0-0.uc.4.ci.7" />
     </ItemGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\CK.AppIdentity.Configuration\CK.AppIdentity.Configuration.csproj" />
+        <!-- The flock of Unix: FileLock here, the atomic writes of the store in CK.AppIdentity (an internal copy in each). -->
+        <Compile Include="../Common/Shared/UnixFlock.cs" Link="UnixFlock.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- The tests of the abstractions (the configuration, its resolution) are in the tests of CK.AppIdentity. -->
+        <InternalsVisibleTo Include="CK.AppIdentity.Tests" />
     </ItemGroup>
 
 </Project>

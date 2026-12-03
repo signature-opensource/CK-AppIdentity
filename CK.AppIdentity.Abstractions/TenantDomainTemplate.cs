@@ -104,7 +104,7 @@ public sealed class TenantDomainTemplate
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="instance">The instance (a configured or a run-time one).</param>
     /// <returns>The tenant domain or null on error.</returns>
-    internal ResolvedTenant? CreateInstance( IActivityMonitor monitor, ConfigurationInstance instance )
+    public ResolvedTenant? CreateInstance( IActivityMonitor monitor, ConfigurationInstance instance )
     {
         Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( instance );

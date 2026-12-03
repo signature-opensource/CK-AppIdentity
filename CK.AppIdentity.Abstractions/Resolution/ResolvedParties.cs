@@ -7,7 +7,7 @@ namespace CK.AppIdentity;
 /// A local party, resolved: its configuration and the anchor of the readings of its features (its "Local" section, even
 /// missing: the "Defaults" above it apply).
 /// </summary>
-sealed class ResolvedLocal
+public sealed class ResolvedLocal
 {
     public ResolvedLocal( LocalPartyConfiguration configuration, ImmutableConfigurationSection anchor )
     {
@@ -24,7 +24,7 @@ sealed class ResolvedLocal
 /// A remote, resolved: its configuration (the one of its instance for a template), its names and the anchor of the
 /// readings of its features (its section).
 /// </summary>
-sealed class ResolvedRemote
+public sealed class ResolvedRemote
 {
     public ResolvedRemote( RemotePartyConfiguration configuration,
                            PartyNames names,
@@ -56,7 +56,7 @@ sealed class ResolvedRemote
 /// A tenant domain, resolved: its configuration (the one of its instance for a template), its names, its local party and
 /// its remotes.
 /// </summary>
-sealed class ResolvedTenant
+public sealed class ResolvedTenant
 {
     public ResolvedTenant( TenantConfiguration configuration,
                            PartyNames names,

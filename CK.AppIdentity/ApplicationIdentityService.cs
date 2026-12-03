@@ -61,11 +61,16 @@ public sealed partial class ApplicationIdentityService : LocalParty, IApplicatio
     }
 
     ApplicationIdentityService( AppIdentityResolution resolution, IServiceProvider serviceProvider )
+        : this( resolution, CreateStore( resolution ), serviceProvider )
+    {
+    }
+
+    ApplicationIdentityService( AppIdentityResolution resolution, StoreFileSystem store, IServiceProvider serviceProvider )
         : base( resolution.Names,
                 resolution.Local,
                 resolution.Remotes,
                 resolution.RemoteTemplates,
-                resolution.Store,
+                store,
                 new ConfigurationAccessTracker(),
                 false,
                 null )
@@ -108,6 +113,61 @@ public sealed partial class ApplicationIdentityService : LocalParty, IApplicatio
         finally
         {
             monitor.MonitorEnd();
+        }
+    }
+
+    // Creates the store: the errors are thrown.
+    static StoreFileSystem CreateStore( AppIdentityResolution resolution )
+    {
+        var monitor = new ActivityMonitor( "Creating the store." );
+        try
+        {
+            using( monitor.CollectEntries( out var errors ) )
+            {
+                return CreateStore( monitor, resolution )
+                       ?? throw new InvalidOperationException( $"Unable to create the store:{Environment.NewLine}"
+                                                               + errors.Select( e => e.Text ).Concatenate( Environment.NewLine ) );
+            }
+        }
+        finally
+        {
+            monitor.MonitorEnd();
+        }
+    }
+
+    // Creates the store where the resolution locates it: its root (with the "#Dev" folder of a development store) and its
+    // policy. A security warning (a root writable by every local account, a private root that can't be restricted) is an
+    // error in StrictConfigurationMode.
+    internal static StoreFileSystem? CreateStore( IActivityMonitor monitor, AppIdentityResolution resolution )
+    {
+        var location = resolution.Store;
+        try
+        {
+            if( location.IsDevStore ) EnsureDevFolder( monitor, location.Root.RemoveLastPart() );
+            var store = new StoreFileSystem( location.Root, location.IsPrivate, location.IsRelative, location.IsDevStore );
+            if( !store.Initialize( monitor ) && resolution.StrictConfigurationMode )
+            {
+                monitor.Error( $"The store '{location.Root}' is not secure (StrictConfigurationMode)." );
+                return null;
+            }
+            return store;
+        }
+        catch( Exception ex )
+        {
+            monitor.Error( $"Unable to create store directory '{location.Root}'.", ex );
+            return null;
+        }
+
+        // The "#Dev" folder of the solution, with its ".gitignore" (the build of a party also creates it).
+        static void EnsureDevFolder( IActivityMonitor monitor, NormalizedPath devFolder )
+        {
+            var gitIgnore = devFolder.AppendPart( ".gitignore" );
+            if( !File.Exists( gitIgnore ) )
+            {
+                Directory.CreateDirectory( devFolder );
+                File.WriteAllText( gitIgnore, "*" + Environment.NewLine );
+                monitor.Info( $"Created the development folder '{devFolder}'." );
+            }
         }
     }
 

@@ -189,11 +189,14 @@ public sealed class AppIdentityConfiguration : IConfigurableSingletonAutoService
     // Whether the DefaultStoreRootPath has been set (by tests): the "#Dev/Store" of the solution is not used.
     internal static bool IsDefaultStoreRootPathSet => _defaultStoreRootPathSet;
 
-    // The dev store that a test gives to a host in Development (CK.Testing.AppIdentity), instead of the "#Dev/Store" of
-    // the solution. A string (not a NormalizedPath struct) so that it is read and written atomically.
+    // A string (not a NormalizedPath struct) so that it is read and written atomically.
     static string? _testDevStoreRootPath;
 
-    internal static string? TestDevStoreRootPath
+    /// <summary>
+    /// Gets or sets the development store that a test gives to a host in Development, instead of the "#Dev/Store" of the
+    /// solution: for the test helpers only (CK.Testing.AppIdentity's <c>AppIdentityTestHelper.DevStoreRootPath</c>).
+    /// </summary>
+    public static string? TestDevStoreRootPath
     {
         get => Volatile.Read( ref _testDevStoreRootPath );
         set => Volatile.Write( ref _testDevStoreRootPath, value );

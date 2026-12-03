@@ -10,7 +10,7 @@ namespace CK.AppIdentity;
 /// Reads the parties of a configuration: the local parties, the remotes and the tenant domains, the instances of their
 /// templates. The full names are unique regardless of the case.
 /// </summary>
-sealed class PartyReader
+public sealed class PartyReader
 {
     readonly IActivityMonitor _monitor;
     readonly AppIdentityModels _models;

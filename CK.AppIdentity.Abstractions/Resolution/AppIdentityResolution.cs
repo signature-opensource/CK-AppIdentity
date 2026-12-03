@@ -15,7 +15,7 @@ namespace CK.AppIdentity;
 /// </summary>
 /// <param name="Remote">The description of <see cref="RemotePartyConfiguration"/>.</param>
 /// <param name="Tenant">The description of <see cref="TenantConfiguration"/>.</param>
-sealed record AppIdentityModels( ConfigurationModelDescription Remote, ConfigurationModelDescription Tenant )
+public sealed record AppIdentityModels( ConfigurationModelDescription Remote, ConfigurationModelDescription Tenant )
 {
     static AppIdentityModels? _byReflection;
 
@@ -35,7 +35,7 @@ sealed record AppIdentityModels( ConfigurationModelDescription Remote, Configura
 /// <param name="BasePath">The fully qualified path against which a relative store is resolved, null when there is none.</param>
 /// <param name="DevStoreRootPath">The "#Dev/Store" of the solution, used when no store is configured (or the empty path).</param>
 /// <param name="IsDevelopmentHost">Whether the host is in Development, null when there is no host.</param>
-readonly record struct HostDefaults( string? PartyName,
+public readonly record struct HostDefaults( string? PartyName,
                                      string EnvironmentName,
                                      string? BasePath = null,
                                      NormalizedPath DevStoreRootPath = default,
@@ -83,7 +83,7 @@ readonly record struct HostDefaults( string? PartyName,
     /// Gets the "#Dev/Store" of the solution in Development (when the <see cref="AppIdentityConfiguration.DefaultStoreRootPath"/>
     /// has not been set), or the empty path.
     /// </summary>
-    internal static NormalizedPath GetDevStoreRootPath( bool isDevelopment, bool isDefaultStoreRootPathSet, NormalizedPath solutionFolder )
+    public static NormalizedPath GetDevStoreRootPath( bool isDevelopment, bool isDefaultStoreRootPathSet, NormalizedPath solutionFolder )
     {
         return isDevelopment && !isDefaultStoreRootPathSet && !solutionFolder.IsEmptyPath
                 ? solutionFolder.AppendPart( AppIdentityConfiguration.DevFolderName ).AppendPart( "Store" )
@@ -97,7 +97,7 @@ readonly record struct HostDefaults( string? PartyName,
 /// full names (unique regardless of the case), the instances of the templates, the store and the strictness. Shared by
 /// the run time (the <c>ApplicationIdentityService</c>) and the build check.
 /// </summary>
-sealed class AppIdentityResolution
+public sealed class AppIdentityResolution
 {
     /// <summary>
     /// The section name of the configuration.
@@ -112,7 +112,7 @@ sealed class AppIdentityResolution
                            List<RemotePartyTemplate> remoteTemplates,
                            List<ResolvedTenant> tenants,
                            List<TenantDomainTemplate> tenantTemplates,
-                           StoreFileSystem store,
+                           StoreLocation store,
                            bool strictMode )
     {
         Configuration = configuration;
@@ -143,7 +143,10 @@ sealed class AppIdentityResolution
 
     public List<TenantDomainTemplate> TenantTemplates { get; }
 
-    public StoreFileSystem Store { get; }
+    /// <summary>
+    /// Gets where the store is: the run time creates it (the resolution doesn't touch the file system).
+    /// </summary>
+    public StoreLocation Store { get; }
 
     public bool StrictConfigurationMode { get; }
 
@@ -217,7 +220,7 @@ sealed class AppIdentityResolution
         var tenantTemplates = new List<TenantDomainTemplate>();
         success &= reader.ReadTenants( configuration.Tenants, names.DomainName, names.EnvironmentName, tenants, tenantTemplates );
 
-        var store = CreateStore( monitor, configuration.StoreRootPath, defaults.BasePath, defaults.DevStoreRootPath );
+        var store = ResolveStore( monitor, configuration.StoreRootPath, defaults.BasePath, defaults.DevStoreRootPath );
         success &= store != null;
 
         success &= warnTracker.Close( monitor, strictMode );
@@ -338,7 +341,7 @@ sealed class AppIdentityResolution
         return success ? tenants : null;
     }
 
-    static StoreFileSystem? CreateStore( IActivityMonitor monitor, string? store, string? basePath, NormalizedPath devStoreRootPath )
+    static StoreLocation? ResolveStore( IActivityMonitor monitor, string? store, string? basePath, NormalizedPath devStoreRootPath )
     {
         const string path = $"{SectionName}:StoreRootPath";
         store = store?.Trim();
@@ -368,8 +371,8 @@ sealed class AppIdentityResolution
         }
         else if( !devStoreRootPath.IsEmptyPath )
         {
-            // The "#Dev" folder of the solution: created with its ".gitignore" (the build of a party also does it).
-            if( !EnsureDevFolder( monitor, devStoreRootPath.RemoveLastPart() ) ) return null;
+            // The "#Dev" folder of the solution: the run time creates it with its ".gitignore" (the build of a party also
+            // does it).
             store = devStoreRootPath;
             isDevStore = true;
         }
@@ -377,37 +380,6 @@ sealed class AppIdentityResolution
         {
             store = AppIdentityConfiguration.DefaultStoreRootPath;
         }
-        var fileSystem = new StoreFileSystem( store, isPrivate, isRelative, isDevStore );
-        try
-        {
-            // Warnings are emitted here, in the scope of the StrictConfigurationMode tracker.
-            fileSystem.Initialize( monitor );
-        }
-        catch( Exception ex )
-        {
-            monitor.Error( $"Unable to create store directory '{store}'.", ex );
-            return null;
-        }
-        return fileSystem;
-    }
-
-    static bool EnsureDevFolder( IActivityMonitor monitor, NormalizedPath devFolder )
-    {
-        var gitIgnore = devFolder.AppendPart( ".gitignore" );
-        try
-        {
-            if( !File.Exists( gitIgnore ) )
-            {
-                Directory.CreateDirectory( devFolder );
-                File.WriteAllText( gitIgnore, "*" + Environment.NewLine );
-                monitor.Info( $"Created the development folder '{devFolder}'." );
-            }
-            return true;
-        }
-        catch( Exception ex )
-        {
-            monitor.Error( $"Unable to create the development folder '{devFolder}'.", ex );
-            return false;
-        }
+        return new StoreLocation( store, isPrivate, isRelative, isDevStore );
     }
 }

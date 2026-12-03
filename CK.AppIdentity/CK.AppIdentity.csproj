@@ -9,6 +9,10 @@
     <ProjectReference Include="..\CK.AppIdentity.Abstractions\CK.AppIdentity.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The flock of Unix: the atomic writes of the store (an internal copy, as in CK.AppIdentity.Abstractions). -->
+    <Compile Include="../Common/Shared/UnixFlock.cs" Link="Store/UnixFlock.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The dynamic tenant domains are internal until the tenant templates: their tests use AddTenantDomainAsync. -->
     <InternalsVisibleTo Include="CK.AppIdentity.Tests" />
   </ItemGroup>

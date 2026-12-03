@@ -93,7 +93,7 @@ public sealed class RemotePartyTemplate
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="instance">The instance (a configured or a dynamic one).</param>
     /// <returns>The remote or null on error.</returns>
-    internal ResolvedRemote? CreateInstance( IActivityMonitor monitor, ConfigurationInstance instance )
+    public ResolvedRemote? CreateInstance( IActivityMonitor monitor, ConfigurationInstance instance )
     {
         Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( instance );
