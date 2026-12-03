@@ -34,6 +34,6 @@ public sealed class ClientConfiguration : IConfigurationModel
     /// <summary>
     /// Gets the client features of the client: a feature is declared by <c>true</c> or by its section.
     /// </summary>
-    [ConfigurationSlots( "Client" )]
+    [ConfigurationSectionKinds( "Client" )]
     public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
 }

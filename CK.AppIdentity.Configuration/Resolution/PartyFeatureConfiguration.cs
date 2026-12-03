@@ -80,7 +80,7 @@ sealed class PartyFeatureConfiguration
     /// <returns>The declaration or null.</returns>
     public ImmutableConfigurationSection? GetDeclaration( string featureName )
     {
-        foreach( var l in ConfigurationModelReader.GetLayers( _anchor, featureName, allowDefaults: true ) )
+        foreach( var l in ConfigurationModelReader.GetSectionAndDefaults( _anchor, featureName, allowDefaults: true ) )
         {
             if( l == null ) continue;
             if( !l.GetChildren().Any() ) _tracker.Track( l );
@@ -111,7 +111,7 @@ sealed class PartyFeatureConfiguration
     /// <returns>The levels.</returns>
     public IReadOnlyList<ImmutableConfigurationSection?> GetLevels( string featureName )
     {
-        return ConfigurationModelReader.GetLayers( _anchor, featureName, allowDefaults: true )
+        return ConfigurationModelReader.GetSectionAndDefaults( _anchor, featureName, allowDefaults: true )
                                        .Select( s => s != null && (s.Value == null || s.GetChildren().Any()) ? s : null )
                                        .ToArray();
     }
@@ -124,7 +124,7 @@ sealed class PartyFeatureConfiguration
     /// <returns>The levels.</returns>
     public IReadOnlyList<ImmutableConfigurationSection?> GetSections( string featureName, string path )
     {
-        return ConfigurationModelReader.GetLayers( _anchor, $"{featureName}:{path}", allowDefaults: true );
+        return ConfigurationModelReader.GetSectionAndDefaults( _anchor, $"{featureName}:{path}", allowDefaults: true );
     }
 
     /// <summary>

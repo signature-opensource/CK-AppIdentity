@@ -172,7 +172,7 @@ public class AppIdentityAppBuilderContributorTests
     {
         var c = new AppIdentityAppBuilderContributor();
         // All of them, even the ones that an App may not have: a restriction that names another kind is an error.
-        c.AnchorKinds.ShouldBe( ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate", "Client"], ignoreOrder: true );
+        c.SectionKinds.ShouldBe( ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate", "Client"], ignoreOrder: true );
         // A client feature and its option are read in the clients.
         c.ResolveModel( typeof( Fake.BuildClientFeature ) ).ShouldBe( (typeof( Fake.BuildConfiguration ), "Client") );
         c.ResolveModel( typeof( Fake.WindowOption ) ).ShouldBe( (typeof( Fake.WindowOptionConfiguration ), "Client") );

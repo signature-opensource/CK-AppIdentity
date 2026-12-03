@@ -661,7 +661,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
             var keys = KeysBelowDefaults( path );
             var first = keys[0];
             var partyKey = models.Remote.Find( first ) ?? local?.Find( first );
-            if( partyKey != null && partyKey.Kind != ConfigurationPropertyKind.Slots )
+            if( partyKey != null && partyKey.Kind != ConfigurationPropertyKind.SectionKinds )
             {
                 if( partyKey.IsNoDefaults )
                 {

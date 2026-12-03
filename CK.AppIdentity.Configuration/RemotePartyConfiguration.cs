@@ -95,6 +95,6 @@ public sealed class RemotePartyConfiguration : IConfigurationModel
     /// symmetric features and the Remote side of the asymmetric ones, "XXXRemote"). Their owner is the anchor of their
     /// readings: a feature is also pulled from the "Defaults" above the remote.
     /// </summary>
-    [ConfigurationSlots( "Party", "Remote" )]
+    [ConfigurationSectionKinds( "Party", "Remote" )]
     public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
 }

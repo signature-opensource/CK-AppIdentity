@@ -35,6 +35,6 @@ public sealed class LocalPartyConfiguration : IConfigurationModel
     /// symmetric features and the Local side of the asymmetric ones). Their owner is the anchor of their readings: a feature
     /// is also pulled from the "Defaults" above the party.
     /// </summary>
-    [ConfigurationSlots( "Party", "Local" )]
+    [ConfigurationSectionKinds( "Party", "Local" )]
     public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
 }

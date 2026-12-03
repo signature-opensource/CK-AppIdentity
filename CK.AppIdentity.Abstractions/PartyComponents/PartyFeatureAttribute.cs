@@ -93,7 +93,7 @@ public sealed class PartyFeatureAttribute : Attribute, IConfigurablePackageAttri
     /// and for a <see cref="LocalOnly"/> feature, "Remote" for the Remote side, "Party" for a symmetric feature (a slot of
     /// the local parties and of the remotes).
     /// </summary>
-    string? IConfigurableTypeAttribute.SlotKind => Side switch
+    string? IConfigurableTypeAttribute.ParentSectionKind => Side switch
     {
         FeatureSide.Local => "Local",
         FeatureSide.Remote => "Remote",

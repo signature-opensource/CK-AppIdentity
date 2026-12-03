@@ -509,7 +509,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             // the anchors of the "$LOCK" and of the packages' restrictions (their values may come from the "Defaults"
             // above them).
             a.DeclareInitSection( PartyDeclaration.SectionName );
-            DeclareAnchors( a, configuration );
+            DeclareSectionKinds( a, configuration );
             // A host built for a deployment burns the full name of its party: CK.AppHost reads its environment before
             // anything else (the .NET environment of the host follows it).
             if( context.Deployment != null && section["FullName"] != null )
@@ -544,7 +544,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                         _clients.Add( client );
                     }
                     // A client is the anchor of the restrictions of the client features and their options.
-                    a.DeclareAnchor( RelativePath( a, c ), ["Client"] );
+                    a.DeclareSectionKinds( RelativePath( a, c ), ["Client"] );
                 }
             }
             AddArchitecture( a, configuration, local );
@@ -610,7 +610,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     // The parties of the App, by their kinds: "Party" and "Local" (a local party: the root's or a tenant's), "TenantDomain",
     // "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate". The instances of a template are configured by
     // the template: the template is the anchor.
-    static void DeclareAnchors( AppConfiguration a, AppIdentityResolution c )
+    static void DeclareSectionKinds( AppConfiguration a, AppIdentityResolution c )
     {
         Declare( a, c.Local.Anchor.Path, "Party", "Local" );
         DeclareRemotes( a, c.Remotes, c.RemoteTemplates );
@@ -650,7 +650,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             var prefix = a.Configuration.Path + ":";
             if( path == null || !path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) ) return;
             var relative = path[prefix.Length..];
-            a.DeclareAnchor( relative, kinds, Fallbacks( a, relative ) );
+            a.DeclareSectionKinds( relative, kinds, Fallbacks( a, relative ) );
         }
 
         // The "Defaults" of the levels above the party, the nearest first.
@@ -883,18 +883,18 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     }
 
     /// <summary>
-    /// Gets the kinds of the anchors that this contributor declares (see <see cref="DeclareAnchors"/>): "Party" and "Local"
+    /// Gets the section kinds that this contributor declares (see <see cref="DeclareSectionKinds"/>): "Party" and "Local"
     /// (a local party: the root's or a tenant's), "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate",
     /// "OpenedRemoteTemplate" and "Client" (the clients of the root party).
     /// </summary>
-    public IEnumerable<string> AnchorKinds => _anchorKinds;
+    public IEnumerable<string> SectionKinds => _sectionKinds;
 
-    static readonly string[] _anchorKinds = ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate", "Client"];
+    static readonly string[] _sectionKinds = ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate", "Client"];
 
     /// <summary>
     /// Resolves the configuration model of a party component (see <see cref="PartyComponentAnalysis.TryGetModelType"/>)
-    /// and the kind of the anchors where it is read, the kind of the slots that its attribute declares
-    /// (<see cref="IConfigurableTypeAttribute.SlotKind"/>): a symmetric feature in every "Party", the Local side of an
+    /// and the section kind where it is read, the kind of the slots that its attribute declares
+    /// (<see cref="IConfigurableTypeAttribute.ParentSectionKind"/>): a symmetric feature in every "Party", the Local side of an
     /// asymmetric feature and a LocalOnly feature in the "Local" parties, the Remote side in the "Remote" ones, a client
     /// feature in the "Client" anchors, an option where its owner is. The builder declares its secrets and its values per deployment there.
     /// </summary>
@@ -931,7 +931,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             if( !typeof( IPartyComponent ).IsAssignableFrom( t ) ) return null;
             // The kind of the slots that its attribute declares ([PartyFeature], [PartyClientFeature]). A base driver
             // without attribute: every party.
-            return t.GetCustomAttributes( inherit: false ).OfType<IConfigurableTypeAttribute>().FirstOrDefault()?.SlotKind
+            return t.GetCustomAttributes( inherit: false ).OfType<IConfigurableTypeAttribute>().FirstOrDefault()?.ParentSectionKind
                    ?? (typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) ? "Party" : "Client");
         }
     }
