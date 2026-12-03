@@ -110,7 +110,7 @@ When a Builder (the "{Name}.Builder" project of an AppContext) has a `ckonf.json
 [`AppIdentityAppBuilderContributor`](AppIdentityAppBuilderContributor.cs) reads the party of each App before the
 engine runs:
 
-- **its party is the "AppIdentity" section of the App** (the `AppIdentityConfiguration` of CK.AppIdentity.Configuration),
+- **its party is the "AppIdentity" section of the App** (the `AppIdentityConfiguration` of CK.AppIdentity.Abstractions),
   next to the other sections of the host (`Logging`...): it is the "AppIdentity" section of the host's
   `appsettings.json`, read at start (an Init section). An App without it is not a party.
 - **the party is validated at build time:** the configuration is resolved as the `ApplicationIdentityService` resolves

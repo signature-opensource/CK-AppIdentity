@@ -1,7 +1,7 @@
 # Configuration samples
 
 These samples introduce the basic concepts of the CK.AppIdentity configuration, step by step.
-The configuration keys are listed in the [CK.AppIdentity.Configuration README](../README.md).
+The configuration keys are listed in the [CK.AppIdentity.Abstractions README](../README.md).
 They show the `"AppIdentity"` section of the configuration of each application.
 
 ## The simplest one

@@ -3,9 +3,8 @@
 The implementation of the model: one hosted singleton, four party classes behind the four interfaces,
 and a micro agent that owns every mutation.
 
-> ℹ️ Read [CK.AppIdentity.Configuration](../CK.AppIdentity.Configuration/README.md) and then
-> [CK.AppIdentity.Abstractions](../CK.AppIdentity.Abstractions/README.md) first: this package adds no
-> concept, it realizes theirs.
+> ℹ️ Read [CK.AppIdentity.Abstractions](../CK.AppIdentity.Abstractions/README.md) first: this package adds
+> no concept, it realizes its own.
 
 ## The service is a hosted lifecycle service.
 
@@ -104,7 +103,7 @@ destroyed, and when the start fails (a failed start runs nothing). Several proce
 
 ### The dynamic instances of an Opened template
 
-An Opened remote template (`"MaxInstanceCount"`, see CK.AppIdentity.Configuration) accepts dynamic instances, numbered
+An Opened remote template (`"MaxInstanceCount"`, see CK.AppIdentity.Abstractions) accepts dynamic instances, numbered
 after its configured ones up to its bound: `ILocalParty.RemoteTemplates` lists them.
 
 - **A candidate:** `ILocalParty.TryAddTemplateInstanceAsync` creates the dynamic remote that a full name names
@@ -118,7 +117,7 @@ after its configured ones up to its bound: `ILocalParty.RemoteTemplates` lists t
 
 ### The run-time tenant domains
 
-An Opened tenant template (`IApplicationIdentityService.TenantTemplates`, see CK.AppIdentity.Configuration) holds tenant
+An Opened tenant template (`IApplicationIdentityService.TenantTemplates`, see CK.AppIdentity.Abstractions) holds tenant
 domains created by the application: an operator, or the application itself (a sign-up that creates a customer tenant).
 
 - **The creation:** `AddTenantInstanceAsync( monitor, template, "Acme" )` creates the tenant domain
@@ -246,7 +245,7 @@ default one, served at `/`, when the name is null).
 
 ## Requires.
 
-- `CK.AppIdentity.Abstractions`: `CK.AppIdentity.Configuration` and `Microsoft.Extensions.Hosting.Abstractions` arrive
-  through it.
+- `CK.AppIdentity.Abstractions`: the configuration, its resolution and the running model; `Microsoft.Extensions.Hosting.Abstractions`
+  arrives through it.
 - `CK.ConfigurationReader`: the configuration models of the party components and of their options (read key by key
   along the levels of the parties).

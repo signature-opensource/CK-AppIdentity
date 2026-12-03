@@ -217,7 +217,7 @@ The configuration of a feature is its section in a party (the "Local" section of
 domain, or the configuration of a remote), and a section is read only through its owner's model: a driver gets the model
 of each party (below), never the keys of a section, its own or another one's. The model is read along the levels (the
 party's own key, then the "Defaults" sections above it, see
-[the defaults](../../CK.AppIdentity.Configuration/README.md#the-defaults)).
+[the defaults](../../CK.AppIdentity.Abstractions/README.md#the-defaults)).
 
 ### A feature with a configuration model
 
