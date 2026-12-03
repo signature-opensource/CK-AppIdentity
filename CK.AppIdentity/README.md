@@ -269,6 +269,12 @@ CK.Monitoring.Hosting).
 
 The application still gets its `ApplicationIdentityService`; what it loses is the process-level identity matching it.
 
+**The environment of the host is the one of its party.** A deployment build burns the full name of the party
+(`"AppIdentity:FullName"`, `Sample/$Front/#Production`): the engine of `ApplicationIdentityService` sets the generated
+`ICKomposableMap.EnvironmentName` to its environment (`Production`), that the host uses as its .NET environment when its
+process gives none (CK.AppHost does it). A development build (nothing burnt, or `#Dev`) leaves it null: the host keeps
+its default environment.
+
 The `ContextDescriptor` is the path of the application (the first command line argument). It describes the running
 context, not the running instance (the `ContextualId` of the `CoreApplicationIdentity` is computed from it and must be
 stable across restarts; the instance is its `InstanceId`). The arguments are not part of it: the descriptor is logged and
