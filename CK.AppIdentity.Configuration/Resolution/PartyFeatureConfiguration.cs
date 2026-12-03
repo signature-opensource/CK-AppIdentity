@@ -25,9 +25,6 @@ sealed class PartyFeatureConfiguration
         _anchor = anchor;
         _own = own;
         _tracker = tracker;
-        // The assemblies have been resolved with the party (along the "Defaults"): what they read is accessed.
-        foreach( var (s, _) in anchor.ResolveAllSectionWithDistance( "Assemblies" ) ) tracker.Track( s );
-        foreach( var (s, _) in anchor.ResolveAllSectionWithDistance( "DefaultAssembly" ) ) tracker.Track( s );
     }
 
     /// <summary>

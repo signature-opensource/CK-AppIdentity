@@ -46,6 +46,8 @@ public class ConfigurationDefaultsTests
     // nothing (no party is below a remote: its values are never read).
     [TestCase( "Local:A", "Unknown feature 'Local' declared by 'DefaultsReport/$Remote/#Dev'" )]
     [TestCase( "Defaults:A", "Unknown feature 'A' in \"AppIdentity:Remotes:Remote:Defaults:A\"" )]
+    // The assemblies are ObjectMixer's ("ObjectMixer": { "Assemblies": {...} }): no key of a party.
+    [TestCase( "Assemblies:CK.Core", "Unknown feature 'Assemblies' declared by 'DefaultsReport/$Remote/#Dev'" )]
     [CancelAfter( 5000 )]
     public async Task a_remote_has_no_Local_and_no_Defaults_Async( string key, string expectedError, CancellationToken cancel )
     {
@@ -150,20 +152,6 @@ public class ConfigurationDefaultsTests
         var c3 = ((ApplicationIdentityParty)r3).FeatureConfiguration;
         c3.IsAllowedFeature( "Other", isAllowedByDefault: true ).ShouldBeTrue();
         c3.IsAllowedFeature( "Other", isAllowedByDefault: false ).ShouldBeFalse();
-    }
-
-    [Test]
-    public void the_assemblies_are_resolved_along_the_Defaults()
-    {
-        var config = TestConfiguration.Resolve( c =>
-        {
-            c["FullName"] = "Acme/$App";
-            c["Defaults:Assemblies:CK.Core"] = "Core";
-            c["Local:Assemblies:CK.AppIdentity"] = "App";
-            c["Remotes:R1:PartyName"] = "R1";
-        } ).ShouldNotBeNull();
-        config.Local.Assemblies.Assemblies.Values.ShouldBe( ["CK.Core", "CK.AppIdentity"], ignoreOrder: true );
-        config.Remotes.Single().Assemblies.Assemblies.Values.ShouldBe( ["CK.Core"] );
     }
 
     // An optional symmetric feature.

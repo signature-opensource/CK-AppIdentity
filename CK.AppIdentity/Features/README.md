@@ -179,9 +179,8 @@ The declarations follow opt-in or opt-out, checked at start (and when a dynamic 
 Another value (`"AuthCenter": "yes"`) is an error: a key is `true`, `false` or a section (a key that has a value and keys
 is a section).
 
-**The keys of a party are a closed set:** its own keys (`PublicUrl`, `Assemblies` and `DefaultAssembly` in a `Local`;
-the identity, `Address`, the instance keys of a template, `Assemblies` and `DefaultAssembly` on a remote: the keys of
-its configuration model, `LocalPartyConfiguration` or `RemotePartyConfiguration`) or features (the slots of the model). The settings of a feature are in
+**The keys of a party are a closed set:** its own keys (`PublicUrl` in a `Local`; the identity, `Address`, the instance
+keys of a template on a remote: the keys of its configuration model, `LocalPartyConfiguration` or `RemotePartyConfiguration`) or features (the slots of the model). The settings of a feature are in
 its section (`"KeyManagement": { "KeyRotationDays": 30 }`), and what a package brings to a feature is an option of the
 feature, in the same section.
 

@@ -19,18 +19,6 @@ public sealed class LocalPartyConfiguration : IConfigurationModel
     public string? PublicUrl { get; init; }
 
     /// <summary>
-    /// Gets the default assembly of the party: see the <c>AssemblyConfiguration</c> of CK.Configuration (combined along
-    /// the "Defaults" above the party).
-    /// </summary>
-    public string? DefaultAssembly { get; init; }
-
-    /// <summary>
-    /// Gets the allowed assemblies of the party: see the <c>AssemblyConfiguration</c> of CK.Configuration (combined along
-    /// the "Defaults" above the party).
-    /// </summary>
-    public IConfiguration? Assemblies { get; init; }
-
-    /// <summary>
     /// Gets the features declared by the party itself: its keys that are the keys of the party features of the App (the
     /// symmetric features and the Local side of the asymmetric ones). Their owner is the anchor of their readings: a feature
     /// is also pulled from the "Defaults" above the party.

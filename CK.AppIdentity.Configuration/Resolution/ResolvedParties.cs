@@ -9,18 +9,15 @@ namespace CK.AppIdentity;
 /// </summary>
 sealed class ResolvedLocal
 {
-    public ResolvedLocal( LocalPartyConfiguration configuration, ImmutableConfigurationSection anchor, AssemblyConfiguration assemblies )
+    public ResolvedLocal( LocalPartyConfiguration configuration, ImmutableConfigurationSection anchor )
     {
         Configuration = configuration;
         Anchor = anchor;
-        Assemblies = assemblies;
     }
 
     public LocalPartyConfiguration Configuration { get; }
 
     public ImmutableConfigurationSection Anchor { get; }
-
-    public AssemblyConfiguration Assemblies { get; }
 }
 
 /// <summary>
@@ -32,14 +29,12 @@ sealed class ResolvedRemote
     public ResolvedRemote( RemotePartyConfiguration configuration,
                            PartyNames names,
                            ImmutableConfigurationSection anchor,
-                           AssemblyConfiguration assemblies,
                            RemotePartyTemplate? template,
                            ConfigurationInstance? instance )
     {
         Configuration = configuration;
         Names = names;
         Anchor = anchor;
-        Assemblies = assemblies;
         Template = template;
         Instance = instance;
     }
@@ -49,8 +44,6 @@ sealed class ResolvedRemote
     public PartyNames Names { get; }
 
     public ImmutableConfigurationSection Anchor { get; }
-
-    public AssemblyConfiguration Assemblies { get; }
 
     public RemotePartyTemplate? Template { get; }
 

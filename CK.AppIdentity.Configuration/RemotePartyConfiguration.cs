@@ -56,16 +56,6 @@ public sealed class RemotePartyConfiguration : IConfigurationModel
     public string? Address { get; init; }
 
     /// <summary>
-    /// Gets the default assembly of the party: see the <c>AssemblyConfiguration</c> of CK.Configuration.
-    /// </summary>
-    public string? DefaultAssembly { get; init; }
-
-    /// <summary>
-    /// Gets the allowed assemblies of the party: see the <c>AssemblyConfiguration</c> of CK.Configuration.
-    /// </summary>
-    public IConfiguration? Assemblies { get; init; }
-
-    /// <summary>
     /// Gets the number of instances of a template: "{Index}" is 1 to this count.
     /// </summary>
     [ConfigurationNoDefaults]

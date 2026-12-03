@@ -53,7 +53,7 @@ sealed class PartyReader
         return model;
     }
 
-    // A section for a model created by code (no section): its path, no lookup parent.
+    // A section for a model created by code (no section): its path, detached (nothing above it).
     static ImmutableConfigurationSection EmptySection( string path ) => new ImmutableConfigurationSection( new MutableConfigurationSection( path ) );
 
     /// <summary>
@@ -71,8 +71,7 @@ sealed class PartyReader
     {
         // The "Local" section, even missing: the "Defaults" above it apply.
         var anchor = local.Features.Owner ?? EmptySection( ConfigurationPath.Combine( levelPath, "Local" ) );
-        var assemblies = AssemblyConfiguration.Resolve( _monitor, anchor );
-        return assemblies != null ? new ResolvedLocal( local, anchor, assemblies ) : null;
+        return new ResolvedLocal( local, anchor );
     }
 
     public bool ReadRemotes( IReadOnlyDictionary<string, RemotePartyConfiguration> remotes,
@@ -137,11 +136,9 @@ sealed class PartyReader
                                            domainName, defaultPartyName ?? key, environmentName, out var names );
         if( success ) success = CheckFullName( names.FullName, path );
         var anchor = r.Features.Owner ?? EmptySection( path );
-        var assemblies = AssemblyConfiguration.Resolve( _monitor, anchor );
-        if( assemblies == null ) success = false;
         if( success )
         {
-            var p = new ResolvedRemote( r, names, anchor, assemblies!, template, instance );
+            var p = new ResolvedRemote( r, names, anchor, template, instance );
             collector.Add( p );
             _monitor.Info( $"Found '{names.FullName}' {(names.DomainName == AppIdentityConfiguration.ExternalDomainName ? "external " : "")}remote party." );
         }
