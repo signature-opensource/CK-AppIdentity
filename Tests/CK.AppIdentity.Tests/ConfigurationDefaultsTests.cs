@@ -47,7 +47,7 @@ public class ConfigurationDefaultsTests
     [TestCase( "Local:A", "Unknown feature 'Local' declared by 'DefaultsReport/$Remote/#Dev'" )]
     [TestCase( "Defaults:A", "Unknown feature 'A' in \"AppIdentity:Remotes:Remote:Defaults:A\"" )]
     // The assemblies are ObjectMixer's ("ObjectMixer": { "Assemblies": {...} }): no key of a party.
-    [TestCase( "Assemblies:CK.Core", "Unknown feature 'Assemblies' declared by 'DefaultsReport/$Remote/#Dev'" )]
+    [TestCase( "Assemblies:Core", "Unknown feature 'Assemblies' declared by 'DefaultsReport/$Remote/#Dev'" )]
     [CancelAfter( 5000 )]
     public async Task a_remote_has_no_Local_and_no_Defaults_Async( string key, string expectedError, CancellationToken cancel )
     {
