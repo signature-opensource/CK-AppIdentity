@@ -52,8 +52,8 @@ function Invoke-Native( [string] $what, [scriptblock] $command ) {
 
 function Get-NormalizedPath( [string] $path ) { return $path.Replace( '\', '/' ).TrimEnd( '/' ) }
 
-# The running status files, by content root. A status whose process is gone (or whose pid belongs to another process)
-# is stale: it is deleted.
+# The running status files, by file (the instances of a fleet share their content root: each one has its own status). A
+# status whose process is gone (or whose pid belongs to another process) is stale: it is deleted.
 function Get-RunningStatuses {
     $result = @{}
     if( -not (Test-Path $storeFolder) ) { return $result }
@@ -65,7 +65,7 @@ function Get-RunningStatuses {
             try { $alive = [Math]::Abs( ($p.StartTime.ToUniversalTime() - ([DateTime]$s.ProcessStartTime).ToUniversalTime()).TotalSeconds ) -lt 2 } catch { $alive = $true }
         }
         if( -not $alive ) { Remove-Item $f.FullName -ErrorAction SilentlyContinue; continue }
-        if( $s.PSObject.Properties['ContentRootPath'] ) { $result[(Get-NormalizedPath $s.ContentRootPath).ToLowerInvariant()] = $s }
+        if( $s.PSObject.Properties['ContentRootPath'] ) { $result[$f.FullName] = $s }
     }
     return $result
 }
@@ -78,8 +78,8 @@ function Get-Status( [hashtable] $statuses, $party ) {
         foreach( $s in $statuses.Values ) { if( $s.ProcessId -eq $p.Id ) { return $s } }
         return $null
     }
-    $key = (Get-NormalizedPath $party.ProjectPath).ToLowerInvariant()
-    if( $statuses.ContainsKey( $key ) ) { return $statuses[$key] }
+    $root = Get-NormalizedPath $party.ProjectPath
+    foreach( $s in $statuses.Values ) { if( (Get-NormalizedPath $s.ContentRootPath) -eq $root ) { return $s } }
     return $null
 }
 

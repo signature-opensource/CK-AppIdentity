@@ -185,6 +185,61 @@ public class DevFolderTargetsTests
         }
     }
 
+    // An instance of a fleet ("--Instance=<n>") that says it is ready: the instances share their content root, each one
+    // has its own running status (its party is "$Party-<n>").
+    const string _fleetInstance = """"
+        using System.Diagnostics;
+        using System.IO;
+        using System.Threading;
+        var instance = args[0].Substring( "--Instance=".Length );
+        var p = Process.GetCurrentProcess();
+        var root = Directory.GetCurrentDirectory();
+        var store = Path.Combine( root, "..", "#Dev", "Store", "Party-" + instance );
+        Directory.CreateDirectory( store );
+        File.WriteAllText( Path.Combine( store, "DevRunningStatus.json" ),
+            $$$"""
+            { "ProcessId": {{{p.Id}}}, "ProcessStartTime": "{{{p.StartTime.ToUniversalTime():O}}}", "ContentRootPath": "{{{root.Replace( '\\', '/' )}}}",
+              "Ready": true, "FullName": "Test/$Party-{{{instance}}}/#Dev" }
+            """ );
+        Thread.Sleep( 120000 );
+        """";
+
+    [Test]
+    [CancelAfter( 180000 )]
+    public async Task Start_ps1_waits_for_each_instance_of_a_fleet_Async()
+    {
+        if( !OperatingSystem.IsWindows() ) Assert.Ignore( "Windows PowerShell (5.1) is the shell of a double-clicked script on Windows." );
+        var root = CreateRoot();
+        try
+        {
+            CreateGitFolder( root );
+            CreateProject( root, "Party.Host", program: _fleetInstance );
+            File.WriteAllText( root.Combine( "Party.Host/appsettings.json" ), """{ "InstanceCount": 2 }""" );
+            await BuildAsync( root.AppendPart( "Party.Host" ) );
+            var info = new ProcessStartInfo( "powershell", $"-NoProfile -ExecutionPolicy Bypass -File \"{root.Combine( "#Dev/Start.ps1" ).Path}\" -SkipBuild -NoBrowser -Timeout 30" )
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true,
+                UseShellExecute = false
+            };
+            using var p = Process.Start( info ).ShouldNotBeNull();
+            var stdout = p.StandardOutput.ReadToEndAsync();
+            var stderr = p.StandardError.ReadToEndAsync();
+            p.StandardInput.Close();
+            await p.WaitForExitAsync();
+            var output = await stdout + await stderr;
+            // The two instances share their content root: one running status must not hide the other.
+            output.ShouldContain( "Party.Host[1] (Test/$Party-1/#Dev) is ready.", customMessage: output );
+            output.ShouldContain( "Party.Host[2] (Test/$Party-2/#Dev) is ready.", customMessage: output );
+            output.ShouldNotContain( "Not ready", customMessage: output );
+        }
+        finally
+        {
+            TestHelper.CleanupFolder( root, ensureFolderAvailable: false );
+        }
+    }
+
     [Test]
     [CancelAfter( 120000 )]
     public async Task in_a_submodule_or_a_linked_worktree_the_Dev_folder_is_in_it_Async()
