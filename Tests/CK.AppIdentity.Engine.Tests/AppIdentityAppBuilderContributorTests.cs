@@ -224,6 +224,8 @@ public class AppIdentityAppBuilderContributorTests
     }
 
     // The clients are read by their model (PartyClientConfiguration), as the run time reads them.
+    [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "PartyClient": { "App": 3 } } } }""",
+               "'ckonf:Apps:Front:AppIdentity:Local:PartyClient:App' must be a section, true or false." )]
     [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Defaults": { "PartyClient": { "App": { "NgApp": true } } } } }""",
                "'ckonf:Apps:Front:AppIdentity:Defaults:PartyClient:App' can't be set here" )]
     public void invalid_clients_are_build_errors( string json, string expected )
