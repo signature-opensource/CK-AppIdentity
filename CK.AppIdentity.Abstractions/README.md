@@ -55,11 +55,6 @@ other keys of a party are its **feature keys** (the `ConfigurationSlots Features
 | `StoreRootPath` | root | When not configured, the store is private and defaults to `AppIdentityConfiguration.DefaultStoreRootPath` (the `CK-AppIdentity` folder in `Environment.SpecialFolder.LocalApplicationData`); a host in Development that runs from a solution uses the `#Dev/Store` of the solution instead (`IApplicationIdentityService.IsDevStore`). A relative path is resolved against the content root of the host (`IHostEnvironment.ContentRootPath`): the store is private (`IsRelativeStore`). A fully qualified path is a shared store. Whatever its place, the root of a store has a `.gitignore` file (`*`, written when missing): a store holds private keys and trust anchors, it is never committed. |
 | `TrashBinRetention` | root | How long trashed files are kept: a `TimeSpan` like `"7.00:00:00"` (the default, 7 days). |
 
-The model of the "PartyClient" feature (CK.AppIdentity.PartyClient) is here too: `PartyClientConfiguration`, the
-clients of a local party (`ClientConfiguration` entries: a type set and the client features as slots of kind "Client").
-The AppIdentity engine reads it at build time as the run time does: the type sets of the clients, the contributors that
-build them.
-
 The keys of a remote that start with `$` are refused: such keys are the markers of the configuration files (`$LOCK`,
 `$PER_DEPLOYMENT`, `$schema`).
 
@@ -293,9 +288,10 @@ which depends on this package: see its [Features](../CK.AppIdentity/Features/REA
 ## The party components
 
 [`IPartyComponent`](PartyComponents/IPartyComponent.cs) marks a configurable component of a party: a feature driver
-([`IApplicationIdentityFeatureDriver`](PartyComponents/IApplicationIdentityFeatureDriver.cs)) or a feature of a client
-of a party ([`IPartyClientFeature`](PartyComponents/IPartyClientFeature.cs)). A party component is configured in its
-party's configuration and can receive options from other packages.
+([`IApplicationIdentityFeatureDriver`](PartyComponents/IApplicationIdentityFeatureDriver.cs)) or a component of a plugin
+(a feature of a client of a party, `IPartyClientFeature` of
+[CK.AppIdentity.PartyClient](../CK.AppIdentity.PartyClient/README.md)). A party component is configured in its party's
+configuration and can receive options from other packages.
 
 These are the two levels of the CKomposable configuration that have configurable packages (the configurable types
 themselves are declared in CK.Abstractions, see
@@ -306,13 +302,15 @@ configured in the section of their owner) and an owner kind (what the options of
 | Level | Configurable package | Option attribute | Owner kind | Built by |
 |---|---|---|---|---|
 | Party features | [`[PartyFeature]`](PartyComponents/PartyFeatureAttribute.cs) | [`[PartyFeatureOption]`](PartyComponents/PartyFeatureOptionAttribute.cs) | [`IApplicationIdentityFeatureDriver`](PartyComponents/IApplicationIdentityFeatureDriver.cs) | the AppIdentity engine, per party |
-| Client features | [`[PartyClientFeature]`](PartyComponents/PartyClientFeatureAttribute.cs) | [`[PartyClientFeatureOption]`](PartyComponents/PartyClientFeatureOptionAttribute.cs) | [`IPartyClientFeature`](PartyComponents/IPartyClientFeature.cs) | the AppIdentity engine, per client of a party |
+| Client features | `[PartyClientFeature]` | `[PartyClientFeatureOption]` | `IPartyClientFeature` | the engine of CK.AppIdentity.PartyClient, per client of a party |
 
 An option implements [`IPartyComponentOption<TOwner>`](PartyComponents/IPartyComponentOption.cs) and is decorated with
-the option attribute of its level (its name, opt-in or `OptOut = true`). A client also states facts about itself with
-[`[PartyClientFact]`](PartyComponents/PartyClientFactAttribute.cs) (a key and an optional value).
+the option attribute of its level (its name, opt-in or `OptOut = true`). The client features, their options and the
+facts of a client (`[PartyClientFact]`) are declared by [CK.AppIdentity.PartyClient](../CK.AppIdentity.PartyClient/README.md);
+the facts are exchanged with the description of a party ([`ClientApplicationFacts`](ClientApplicationFacts.cs) holds
+the rules of their keys and values).
 
-These declarations hold no logic: the engine of CK.AppIdentity, the App builder (CK.AppBuilder) and the tools (the
-configurator) give them their meaning. See
+These declarations hold no logic: the engines (CK.AppIdentity.Engine, CK.AppIdentity.PartyClient.Engine), the App
+builder (CK.AppBuilder) and the tools (the configurator) give them their meaning. See
 [the options of the party components](../CK.AppIdentity/PartyComponentOptions/README.md).
 

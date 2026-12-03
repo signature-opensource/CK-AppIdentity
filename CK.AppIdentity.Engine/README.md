@@ -79,30 +79,35 @@ The "PartyClient" feature (CK.AppIdentity.PartyClient) checks the features of ea
 
 ## The types drive: the type sets of the parties
 
-The App builder contributor (`AppIdentityAppBuilderContributor`) gives each local party (the root, the tenant domains) and
-each client of the root party its type set (`TypeSetConfiguration`): its "Types" and "ExcludedTypes". A set that nothing
-restricts has all the types of its App (the playground). The generated `PartyComponentDirectory` knows the party
-components that are members of each set (`IsMember`): a component that is not a member of the set of a party (of its
-local party for a remote) or of a client doesn't apply to it.
+The App builder contributor (`AppIdentityAppBuilderContributor`) gives each local party (the root, the tenant domains) its
+type set (`TypeSetConfiguration`): its "Types" and "ExcludedTypes"; the plugins give one to the components of the root
+party (each client, see CK.AppIdentity.PartyClient.Engine). A set that nothing restricts has all the types of its App
+(the playground). The generated `PartyComponentDirectory` knows the party components that are members of each set
+(`IsMember`): a component that is not a member of the set of a party (of its local party for a remote) or of a client
+doesn't apply to it.
 
 **A key doesn't bring its type in.** The engine checks the party that the configuration of the App declares
 ([`PartyConfigurationCheck`](PartyConfigurationCheck.cs)): the section of the App in the configuration that the run
 receives (the "ckonf.json" as the Builder read it), read as the App builder reads it
 ([`PartyDeclaration`](PartyDeclaration.cs): a fleet App is checked for each of its instances). A key that declares a
-feature of a party ("XXXRemote" on a remote: one of the two sides must be a member), a client feature or an option of a
-feature's section (`true` or a section) must name a member of its set; it is an engine error otherwise. `false` is fine,
+feature of a party ("XXXRemote" on a remote: one of the two sides must be a member) or an option of a feature's section
+(`true` or a section) must name a member of its set; it is an engine error otherwise. `false` is fine,
 an unknown key is left to the run time (a warning). Without a configuration (a test, a "CKSetup.xml"), there is nothing
 to check. A value that an App builder contributor deduces and projects in the host's "appsettings.json"
 (`AppConfiguration.ProjectValue`) is not in the configuration of the App: it is not checked. The run time applies the
 same rule (`AppIdentityAgent`, the "PartyClient" feature).
 
-**The scopes.** The same configuration gives what each local party and each client will have: its declared members
-(`true` or a section) and its opt-out members that are not turned off. Their requirements and the uniqueness of
-their abstractions are checked with the rules of the run time (`PartyComponentDirectory.CheckScope`): a required component
-or abstraction is there (a client's outer scope is the drivers of its party), a single abstraction (`[IsSingle]`) is
-implemented at most once. The uniqueness applies to the declared scope, not to the set: a set that nothing restricts has
-all the implementations, a client that declares two of them is ambiguous. The run time checks the same scopes at start
-(the parties and the clients).
+**The scopes.** The same configuration gives what each local party will have: its declared members (`true` or a section)
+and its opt-out members that are not turned off. Their requirements and the uniqueness of their abstractions are checked
+with the rules of the run time (`PartyComponentDirectory.CheckScope`): a required component or abstraction is there, a
+single abstraction (`[IsSingle]`) is implemented at most once. The uniqueness applies to the declared scope, not to the
+set: a set that nothing restricts has all the implementations. The run time checks the same scopes at start.
+
+**The check is a product.** `PartyConfigurationCheck` is what the engine of `PartyComponentDirectory` returns in each App
+(a ReaDI product): its party components (`Analysis`), its checked parties with the drivers of their root party
+(`Parties`, `RootDrivers`), the membership of the sets (`IsMember`) and the check of the options (`CheckOptions`). The
+engines of the plugins take it to check their own scopes: CK.AppIdentity.PartyClient.Engine checks the clients (their
+outer scope is the drivers of their party).
 
 ## The parties of the Apps ("ckonf.json")
 
@@ -116,26 +121,21 @@ engine runs:
 - **the party is validated at build time:** the configuration is resolved as the `ApplicationIdentityService` resolves
   it (the party of the App name is the default party name, the host project the base path of a relative store) and its
   features are checked: an invalid configuration is a build error.
-- **each local party and each client of the root party has its type set**, a `TypeSetConfiguration` of the App's
-  BinPath (computed by the engine as a subset of its types, `IRunningBinPathGroup.TypeSets`): the `Types` and
-  `ExcludedTypes` of its section (`AppIdentity:Local` for a party, `AppIdentity:Tenants:{Name}:Local` for a tenant
-  domain, `AppIdentity:Local:PartyClient:{Name}` for a client), compile time keys (not projected), read by
-  `TypeSetConfiguration.TryRead`. A party's set is named after the party (`$Front`, `$Acme` for the tenant `"Acme"`), a
-  client's after the client (`MiniApp`). A type is its assembly qualified name. The exclusions of
-  the root party apply to its clients: a client that adds a type that its party excludes is an error.
-- **the Compile views:** the type of a feature of a client (or of the root party's "Local") is found by its name
-  among the configurable types of the App (`AppConfiguration.ConfigurableTypes`). When its model has `[Compile]` values,
-  its Compile view is read from its section (what the build sees, its options reserved: an unknown key is a build
-  error), its Compile keys are burnt (`AppConfiguration.AddCompileValue`) and the section stays declared. The
-  contributors receive the Compile view, they never read the section: `DeclaredClient.GetCompileView<TModel>( featureName )`,
-  `AppIdentityAppBuilderContributor.GetPartyCompileView<TModel>( app, featureName )`. What the configuration enables is
-  known too: `DeclaredClient.IsOptionEnabled( featureName, optionType )`.
-- **its root party's clients** ("AppIdentity:Local:PartyClient:{Name}") are read by their model, as the run time reads
-  them (`PartyClientConfiguration`: an invalid client, a client declared in a "Defaults", is a build error), and exposed
-  (`Clients`, their `Model`, their `Features` by name, their
-  `TypeSet`) to the contributors that build them: the contributor of a build feature ("NgApp") calls
-  `DeclaredClient.SetHandled( "NgApp" )`, a client has one build feature. A declared client that no contributor builds
-  is an error: "No package builds the client...".
+- **each local party has its type set**, a `TypeSetConfiguration` of the App's BinPath (computed by the engine as a
+  subset of its types, `IRunningBinPathGroup.TypeSets`): the `Types` and `ExcludedTypes` of its section
+  (`AppIdentity:Local` for a party, `AppIdentity:Tenants:{Name}:Local` for a tenant domain), compile time keys (not
+  projected), read by `TypeSetConfiguration.TryRead`. A party's set is named after the party (`$Front`, `$Acme` for the
+  tenant `"Acme"`). A type is its assembly qualified name.
+- **the Compile views:** the type of a feature of the root party's "Local" is found by its name among the configurable
+  types of the App (`AppConfiguration.ConfigurableTypes`). When its model has `[Compile]` values, its Compile view is
+  read from its section (what the build sees, its options reserved: an unknown key is a build error), its Compile keys
+  are burnt (`AppConfiguration.AddCompileValue`) and the section stays declared. The contributors receive the Compile
+  view, they never read the section: `AppIdentityAppBuilderContributor.GetPartyCompileView<TModel>( app, featureName )`.
+- **the root party is exposed to the plugins** (`Parties`: its App, its `Resolution`, its "Local" section, its
+  `TypeSet`), with the helpers of its components: `AddTypeSet` (a set whose parent is the set of the party),
+  `ReadCompileViews` and `AppendComponents` (a section of the host's `architecture.md`), by kind of component. The
+  contributor of a plugin takes this one in its constructor: `PartyClientAppBuilderContributor`
+  (CK.AppIdentity.PartyClient.Engine) reads the clients of the root party.
 
 ## The parties of the central configuration
 

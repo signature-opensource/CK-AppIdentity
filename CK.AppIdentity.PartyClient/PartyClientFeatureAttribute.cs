@@ -4,7 +4,7 @@ using System;
 namespace CK.AppIdentity;
 
 /// <summary>
-/// Declares a client feature (a concrete <see cref="IPartyClientFeature"/> (the <c>ClientFeature</c> base class of CK.AppIdentity.PartyClient)): its name is its key in the
+/// Declares a client feature (a concrete <see cref="IPartyClientFeature"/> (the <see cref="ClientFeature"/> base class)): its name is its key in the
 /// "Local:PartyClient:{Name}" section of its client (<c>[PartyClientFeature( "NgApp" )]</c>). A client feature is always
 /// opt-in: a client has it only when it declares it (<c>"NgApp": true</c> or its section).
 /// The engine reads it (see <c>PartyComponentInfo.FeatureName</c> of CK.AppIdentity.Engine). It is not inherited: each client feature

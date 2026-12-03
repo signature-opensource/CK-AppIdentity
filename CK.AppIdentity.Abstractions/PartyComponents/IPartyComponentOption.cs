@@ -5,7 +5,7 @@ namespace CK.AppIdentity;
 /// <summary>
 /// An option of a party component (the party component level of <see cref="IConfigurableOption{TOwner}"/>): an option of
 /// a feature driver (decorated with <see cref="PartyFeatureOptionAttribute"/>)
-/// or of a client feature (decorated with <see cref="PartyClientFeatureOptionAttribute"/>). It applies to its
+/// or of a client feature (decorated with <c>PartyClientFeatureOptionAttribute</c> of CK.AppIdentity.PartyClient). It applies to its
 /// <typeparamref name="TOwner"/> and to the owners derived from it.
 /// <para>
 /// An option is a plain class (not an auto service) that declares its data: its single public constructor receives its

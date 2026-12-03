@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The AppIdentity engine: its App builder contributor (the root party of each App) and the check of the party
+         components of each App (PartyConfigurationCheck). -->
+    <ProjectReference Include="..\CK.AppIdentity.Engine\CK.AppIdentity.Engine.csproj" />
+    <ProjectReference Include="..\CK.AppIdentity.PartyClient\CK.AppIdentity.PartyClient.csproj" />
+  </ItemGroup>
+
+</Project>

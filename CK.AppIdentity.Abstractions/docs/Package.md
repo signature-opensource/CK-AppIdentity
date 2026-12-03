@@ -10,4 +10,5 @@ and its `Tenants` (`TenantConfiguration`), keyed by their party name. The partie
 `IParty` and its specializations `IOwnedParty`, `ILocalParty`, `IRemoteParty` and `ITenantDomainParty`;
 `IApplicationIdentityService` is the local party at the root. Every party exposes an `IFileStore` (`SharedFileStore`, and
 `LocalFileStore` for local parties) and carries features (`AddFeature`, `GetFeature`, `GetRequiredFeature`). The contracts
-of the party components: `[PartyFeature]` and `[PartyClientFeature]` with their option attributes and owner kinds.
+of the party components: `IPartyComponent`, `IPartyComponentOption<TOwner>`, and `[PartyFeature]` with
+`[PartyFeatureOption]` (the client features are CK.AppIdentity.PartyClient's).

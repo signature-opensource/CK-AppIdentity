@@ -17,14 +17,30 @@ namespace CK.Setup;
 /// Its content is computed by <see cref="PartyComponentAnalysis"/> on the types of the App (the concrete party
 /// components, their requirements, their abstractions, their order, their feature names, their optionality and the
 /// sides of the asymmetric features), with the components that are members of each type set of the App (a local party,
-/// a client). The party that the configuration of the App declares is checked against them
-/// (<see cref="PartyConfigurationCheck"/>): the types drive.
+/// a client). The party that the configuration of the App declares is checked against them: the types drive. The
+/// <see cref="PartyConfigurationCheck"/> is the product of the App: the engines of the plugins check their own scopes
+/// with it (the clients, CK.AppIdentity.PartyClient.Engine).
 /// </para>
 /// </summary>
 [ReaDI]
 public sealed class PartyComponentDirectoryEngineAttributeImpl : EngineAttributeImpl<ICachedType, PartyComponentDirectoryEngineAttribute>
 {
     internal const string ConfigureServices = "void RealObjectConfigureServices( in StObjContextRoot.ServiceRegister register )";
+
+    /// <summary>
+    /// Analyzes the party components of the App and checks the party that the configuration of the App declares: the
+    /// types drive (see <see cref="PartyConfigurationCheck"/>).
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="app">The App.</param>
+    /// <returns>The check of the App, null on error.</returns>
+    [ReaDI]
+    public PartyConfigurationCheck? Check( IActivityMonitor monitor, AppGenContext app )
+    {
+        if( app.IsUnifiedPure ) return PartyConfigurationCheck.CreateEmpty();
+        var result = PartyComponentAnalysis.Analyze( monitor, app.Group.ConfiguredTypes.AllTypes );
+        return result != null ? PartyConfigurationCheck.Run( monitor, app, result ) : null;
+    }
 
     /// <summary>
     /// Emits the creation of the <see cref="PartyComponentDirectory"/> of the App (the legacy engine generates the root
@@ -34,15 +50,13 @@ public sealed class PartyComponentDirectoryEngineAttributeImpl : EngineAttribute
     /// <param name="app">The App.</param>
     /// <param name="legacy">The code that the legacy engine generated for the App.</param>
     /// <param name="models">The writer of the configuration models of the App.</param>
+    /// <param name="check">The check of the App: its party components.</param>
     [ReaDI]
-    public void Emit( IActivityMonitor monitor, AppGenContext app, LegacyAppCode legacy, ConfigurationModelCodeWriter models )
+    public void Emit( IActivityMonitor monitor, AppGenContext app, LegacyAppCode legacy, ConfigurationModelCodeWriter models, PartyConfigurationCheck check )
     {
         if( app.IsUnifiedPure ) return;
         var group = app.Group;
-        var result = PartyComponentAnalysis.Analyze( monitor, group.ConfiguredTypes.AllTypes );
-        if( result == null ) return;
-        // The types drive: the keys of the party that the App declares must name members of their type sets.
-        if( !PartyConfigurationCheck.Run( monitor, app, result ) ) return;
+        var result = check.Analysis;
         var root = legacy.RootType;
         var configure = root.FindFunction( ConfigureServices, analyzeHeader: true );
         if( configure == null )

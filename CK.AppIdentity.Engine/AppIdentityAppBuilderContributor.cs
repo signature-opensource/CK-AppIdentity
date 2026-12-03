@@ -20,150 +20,70 @@ namespace CK.Setup;
 /// "appsettings.json": the <see cref="AppIdentityConfiguration"/>), validated at build time as the run time resolves it
 /// (an invalid configuration is a build error).
 /// <list type="bullet">
-///   <item>Each local party (the root, the tenant domains) and each client declared by the root party
-///   ("Local:PartyClient:{Name}", read by its model <see cref="PartyClientConfiguration"/>) has its type set (<see cref="TypeSetConfiguration"/> of the App's BinPath): the
-///   "Types" and "ExcludedTypes" of its section ("AppIdentity:Local" for a party), compile time keys. A party's set is named after
-///   the party ("$Front"), a client's after the client ("MiniApp"). The exclusions of a party apply to its clients.</item>
-///   <item>The other keys of a client are its features ("NgApp", "Hosting"...). Its build feature ("NgApp") is handled by
-///   the contributor of its package (<see cref="DeclaredClient.SetHandled(string)"/>): a client that no contributor builds
-///   is an error.</item>
+///   <item>Each local party (the root, the tenant domains) has its type set (<see cref="TypeSetConfiguration"/> of the
+///   App's BinPath): the "Types" and "ExcludedTypes" of its "Local" section, compile time keys. A party's set is named
+///   after the party ("$Front").</item>
+///   <item>The root party of each App is exposed (<see cref="Parties"/>), with the helpers of its components (<see cref="AddTypeSet"/>,
+///   <see cref="ReadCompileViews"/>, <see cref="AppendComponents"/>): the plugins of the AppIdentity engine build on it
+///   (the clients of the root party: the contributor of CK.AppIdentity.PartyClient.Engine takes this one).</item>
 ///   <item>The model of a feature (see <see cref="PartyComponentAnalysis.TryGetModelType"/>, the feature found by its
 ///   name among the <see cref="AppConfiguration.ConfigurableTypes"/>) that has <see cref="ConfigurationLevel.Compile"/>
 ///   values is read from its section, its options reserved: its Compile view (what the build sees, see
 ///   <c>ConfigurationModelReader.TryReadCompileView</c>). Its Compile keys are burnt
 ///   (<see cref="AppConfiguration.AddCompileValue(string)"/>): the run time reads them from the generated code. The
-///   contributors receive the Compile view (<see cref="DeclaredClient.GetCompileView{TModel}(string)"/>,
-///   <see cref="GetPartyCompileView{TModel}(AppConfiguration, string)"/>) and never read the section.</item>
+///   contributors receive the Compile view (<see cref="GetPartyCompileView{TModel}(AppConfiguration, string)"/>) and
+///   never read the section.</item>
 /// </list>
 /// </summary>
 public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
 {
-    readonly List<DeclaredClient> _clients = new();
+    readonly List<DeclaredParty> _parties = new();
     // The Compile views of the models of the party features of the root party of each App, by feature name.
     readonly Dictionary<AppConfiguration, Dictionary<string, object>> _partyCompileModels = new();
 
     /// <summary>
-    /// A client declared by the root party of an App.
+    /// The root party of an App: the plugins of the AppIdentity engine build on it (the clients of the party, see
+    /// CK.AppIdentity.PartyClient.Engine).
     /// </summary>
-    public sealed class DeclaredClient
+    public sealed class DeclaredParty
     {
-        internal readonly Dictionary<string, object> _compileModels;
-        string? _buildFeature;
-
-        internal DeclaredClient( AppConfiguration app, string name, ClientConfiguration model, TypeSetConfiguration typeSet )
+        internal DeclaredParty( AppConfiguration app, AppIdentityResolution resolution, ImmutableConfigurationSection local, TypeSetConfiguration typeSet )
         {
             App = app;
-            Name = name;
-            Model = model;
-            // The owner of the slots of an entry is its own section.
-            Configuration = model.Features.Owner!;
+            Resolution = resolution;
+            Local = local;
             TypeSet = typeSet;
-            _compileModels = new Dictionary<string, object>( StringComparer.OrdinalIgnoreCase );
         }
 
         /// <summary>
-        /// Gets the Compile view of the model of a feature of this client (read from its section: its
-        /// <see cref="ConfigurationLevel.Compile"/> values, the others at their defaults): null when the client doesn't
-        /// have the feature, or when its model has no Compile value.
-        /// </summary>
-        /// <typeparam name="TModel">The model type (or one of its base types).</typeparam>
-        /// <param name="featureName">The feature name ("TypeScript").</param>
-        /// <returns>The model or null.</returns>
-        public TModel? GetCompileView<TModel>( string featureName ) where TModel : class => _compileModels.GetValueOrDefault( featureName ) as TModel;
-
-        /// <summary>
-        /// Gets whether a feature of this client enables an option: the feature is declared (true or its section) and the
-        /// option is declared in its section (true or its section), or is there by default (an opt-out option) unless it
-        /// is turned off (false). The run time selects the options
-        /// (their requirements are checked then): this is what the configuration says.
-        /// </summary>
-        /// <param name="featureName">The feature name ("NgApp").</param>
-        /// <param name="optionType">The option type (its <see cref="IPartyComponentOptionAttribute"/> gives its name and whether it is opt-out).</param>
-        /// <returns>True when the configuration enables the option.</returns>
-        public bool IsOptionEnabled( string featureName, Type optionType )
-        {
-            Throw.CheckNotNullArgument( optionType );
-            var attr = optionType.GetCustomAttributes( inherit: false ).OfType<IPartyComponentOptionAttribute>().FirstOrDefault();
-            Throw.CheckArgument( "The type must be a party component option.", attr != null );
-            if( Model.Features.TryGetSlot( featureName ) is not { } feature || IsFalse( feature ) ) return false;
-            var option = feature.TryGetSection( attr.Name );
-            if( option == null ) return attr.OptOut;
-            return !IsFalse( option );
-
-            static bool IsFalse( ImmutableConfigurationSection s ) => string.Equals( s.Value, "false", StringComparison.OrdinalIgnoreCase );
-        }
-
-        /// <summary>
-        /// Gets the App whose root party declares this client.
+        /// Gets the App.
         /// </summary>
         public AppConfiguration App { get; }
 
         /// <summary>
-        /// Gets the client name: its key in "AppIdentity:Local:PartyClient".
+        /// Gets the resolved configuration of the party: the first instance of a fleet App (its instances share their type
+        /// sets and the components of their root party).
         /// </summary>
-        public string Name { get; }
+        public AppIdentityResolution Resolution { get; }
 
         /// <summary>
-        /// Gets the model of this client: an entry of the <see cref="PartyClientConfiguration"/> of the root party.
+        /// Gets the "AppIdentity:Local" section of the App (the one of the App's section: the instances of a fleet share it).
         /// </summary>
-        public ClientConfiguration Model { get; }
+        public ImmutableConfigurationSection Local { get; }
 
         /// <summary>
-        /// Gets the section of this client ("AppIdentity:Local:PartyClient:{Name}" of the App): the owner of the slots of
-        /// its <see cref="Model"/>.
-        /// </summary>
-        public ImmutableConfigurationSection Configuration { get; }
-
-        /// <summary>
-        /// Gets the sections of the features of this client by their name (case insensitive): the slots of its
-        /// <see cref="Model"/> (the keys of its section but its type set, "Types" and "ExcludedTypes").
-        /// </summary>
-        public ConfigurationSlots Features => Model.Features;
-
-        /// <summary>
-        /// Gets the type set of this client (in the BinPath of its App): its "Types" and "ExcludedTypes", with the exclusions
-        /// of its party.
+        /// Gets the type set of the root party: the parent of the type sets of its components (its clients).
         /// </summary>
         public TypeSetConfiguration TypeSet { get; }
 
-        /// <summary>
-        /// Gets the path of this client's section relative to its <see cref="AppConfiguration.Configuration"/>: the prefix
-        /// of the compile time keys of the client (see <see cref="AppConfiguration.AddCompileKey(string)"/>).
-        /// </summary>
-        public string RelativePath => $"{PartyDeclaration.SectionName}:Local:{PartyClientConfiguration.FeatureName}:{Name}";
-
-        /// <summary>
-        /// Gets the name of the build feature of this client, once a contributor handled it.
-        /// </summary>
-        public string? BuildFeature => _buildFeature;
-
-        /// <summary>
-        /// Gets whether a contributor handled this client (its build feature).
-        /// </summary>
-        public bool IsHandled => _buildFeature != null;
-
-        /// <summary>
-        /// Called by the contributor that builds this client with its build feature ("NgApp" for instance). A client has
-        /// one build feature: a second one is an error.
-        /// </summary>
-        /// <param name="buildFeature">The build feature.</param>
-        /// <returns>True on success, false if another build feature handled this client.</returns>
-        public bool SetHandled( string buildFeature )
-        {
-            Throw.CheckNotNullOrWhiteSpaceArgument( buildFeature );
-            if( _buildFeature != null && !StringComparer.OrdinalIgnoreCase.Equals( _buildFeature, buildFeature ) ) return false;
-            _buildFeature = buildFeature;
-            return true;
-        }
-
         /// <inheritdoc />
-        public override string ToString() => $"client '{Name}' of {App}";
+        public override string ToString() => $"party '{Resolution.Names.PartyName}' of {App}";
     }
 
     /// <summary>
-    /// Gets the clients declared by the root party of each App.
+    /// Gets the root party of each App that is a party.
     /// </summary>
-    public IReadOnlyList<DeclaredClient> Clients => _clients;
+    public IReadOnlyList<DeclaredParty> Parties => _parties;
 
     /// <summary>
     /// Gets the Compile view of the model of a party feature of the root party of an App (read from its
@@ -529,87 +449,64 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             // The Compile views of the models of the party features of the root party.
             {
                 var models = new Dictionary<string, object>( StringComparer.OrdinalIgnoreCase );
-                ReadCompileModels( monitor, a, local, isClient: false, models, ref success );
+                success &= ReadCompileViews( monitor, a, local, typeof( IApplicationIdentityFeatureDriver ), models );
                 if( models.Count > 0 ) _partyCompileModels[a] = models;
             }
-            // The clients of the root party: read by their model, as the run time reads them (the instances of a fleet
-            // share them: read on the App's section).
-            if( !PartyDeclaration.TryReadClients( monitor, local, out var clients ) )
-            {
-                success = false;
-            }
-            else if( clients != null && root != null )
-            {
-                foreach( var (name, model) in clients.Clients )
-                {
-                    var c = model.Features.Owner!;
-                    var set = CreateTypeSet( monitor, a, name, c, root, ref success );
-                    if( set != null )
-                    {
-                        var client = new DeclaredClient( a, name, model, set );
-                        ReadCompileModels( monitor, a, c, isClient: true, client._compileModels, ref success );
-                        _clients.Add( client );
-                    }
-                    // A client is the anchor of the restrictions of the client features and their options.
-                    a.DeclareSectionKinds( RelativePath( a, c ), ["Client"] );
-                }
-            }
+            // The plugins build on the root party (the instances of a fleet share it: read on the App's section).
+            if( root != null ) _parties.Add( new DeclaredParty( a, configuration, local, root ) );
             AddArchitecture( a, configuration, local );
         }
         return success;
     }
 
-    // The sections of the "architecture.md" of the host: the party (its remotes and tenants, its configured features, their
-    // options and compile time choices), then each of its clients (its type set, its features).
+    // The section of the "architecture.md" of the host: the party (its remotes and tenants, its configured features, their
+    // options and compile time choices). The plugins add theirs (the clients of the party).
     void AddArchitecture( AppConfiguration a, AppIdentityResolution c, ImmutableConfigurationSection local )
     {
         var b = new System.Text.StringBuilder();
         b.Append( "- Full name: `" ).Append( c.Names.FullName ).Append( '`' ).Append( '\n' );
         if( c.Remotes.Count > 0 ) b.Append( "- Remotes: " ).Append( string.Join( ", ", c.Remotes.Select( r => $"`{r.Names.PartyName}`" ) ) ).Append( '\n' );
         if( c.Tenants.Count > 0 ) b.Append( "- Tenant domains: " ).Append( string.Join( ", ", c.Tenants.Select( t => $"`{t.Names.FullName}`" ) ) ).Append( '\n' );
-        AppendComponents( b, a, local, isClient: false, _partyCompileModels.GetValueOrDefault( a ) );
+        AppendComponents( b, a, local, typeof( IApplicationIdentityFeatureDriver ), "Feature", _partyCompileModels.GetValueOrDefault( a ) );
         a.AddArchitecture( $"The party '{c.Names.PartyName}'", b.ToString() );
-        foreach( var client in _clients.Where( x => x.App == a ) )
-        {
-            b.Clear();
-            foreach( var key in TypeSetConfiguration.Keys )
-            {
-                if( client.Configuration.TryGetSection( key ) is not { } list ) continue;
-                var items = list.Value != null ? [list.Value] : list.GetChildren().Select( i => i.Value ).Where( v => v != null ).ToList();
-                b.Append( "- " ).Append( key ).Append( ": " ).Append( items.Count == 0 ? "*(none)*" : string.Join( ", ", items.Select( i => $"`{i}`" ) ) ).Append( '\n' );
-            }
-            AppendComponents( b, a, client.Configuration, isClient: true, client._compileModels );
-            a.AddArchitecture( $"The client '{client.Name}' of '{c.Names.PartyName}'", b.ToString() );
-        }
+    }
 
-        // The configured features of a section: their package, their enabled options, the Compile view of their model (its
-        // values, the defaults marked).
-        static void AppendComponents( System.Text.StringBuilder b,
-                                      AppConfiguration a,
-                                      ImmutableConfigurationSection section,
-                                      bool isClient,
-                                      IReadOnlyDictionary<string, object>? models )
+    /// <summary>
+    /// Appends the configured components of a section to a section of the "architecture.md" of the host: their package,
+    /// their enabled options, the Compile view of their model (its values, the defaults marked).
+    /// </summary>
+    /// <param name="b">The text of the architecture section.</param>
+    /// <param name="a">The App.</param>
+    /// <param name="section">The section of the components (a party's "Local", a client's section).</param>
+    /// <param name="componentKind">The kind of the components (<see cref="IApplicationIdentityFeatureDriver"/>, the interface of the client features).</param>
+    /// <param name="heading">The heading of a component ("Feature", "Client feature").</param>
+    /// <param name="models">The Compile views of the models of the components (see <see cref="ReadCompileViews"/>).</param>
+    public static void AppendComponents( System.Text.StringBuilder b,
+                                         AppConfiguration a,
+                                         ImmutableConfigurationSection section,
+                                         Type componentKind,
+                                         string heading,
+                                         IReadOnlyDictionary<string, object>? models )
+    {
+        foreach( var k in section.GetChildren() )
         {
-            foreach( var k in section.GetChildren() )
+            if( TypeSetConfiguration.Keys.Contains( k.Key ) ) continue;
+            var t = FindComponent( a.ConfigurableTypes, k.Key, componentKind );
+            if( t == null ) continue;
+            b.Append( '\n' ).Append( "### " ).Append( heading ).Append( " `" ).Append( k.Key ).Append( '`' ).Append( '\n' ).Append( '\n' );
+            b.Append( "Package: `" ).Append( t.Assembly.GetName().Name ).Append( '`' );
+            if( k.Value != null && bool.TryParse( k.Value, out var on ) && !on )
             {
-                if( TypeSetConfiguration.Keys.Contains( k.Key ) ) continue;
-                var t = FindComponent( a.ConfigurableTypes, k.Key, isClient );
-                if( t == null ) continue;
-                b.Append( '\n' ).Append( "### " ).Append( isClient ? "Client feature" : "Feature" ).Append( " `" ).Append( k.Key ).Append( '`' ).Append( '\n' ).Append( '\n' );
-                b.Append( "Package: `" ).Append( t.Assembly.GetName().Name ).Append( '`' );
-                if( k.Value != null && bool.TryParse( k.Value, out var on ) && !on )
-                {
-                    b.Append( " (turned off)" ).Append( '\n' );
-                    continue;
-                }
-                b.Append( '\n' );
-                var options = OptionNames( a.ConfigurableTypes, t ).Where( o => k.TryGetSection( o ) is { } os && !string.Equals( os.Value, "false", StringComparison.OrdinalIgnoreCase ) ).ToList();
-                if( options.Count > 0 ) b.Append( '\n' ).Append( "Options: " ).Append( string.Join( ", ", options.Select( o => $"`{o}`" ) ) ).Append( '\n' );
-                if( models != null && models.TryGetValue( k.Key, out var model ) && ConfigurationModelDescription.TryGet( model.GetType(), out var description, out _ ) )
-                {
-                    b.Append( '\n' ).Append( "Build time:" ).Append( '\n' ).Append( '\n' );
-                    ConfigurationModelMarkdown.AppendTable( b, description, model, k.Value == null ? k.GetChildren().Select( c => c.Key ) : [], compileView: true );
-                }
+                b.Append( " (turned off)" ).Append( '\n' );
+                continue;
+            }
+            b.Append( '\n' );
+            var options = OptionNames( a.ConfigurableTypes, t ).Where( o => k.TryGetSection( o ) is { } os && !string.Equals( os.Value, "false", StringComparison.OrdinalIgnoreCase ) ).ToList();
+            if( options.Count > 0 ) b.Append( '\n' ).Append( "Options: " ).Append( string.Join( ", ", options.Select( o => $"`{o}`" ) ) ).Append( '\n' );
+            if( models != null && models.TryGetValue( k.Key, out var model ) && ConfigurationModelDescription.TryGet( model.GetType(), out var description, out _ ) )
+            {
+                b.Append( '\n' ).Append( "Build time:" ).Append( '\n' ).Append( '\n' );
+                ConfigurationModelMarkdown.AppendTable( b, description, model, k.Value == null ? k.GetChildren().Select( c => c.Key ) : [], compileView: true );
             }
         }
     }
@@ -731,8 +628,28 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         return s["FullName"]?.Split( '/' ).FirstOrDefault( part => part.StartsWith( '$' ) );
     }
 
-    // The type set of a local party (its "Local" section) or of a client (its section, the set of its party as parent):
-    // added to the BinPath of the App; its keys are compile time keys.
+    /// <summary>
+    /// Adds the type set of a component of a party (a client: its section, the set of its party as parent) to the BinPath of
+    /// the App; its keys are compile time keys. The name of a set is unique in the App.
+    /// </summary>
+    /// <param name="monitor">The monitor that receives the errors.</param>
+    /// <param name="a">The App.</param>
+    /// <param name="name">The name of the set (a client name).</param>
+    /// <param name="section">The section that holds the "Types" and "ExcludedTypes".</param>
+    /// <param name="parent">The type set of the party (see <see cref="DeclaredParty.TypeSet"/>).</param>
+    /// <returns>The set, null on error.</returns>
+    public static TypeSetConfiguration? AddTypeSet( IActivityMonitor monitor,
+                                                    AppConfiguration a,
+                                                    string name,
+                                                    ImmutableConfigurationSection section,
+                                                    TypeSetConfiguration? parent )
+    {
+        bool success = true;
+        return CreateTypeSet( monitor, a, name, section, parent, ref success );
+    }
+
+    // The type set of a local party (its "Local" section) or of a component of a party: added to the BinPath of the App;
+    // its keys are compile time keys.
     static TypeSetConfiguration? CreateTypeSet( IActivityMonitor monitor,
                                                 AppConfiguration a,
                                                 string name,
@@ -760,27 +677,43 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         return set;
     }
 
-    static string RelativePath( AppConfiguration a, ImmutableConfigurationSection s )
+    /// <summary>
+    /// Gets the path of a section of an App relative to its <see cref="AppConfiguration.Configuration"/>: the prefix of the
+    /// compile time keys (see <see cref="AppConfiguration.AddCompileKey(string)"/>), the path of an anchor (see
+    /// <see cref="AppConfiguration.DeclareSectionKinds"/>).
+    /// </summary>
+    /// <param name="a">The App.</param>
+    /// <param name="s">A section of the App.</param>
+    /// <returns>The relative path.</returns>
+    public static string RelativePath( AppConfiguration a, ImmutableConfigurationSection s )
     {
         var prefix = a.Configuration.Path + ":";
         return s.Path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) ? s.Path[prefix.Length..] : s.Path;
     }
 
-    // Reads the Compile views of the models of the features declared in a section (a client's section for the client
-    // features, a party's "Local" for the party features): the feature is found by its name among the configurable types
-    // of the App, a model without Compile value is skipped. Its options are reserved; its Compile keys are burnt, and the
-    // section of the feature stays declared in the projection (written true when all its keys are burnt).
-    static void ReadCompileModels( IActivityMonitor monitor,
-                                   AppConfiguration a,
-                                   ImmutableConfigurationSection section,
-                                   bool isClient,
-                                   Dictionary<string, object> models,
-                                   ref bool success )
+    /// <summary>
+    /// Reads the Compile views of the models of the components declared in a section (a party's "Local" for the party
+    /// features, a client's section for the client features): the component is found by its name among the configurable
+    /// types of the App, a model without Compile value is skipped. Its options are reserved; its Compile keys are burnt,
+    /// and the section of the component stays declared in the projection (written true when all its keys are burnt).
+    /// </summary>
+    /// <param name="monitor">The monitor that receives the errors.</param>
+    /// <param name="a">The App.</param>
+    /// <param name="section">The section of the components.</param>
+    /// <param name="componentKind">The kind of the components (<see cref="IApplicationIdentityFeatureDriver"/>, the interface of the client features).</param>
+    /// <param name="models">Collects the Compile views by component name.</param>
+    /// <returns>True on success, false on error.</returns>
+    public static bool ReadCompileViews( IActivityMonitor monitor,
+                                         AppConfiguration a,
+                                         ImmutableConfigurationSection section,
+                                         Type componentKind,
+                                         Dictionary<string, object> models )
     {
+        bool success = true;
         foreach( var k in section.GetChildren() )
         {
             if( TypeSetConfiguration.Keys.Contains( k.Key ) ) continue;
-            var t = FindComponent( a.ConfigurableTypes, k.Key, isClient );
+            var t = FindComponent( a.ConfigurableTypes, k.Key, componentKind );
             if( t == null ) continue;
             if( !PartyComponentAnalysis.TryGetModelType( monitor, t, out var modelType ) )
             {
@@ -823,6 +756,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             if( k.Value == null ) BurnCompileValues( a, description, k );
             a.AddDeclarationKey( RelativePath( a, k ) );
         }
+        return success;
 
         // The Compile keys written in the section (a nested model is entered for its own Compile keys).
         static void BurnCompileValues( AppConfiguration a, ConfigurationModelDescription d, ImmutableConfigurationSection s )
@@ -843,12 +777,12 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         }
     }
 
-    // A client feature (a party component that is not a feature driver) or a feature driver, by its configuration name.
-    static Type? FindComponent( IReadOnlyCollection<Type> types, string name, bool isClient )
+    // A party component of a kind (a feature driver, a client feature), by its configuration name.
+    static Type? FindComponent( IReadOnlyCollection<Type> types, string name, Type componentKind )
             => types.FirstOrDefault( t => t.IsClass
                                           && !t.IsAbstract
                                           && typeof( IPartyComponent ).IsAssignableFrom( t )
-                                          && typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) != isClient
+                                          && componentKind.IsAssignableFrom( t )
                                           && string.Equals( t.GetCustomAttributes( inherit: false ).OfType<IConfigurableTypeAttribute>().FirstOrDefault()?.Name,
                                                             name,
                                                             StringComparison.OrdinalIgnoreCase ) );
@@ -891,22 +825,23 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
 
     /// <summary>
     /// Gets the section kinds that this contributor declares (see <see cref="DeclareSectionKinds"/>): "Party" and "Local"
-    /// (a local party: the root's or a tenant's), "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate",
-    /// "OpenedRemoteTemplate" and "Client" (the clients of the root party).
+    /// (a local party: the root's or a tenant's), "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate" and
+    /// "OpenedRemoteTemplate".
     /// </summary>
     public IEnumerable<string> SectionKinds => _sectionKinds;
 
-    static readonly string[] _sectionKinds = ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate", "Client"];
+    static readonly string[] _sectionKinds = ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate"];
 
     /// <summary>
-    /// Resolves the configuration model of a party component (see <see cref="PartyComponentAnalysis.TryGetModelType"/>)
-    /// and the section kind where it is read, the kind of the slots that its attribute declares
-    /// (<see cref="IConfigurableTypeAttribute.ParentSectionKind"/>): a symmetric feature in every "Party", the Local side of an
-    /// asymmetric feature and a LocalOnly feature in the "Local" parties, the Remote side in the "Remote" ones, a client
-    /// feature in the "Client" anchors, an option where its owner is. The builder declares its secrets and its values per deployment there.
+    /// Resolves the configuration model of a feature driver or of one of its options (see
+    /// <see cref="PartyComponentAnalysis.TryGetModelType"/>) and the section kind where it is read, the kind of the slots
+    /// that its attribute declares (<see cref="IConfigurableTypeAttribute.ParentSectionKind"/>): a symmetric feature in
+    /// every "Party", the Local side of an asymmetric feature and a LocalOnly feature in the "Local" parties, the Remote
+    /// side in the "Remote" ones, an option where its owner is. The builder declares its secrets and its values per
+    /// deployment there. The other party components are the plugins' (the client features).
     /// </summary>
     /// <param name="configurableType">The configurable type.</param>
-    /// <returns>The model and the kind of its anchors, null for a type without model or that is not a party component.</returns>
+    /// <returns>The model and the kind of its anchors, null for a type without model or that is not a feature driver or one of its options.</returns>
     public (Type Model, string Kind)? ResolveModel( Type configurableType )
     {
         var kind = KindOf( configurableType );
@@ -935,23 +870,9 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                          .Select( i => i.GetGenericArguments()[0] )
                          .FirstOrDefault();
             if( owner != null ) return KindOf( owner );
-            if( !typeof( IPartyComponent ).IsAssignableFrom( t ) ) return null;
-            // The kind of the slots that its attribute declares ([PartyFeature], [PartyClientFeature]). A base driver
-            // without attribute: every party.
-            return t.GetCustomAttributes( inherit: false ).OfType<IConfigurableTypeAttribute>().FirstOrDefault()?.ParentSectionKind
-                   ?? (typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) ? "Party" : "Client");
+            if( !typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) ) return null;
+            // The kind of the slots that its attribute declares ([PartyFeature]). A base driver without attribute: every party.
+            return t.GetCustomAttributes( inherit: false ).OfType<IConfigurableTypeAttribute>().FirstOrDefault()?.ParentSectionKind ?? "Party";
         }
-    }
-
-    /// <inheritdoc />
-    public bool OnContributed( IActivityMonitor monitor, AppBuilderContext context )
-    {
-        bool success = true;
-        foreach( var c in _clients.Where( c => !c.IsHandled ) )
-        {
-            monitor.Error( $"No package builds the {c}: its build feature ('NgApp' for an Angular application, \"NgApp\": true without configuration: an empty object is no declaration) is missing, or its package is not referenced by the builder." );
-            success = false;
-        }
-        return success;
     }
 }

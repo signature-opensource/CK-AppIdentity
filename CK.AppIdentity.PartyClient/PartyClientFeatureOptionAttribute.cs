@@ -6,7 +6,7 @@ namespace CK.AppIdentity;
 
 /// <summary>
 /// Decorates an option of a client feature: an <see cref="IPartyComponentOption{TOwner}"/> whose owner is a
-/// <see cref="IPartyClientFeature"/> (the <c>ClientFeature</c> base class of CK.AppIdentity.PartyClient). Its name is its key in the section of the client feature.
+/// <see cref="IPartyClientFeature"/> (the <see cref="ClientFeature"/> base class). Its name is its key in the section of the client feature.
 /// An option is opt-in unless it says <see cref="OptOut"/> (<c>[PartyClientFeatureOption( "StaticFiles", OptOut = true )]</c>).
 /// </summary>
 [AttributeUsage( AttributeTargets.Class, AllowMultiple = false, Inherited = false )]
@@ -37,7 +37,7 @@ public sealed class PartyClientFeatureOptionAttribute : Attribute, IPartyCompone
     public string? CallerFilePath { get; }
 
     /// <summary>
-    /// Gets <see cref="IPartyClientFeature"/> (the <c>ClientFeature</c> base class of CK.AppIdentity.PartyClient).
+    /// Gets <see cref="IPartyClientFeature"/> (the <see cref="ClientFeature"/> base class).
     /// </summary>
     public Type OwnerKind => typeof( IPartyClientFeature );
 }

@@ -30,6 +30,7 @@ namespace CK.AppIdentity;
 /// </list>
 /// </summary>
 [PartyFeature( PartyClientConfiguration.FeatureName, OptOut = true, LocalOnly = true )]
+[PartyClientEngine]
 public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<PartyClientConfiguration>
 {
     readonly Dictionary<string, IClientFeatureDriver> _drivers;

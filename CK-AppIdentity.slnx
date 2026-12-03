@@ -18,6 +18,7 @@
   </Folder>
   <Project Path="CK.AppIdentity.Abstractions/CK.AppIdentity.Abstractions.csproj" />
   <Project Path="CK.AppIdentity.PartyClient/CK.AppIdentity.PartyClient.csproj" />
+  <Project Path="CK.AppIdentity.PartyClient.Engine/CK.AppIdentity.PartyClient.Engine.csproj" />
   <Project Path="CK.AppIdentity.Engine/CK.AppIdentity.Engine.csproj" />
   <Project Path="CK.AppIdentity.Configuration/CK.AppIdentity.Configuration.csproj" />
   <Project Path="CK.AppIdentity.Hosting/CK.AppIdentity.Hosting.csproj" />

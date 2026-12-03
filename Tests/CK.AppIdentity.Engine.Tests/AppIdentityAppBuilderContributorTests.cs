@@ -19,6 +19,14 @@ public class AppIdentityAppBuilderContributorTests
         return new AppBuilderContext( engine, [app] );
     }
 
+    // Runs the contributor of the parties then the one of the clients, as the builder does.
+    static bool Contribute( AppBuilderContext context, out PartyClientAppBuilderContributor clients )
+    {
+        var parties = new AppIdentityAppBuilderContributor();
+        clients = new PartyClientAppBuilderContributor( parties );
+        return parties.Contribute( TestHelper.Monitor, context ) & clients.Contribute( TestHelper.Monitor, context );
+    }
+
     const string FakeType = "CK.AppIdentity.Engine.Tests.Fake.FakeClientFeature, CK.AppIdentity.Engine.Tests";
     const string OtherType = "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests";
 
@@ -34,8 +42,7 @@ public class AppIdentityAppBuilderContributorTests
             }
             """ );
         context.Apps[0].ConfigurableTypes = [typeof( Fake.BuildClientFeature ), typeof( Fake.ServeClientFeature ), typeof( Fake.WindowOption )];
-        var c = new AppIdentityAppBuilderContributor();
-        c.Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
+        Contribute( context, out var c ).ShouldBeTrue();
         var app = c.Clients.ShouldHaveSingleItem();
         app.GetCompileView<Fake.BuildConfiguration>( "Build" ).ShouldNotBeNull().Port.ShouldBe( 3000 );
         app.GetCompileView<Fake.BuildConfiguration>( "Serve" ).ShouldBeNull( "Serve has no model." );
@@ -61,7 +68,7 @@ public class AppIdentityAppBuilderContributorTests
         context.Apps[0].ConfigurableTypes = [typeof( Fake.BuildClientFeature ), typeof( Fake.WindowOption )];
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
-            new AppIdentityAppBuilderContributor().Contribute( TestHelper.Monitor, context ).ShouldBeFalse();
+            Contribute( context, out _ ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( "Nope" ) );
         }
     }
@@ -84,8 +91,7 @@ public class AppIdentityAppBuilderContributorTests
               }
             }
             """ );
-        var c = new AppIdentityAppBuilderContributor();
-        c.Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
+        Contribute( context, out var c ).ShouldBeTrue();
         c.Clients.Select( x => x.Name ).ShouldBe( ["App", "Tool"] );
         c.Clients[0].Features.Keys.ShouldBe( ["NgApp", "Hosting"], ignoreOrder: true );
         c.Clients[1].Features.Keys.ShouldBe( ["Native"] );
@@ -171,11 +177,16 @@ public class AppIdentityAppBuilderContributorTests
     public void the_kinds_of_the_anchors_are_declared_and_the_models_are_resolved_with_their_kind()
     {
         var c = new AppIdentityAppBuilderContributor();
+        var clients = new PartyClientAppBuilderContributor( c );
         // All of them, even the ones that an App may not have: a restriction that names another kind is an error.
-        c.SectionKinds.ShouldBe( ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate", "Client"], ignoreOrder: true );
-        // A client feature and its option are read in the clients.
-        c.ResolveModel( typeof( Fake.BuildClientFeature ) ).ShouldBe( (typeof( Fake.BuildConfiguration ), "Client") );
-        c.ResolveModel( typeof( Fake.WindowOption ) ).ShouldBe( (typeof( Fake.WindowOptionConfiguration ), "Client") );
+        c.SectionKinds.ShouldBe( ["Party", "Local", "TenantDomain", "TenantTemplate", "Remote", "RemoteTemplate", "OpenedRemoteTemplate"], ignoreOrder: true );
+        clients.SectionKinds.ShouldBe( ["Client"] );
+        // A client feature and its option are read in the clients: the contributor of the clients resolves them.
+        clients.ResolveModel( typeof( Fake.BuildClientFeature ) ).ShouldBe( (typeof( Fake.BuildConfiguration ), "Client") );
+        clients.ResolveModel( typeof( Fake.WindowOption ) ).ShouldBe( (typeof( Fake.WindowOptionConfiguration ), "Client") );
+        c.ResolveModel( typeof( Fake.BuildClientFeature ) ).ShouldBeNull();
+        c.ResolveModel( typeof( Fake.WindowOption ) ).ShouldBeNull();
+        clients.ResolveModel( typeof( Fake.MainOption ) ).ShouldBeNull();
         // An option of a symmetric feature is read in every party, as its feature.
         c.ResolveModel( typeof( Fake.MainOption ) ).ShouldBe( (typeof( Fake.MainOptionConfiguration ), "Party") );
         c.ResolveModel( typeof( Modeled.ModeledFeatureDriver ) ).ShouldBe( (typeof( Modeled.ModeledFeatureConfiguration ), "Party") );
@@ -218,7 +229,7 @@ public class AppIdentityAppBuilderContributorTests
         var context = CreateContext( json );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
-            new AppIdentityAppBuilderContributor().Contribute( TestHelper.Monitor, context ).ShouldBeFalse();
+            Contribute( context, out _ ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( expected ), $"Expected: {expected}" );
         }
     }
@@ -233,7 +244,7 @@ public class AppIdentityAppBuilderContributorTests
         var context = CreateContext( json );
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
-            new AppIdentityAppBuilderContributor().Contribute( TestHelper.Monitor, context ).ShouldBeFalse();
+            Contribute( context, out _ ).ShouldBeFalse();
             texts.ShouldContain( t => t.Contains( expected ), $"Expected: {expected}" );
         }
     }
@@ -243,8 +254,7 @@ public class AppIdentityAppBuilderContributorTests
     {
         // "PartyClient" is opt-out: false makes a party without clients.
         var context = CreateContext( """{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "PartyClient": false } } }""" );
-        var c = new AppIdentityAppBuilderContributor();
-        c.Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
+        Contribute( context, out var c ).ShouldBeTrue();
         c.Clients.ShouldBeEmpty();
     }
 
@@ -253,8 +263,7 @@ public class AppIdentityAppBuilderContributorTests
     {
         // The keys of a party directly in the App are not a party anymore.
         var context = CreateContext( """{ "FullName": "Sample/$Front", "Logging": {} }""" );
-        var c = new AppIdentityAppBuilderContributor();
-        c.Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
+        Contribute( context, out var c ).ShouldBeTrue();
         c.Clients.ShouldBeEmpty();
         context.Apps[0].InitSections.ShouldBeEmpty();
         context.Apps[0].Anchors.ShouldBeEmpty();

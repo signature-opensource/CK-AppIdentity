@@ -14,13 +14,13 @@ A client is to its features what a party is to its features: [`PartyClient`](Par
 - **A package brings a client feature:** a class that specializes [`ClientFeature`](ClientFeature.cs), and its driver, a
   [`ClientFeatureDriver<T>`](IClientFeatureDriver.cs) (an `[IsMultiple]` auto service) that creates the feature of a
   client from its configuration. A client feature declares its name:
-  `[PartyClientFeature( "NgApp" )]` ([`PartyClientFeatureAttribute`](../CK.AppIdentity.Abstractions/PartyComponents/PartyClientFeatureAttribute.cs),
+  `[PartyClientFeature( "NgApp" )]` ([`PartyClientFeatureAttribute`](PartyClientFeatureAttribute.cs),
   not inherited: each concrete client feature declares its own). The engine reads it into the `PartyComponentDirectory`
   (`ClientFeature.Name`); the names are unique among the client features. A client feature is always opt-in: a client
   has it when it declares it (`true` or its section); a redundant `false` is a warning.
 - **A party declares its clients**, in its "Local:PartyClient" section: only the configuration says which party has which
-  client. The feature's model, `PartyClientConfiguration` (in CK.AppIdentity.Configuration: the engine reads it at build
-  time), is the dictionary of the clients (its entries, see
+  client. The feature's model, [`PartyClientConfiguration`](PartyClientConfiguration.cs) (its engine reads it at build
+  time, see [CK.AppIdentity.PartyClient.Engine](../CK.AppIdentity.PartyClient.Engine/README.md)), is the dictionary of the clients (its entries, see
   `[ConfigurationEntries]`); a client is a `ClientConfiguration`: its type set ("Types", "ExcludedTypes") and its
   features, the slots of kind "Client" (their section is their configuration):
 
@@ -87,14 +87,14 @@ before the driver is called.
 **No model, no configuration:** a feature without model (its driver specializes `ClientFeatureDriver<T>`) has no key of
 its own: its section has only its options, any other key is an error. A driver never checks its keys.
 
-**The `[Compile]` values** of a model are read by the build (its Compile view, see CK.AppIdentity.Engine) and burnt:
+**The `[Compile]` values** of a model are read by the build (its Compile view, see CK.AppIdentity.PartyClient.Engine) and burnt:
 they are never in the host's `appsettings.json` (the build describes them in the host's `architecture.md`), the model
 gets them from the generated code.
 
 ## The options of a client feature
 
 A package can add an option to a client feature: a class decorated with `[PartyClientFeatureOption( "Name" )]` (opt-in, or `OptOut = true`)
-([`PartyClientFeatureOptionAttribute`](../CK.AppIdentity.Abstractions/PartyComponents/PartyClientFeatureOptionAttribute.cs)) that implements `IPartyComponentOption<TFeature>`. It
+([`PartyClientFeatureOptionAttribute`](PartyClientFeatureOptionAttribute.cs)) that implements `IPartyComponentOption<TFeature>`. It
 applies to `TFeature` and to the features derived from it. See
 [the options of the party components](../CK.AppIdentity/PartyComponentOptions/README.md).
 
@@ -124,7 +124,7 @@ client that its party doesn't serve (no request path) is not announced.
 ## The facts of a client
 
 A type that a client is built from states facts about it with
-[`[PartyClientFact( key, value )]`](../CK.AppIdentity.Abstractions/PartyComponents/PartyClientFactAttribute.cs) (repeatable, not inherited, the value is optional): a
+[`[PartyClientFact( key, value )]`](PartyClientFactAttribute.cs) (repeatable, not inherited, the value is optional): a
 TypeScript package that is an approval page states `[PartyClientFact( "Enlistment", "app-identity/enlist" )]` (the path of
 the page), an administration application `[PartyClientFact( "Admin" )]`. The engine that builds a client unions the facts
 of the types the client is built from, once per build (the TypeScript engine does it for the client applications, from
