@@ -1,30 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
-    <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
-        <IsPackable>true</IsPackable>
-        <Nullable>enable</Nullable>
-        <RootNamespace>CK.AppIdentity</RootNamespace>
-    </PropertyGroup>
-
-    <ItemGroup>
-        <PackageReference Include="CK.Abstractions" Version="33.0.0-0.uc.4.ci.7" />
-        <PackageReference Include="CK.Configuration" Version="3.0.0-0.uc.2.ci.28" />
-        <!-- The configuration models: the slots, the anchored readings with the "Defaults". -->
-        <PackageReference Include="CK.ConfigurationReader" Version="0.0.0-0.uc.2.ci.73" />
-        <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
-    </ItemGroup>
-
-    <ItemGroup>
-        <InternalsVisibleTo Include="CK.AppIdentity" />
-        <InternalsVisibleTo Include="CK.AppIdentity.Abstractions" />
-        <InternalsVisibleTo Include="CK.AppIdentity.Tests" />
-        <InternalsVisibleTo Include="CK.AppIdentity.PartyClient" />
-        <InternalsVisibleTo Include="CK.AppIdentity.PartyClient.Tests" />
-        <InternalsVisibleTo Include="CK.AppIdentity.Engine" />
-        <InternalsVisibleTo Include="CK.AppIdentity.Engine.Tests" />
-        <InternalsVisibleTo Include="CK.AppIdentity.Hosting" />
-        <InternalsVisibleTo Include="CK.Testing.AppIdentity" />
-    </ItemGroup>
-
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Tombstone: no assembly, no dependencies. -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- NU5128: the package has no lib/ folder, on purpose. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <Description>Deprecated: replaced by CK.AppIdentity.Abstractions.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="MSBuild/CK.AppIdentity.Configuration.targets">
+      <Pack>true</Pack>
+      <PackagePath>buildTransitive\CK.AppIdentity.Configuration.targets</PackagePath>
+    </Content>
+  </ItemGroup>
 </Project>

@@ -13,6 +13,7 @@ objects, designed to minimize the configuration mess.
 | [CK.AppIdentity.Engine](CK.AppIdentity.Engine/README.md) | The engine: generates the ordered options of the party components (`PartyComponentOptionDirectory`). | [![nuget](https://img.shields.io/nuget/v/CK.AppIdentity.Engine.svg?label=CK.AppIdentity.Engine)](https://www.nuget.org/packages/CK.AppIdentity.Engine/) |
 | [CK.AppIdentity.PartyClient](CK.AppIdentity.PartyClient/README.md) | The "PartyClient" feature: the clients of a party, built by packages and declared in its configuration. | [![nuget](https://img.shields.io/nuget/v/CK.AppIdentity.PartyClient.svg?label=CK.AppIdentity.PartyClient)](https://www.nuget.org/packages/CK.AppIdentity.PartyClient/) |
 | [CK.Testing.AppIdentity](CK.Testing.AppIdentity/README.md) | Assembles an `ApplicationIdentityService` without the engine, for the tests of the run time: its `PartyComponentDirectory` is computed by the engine's own analysis. | [![nuget](https://img.shields.io/nuget/v/CK.Testing.AppIdentity.svg?label=CK.Testing.AppIdentity)](https://www.nuget.org/packages/CK.Testing.AppIdentity/) |
+| [CK.AppIdentity.Configuration](CK.AppIdentity.Configuration/README.md) | **Deprecated**: merged into CK.AppIdentity.Abstractions. | |
 
 ## Testing on Unix
 
