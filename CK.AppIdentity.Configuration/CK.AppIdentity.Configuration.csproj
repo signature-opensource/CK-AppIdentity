@@ -8,10 +8,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="CK.Abstractions" Version="33.0.0-0.uc.4.ci.4" />
-        <PackageReference Include="CK.Configuration" Version="3.0.0-0.uc.2" />
+        <PackageReference Include="CK.Abstractions" Version="33.0.0-0.uc.4.ci.5" />
+        <PackageReference Include="CK.Configuration" Version="3.0.0-0.uc.2.ci.28" />
         <!-- The configuration models: the slots, the anchored readings with the "Defaults". -->
-        <PackageReference Include="CK.ConfigurationModel" Version="0.0.0-0.uc.2.ci.63" />
+        <PackageReference Include="CK.ConfigurationModel" Version="0.0.0-0.uc.2.ci.67" />
         <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
     </ItemGroup>
 
