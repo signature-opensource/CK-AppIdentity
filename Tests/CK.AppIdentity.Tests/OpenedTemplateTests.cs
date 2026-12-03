@@ -28,7 +28,7 @@ public class OpenedTemplateTests
         builder.Configuration.Sources.Add( new Microsoft.Extensions.Configuration.ChainedConfigurationSource { Configuration = config } );
         builder.Services.AddSingleton<ApplicationIdentityService>();
         builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
-        return builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration().CKBuild();
+        return builder.AddAppIdentityConfigurationForTests().CKBuild();
     }
 
     static void Pin( IRemoteParty remote ) => File.WriteAllText( remote.SharedFileStore.FolderPath.AppendPart( "Identity.0.trust" ), "pinned" );

@@ -1,7 +1,7 @@
 <Project>
 
   <!--
-    The "#Dev" folder of a development solution (see the README of CK.AppIdentity.Hosting): the folder of its development
+    The "#Dev" folder of a development solution (see the README of CK.AppIdentity): the folder of its development
     data, at the root of its git working folder, ignored by git (its ".gitignore" is "*").
     The build of each party (a project whose CKAppIdentityParty is true: the CK.AppHost package sets it in the host
     project that references it) creates it, writes its manifest "#Dev/Parties/<Project>.json" and copies the scripts of

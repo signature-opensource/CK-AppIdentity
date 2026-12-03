@@ -36,7 +36,7 @@ public class FeatureBuilderInitializationTests
         builder.Services.AddSingleton<ApplicationIdentityService>();
         builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
 
-        using var app = builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration()
+        using var app = builder.AddAppIdentityConfigurationForTests()
                                .CKBuild();
 
         await app.StartAsync();
@@ -215,7 +215,7 @@ public class FeatureBuilderInitializationTests
         }
         builder.Services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( builderTypes ) );
 
-        using var app = builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration()
+        using var app = builder.AddAppIdentityConfigurationForTests()
                                .CKBuild();
 
         await app.StartAsync();

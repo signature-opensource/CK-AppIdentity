@@ -25,7 +25,7 @@ public class DynamicRemoteTests
         builder.Configuration.Sources.Add( new ChainedConfigurationSource { Configuration = config } );
         builder.Services.AddSingleton<ApplicationIdentityService>();
         builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
-        using var app = builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration()
+        using var app = builder.AddAppIdentityConfigurationForTests()
                                .CKBuild();
 
         await app.StartAsync();

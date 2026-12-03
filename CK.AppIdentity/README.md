@@ -195,7 +195,7 @@ Otherwise it is dormant: it checks once and does nothing more. `"DevRunningStatu
   its own and no driver (the client applications).
 - **A contributor stays dormant until the writer activates it:** it subscribes to nothing and computes nothing before.
 
-The launcher of the solution, `#Dev/Start.ps1` (see [CK.AppIdentity.Hosting](../CK.AppIdentity.Hosting/README.md)),
+The launcher of the solution, `#Dev/Start.ps1` (see [the "#Dev" folder](#the-dev-folder-of-a-development-solution)),
 reads these files.
 
 ## The description of a party.
@@ -243,9 +243,113 @@ default one, served at `/`, when the name is null).
 `CallerPartyExtensions.FindCallerParty` on the local party that received it: the local party itself or one of its remotes
 (ordinal comparison of the full names). A null caller party (unknown or not applicable) finds nothing.
 
+## The core identity of the host.
+
+The `CoreApplicationIdentity` of a host (its process-level identity, CK.Core) is the one of its party:
+[`AppIdentityHost.InitializeCoreIdentity( builder )`](AppIdentityHost.cs) initializes it from the configured `"AppIdentity"`
+singleton. The engine of `ApplicationIdentityService` adds the call to the generated `ICKomposableMap.ConfigureHost`
+(CK.Abstractions), that the host calls once the map has registered its services (CK.AppHost does it). It
+
+1. takes the `AppIdentityConfiguration` instance registered in `builder.Services` (the configured singleton that the
+   generated code registers),
+2. resolves the names of the application with the defaults of the host (`HostDefaults.FromHost`: its application name
+   and its environment),
+3. copies the triplet into `CoreApplicationIdentity` - `DomainName`, `PartyName`, `EnvironmentName`,
+   plus the `ContextDescriptor` - and initializes it.
+
+Nothing is registered: the `ApplicationIdentityService` receives the configured singleton and resolves the whole
+configuration itself. Without a configured singleton, it logs a warning; with invalid names, an error: in both cases
+`CoreApplicationIdentity` stays untouched. The logs go to the monitor of the builder (`GetBuilderMonitor()`,
+CK.Monitoring.Hosting).
+
+**Losing the race is a warning, not a failure.** The identity is configured through
+`CoreApplicationIdentity.TryConfigure`, so if something initialized it earlier, it logs
+
+> Unable to configure CoreApplicationIdentity since it is already initialized: '...'
+
+The application still gets its `ApplicationIdentityService`; what it loses is the process-level identity matching it.
+
+The `ContextDescriptor` is the path of the application (the first command line argument). It describes the running
+context, not the running instance (the `ContextualId` of the `CoreApplicationIdentity` is computed from it and must be
+stable across restarts; the instance is its `InstanceId`). The arguments are not part of it: the descriptor is logged and
+exported with the logs (in the identity card of the process), and arguments can carry secrets
+(`--ConnectionStrings:Db="...;Password=..."`).
+
+### Without a map, you register it yourself.
+
+Some tests build a host through `CKBuild()` with no map. There is then no generated code: the configuration and the
+service are registered by hand. CK.Testing.AppIdentity does it (`AddAppIdentityConfigurationForTests` reads the
+"AppIdentity" section of the builder's configuration, registers it and initializes the core identity from it;
+`AddApplicationIdentityForTests` registers the service and the feature drivers):
+
+```csharp
+builder.Services.AddSingleton( configuration );
+builder.Services.AddSingleton<ApplicationIdentityService>();
+builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
+```
+
+**The last line is the one to get right.** The service is both what you resolve and the hosted
+service that initializes it, so both registrations have to yield the *same* instance - hence the
+factory. Writing `AddSingleton<IHostedService, ApplicationIdentityService>()` instead builds a second
+instance: the hosted one initializes, the one you resolve never leaves its initial state, and nothing
+reports it anywhere.
+
+With no host at all, the service takes its configuration directly and starts through the
+`IHostedService` cast:
+
+```csharp
+var c = AppIdentityConfiguration.Create( monitor, s => s["FullName"] = "Test/$App" )!;
+var identity = new ApplicationIdentityService( c, new SimpleServiceContainer() );
+await ((IHostedService)identity).StartAsync( default );
+await identity.InitializationTask;
+```
+
+## The "#Dev" folder of a development solution.
+
+The `#Dev` folder holds the development data of a solution, at the root of its git working folder. It is automatic:
+nothing to commit, nothing to configure.
+- **The build of each party creates it** (with a `.gitignore` that is `*`: git ignores its content), writes the party's
+  manifest `#Dev/Parties/<Project>.json` (its project folder, its executable) and copies the generated scripts in `#Dev`
+  (`Start.ps1`). They are generated: don't edit them. This package ships these MSBuild targets (`buildTransitive`): they
+  reach every project that references it, directly or transitively.
+- **A party in Development uses `#Dev/Store`** when it doesn't configure its `StoreRootPath` (see
+  [CK.AppIdentity.Abstractions](../CK.AppIdentity.Abstractions/README.md)): its identity keys, its pinned remotes, its
+  running status. Deleting `#Dev/Store` resets the identities of the parties.
+
+The git working folder is the closest folder above the project with a `.git` folder (a main checkout) or a `.git` file (a
+linked worktree, a submodule): the same rule as `LocalDevSolution.SolutionFolder` (CK.ActivityMonitor) at run time. Each
+worktree has its own `#Dev`. A build outside a git working folder (a downloaded source archive) does nothing, and
+`<CKAppIdentityDevFolder>false</CKAppIdentityDevFolder>` opts a project out.
+
+**A project is a party** when its `CKAppIdentityParty` property is `true`. The host package CK.AppHost (CK-AspNet) sets
+it in the host project that references it: in an App/Builder/Host solution, the party is the host. A project that doesn't
+use CK.AppHost sets `<CKAppIdentityParty>true</CKAppIdentityParty>` itself.
+
+**`#Dev/Start.ps1`** starts all the parties at once, in their own window, in the Development environment
+(`DOTNET_ENVIRONMENT`), and waits until they are ready:
+- **The readiness:** each party's `DevRunningStatus.json` (written by the ["DevRunningStatus" feature](#the-running-status-of-a-development-party)
+  in the party's folder of `#Dev/Store`) says `Ready`. Then its client
+  applications are served. A client application that has an `Error` (its dev server failed) stops the wait with that
+  error.
+- **Then it prints their URLs, and opens the browser** on the default client application. It also prints what an
+  operator must do for a party: the `Pending` messages of the sections of its `DevRunningStatus.json` (a party that waits
+  for an approval is ready, its approval is pending).
+- **Enter stops the parties like Ctrl+C** in their window: a hidden helper attaches to their console. A party that
+  doesn't exit in time is killed with its process tree.
+- **Unless `-SkipBuild`,** it builds the parties first (the TypeScript integration of the build installs the packages of
+  the client applications when needed).
+- **A fleet is started once per configured instance:** a host whose `appsettings.json` has `"InstanceCount"`,
+  `"Instances"` or `"MaxInstanceCount"` is started with `--Instance=<Name>` for each of its configured instances
+  (CK.AppHost chooses the instance from it); a started party is followed by its process (the instances share their
+  content root). The dynamic instances of an Opened fleet are started by hand (`dotnet run -- --Instance=3`).
+- **`-NoBrowser`** doesn't open the browser; **`-Timeout`** sets the seconds to wait (180 by default).
+
+The parties' status files require the `#Dev` environment and the `#Dev/Store` (no configured `StoreRootPath`).
+
 ## Requires.
 
 - `CK.AppIdentity.Abstractions`: the configuration, its resolution and the running model; `Microsoft.Extensions.Hosting.Abstractions`
   arrives through it.
+- `CK.Monitoring.Hosting`: the monitor of the host builder (`AppIdentityHost.InitializeCoreIdentity` logs to it).
 - `CK.ConfigurationReader`: the configuration models of the party components and of their options (read key by key
   along the levels of the parties).

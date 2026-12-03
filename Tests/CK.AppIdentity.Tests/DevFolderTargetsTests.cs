@@ -11,14 +11,14 @@ using static CK.Testing.MonitorTestHelper;
 namespace CK.AppIdentity.Tests;
 
 /// <summary>
-/// The "buildTransitive" targets of CK.AppIdentity.Hosting are only imported through a package reference: these tests
+/// The "buildTransitive" targets of CK.AppIdentity are only imported through a package reference: these tests
 /// build small projects in a temporary folder (outside this repository: its Directory.Build.props must not apply) that
 /// import them by path.
 /// </summary>
 [TestFixture]
 public class DevFolderTargetsTests
 {
-    static NormalizedPath TargetsPath => TestHelper.SolutionFolder.Combine( "CK.AppIdentity.Hosting/buildTransitive/CK.AppIdentity.Hosting.targets" );
+    static NormalizedPath TargetsPath => TestHelper.SolutionFolder.Combine( "CK.AppIdentity/buildTransitive/CK.AppIdentity.targets" );
 
     static void CreateProject( NormalizedPath folder, string name, string? partyProperty = "true", string? devFolderProperty = null, string program = "return 0;" )
     {

@@ -22,6 +22,7 @@ namespace CK.AppIdentity;
 /// start/stop the micro-agent and setup/teardown features in parallel with other <see cref="IHostedService"/>.
 /// </para>
 /// </summary>
+[ApplicationIdentityServiceEngine]
 public sealed partial class ApplicationIdentityService : LocalParty, IApplicationIdentityService, IHostedLifecycleService, IAsyncDisposable
 {
     readonly AppIdentityAgent _agent;

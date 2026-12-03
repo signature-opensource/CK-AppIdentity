@@ -122,7 +122,7 @@ public class StaticFeatureTests
             builder.Services.AddSingleton( sp => (IApplicationIdentityFeatureDriver)sp.GetRequiredService( t ) );
         }
         builder.Services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( drivers ) );
-        return builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration().CKBuild();
+        return builder.AddAppIdentityConfigurationForTests().CKBuild();
     }
 
     [Test]

@@ -39,7 +39,7 @@ public class DomainTests
         builder.Services.AddSingleton<ApplicationIdentityService>();
         builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
 
-        using var app = builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration()
+        using var app = builder.AddAppIdentityConfigurationForTests()
                                .CKBuild();
 
         await app.StartAsync();
@@ -80,7 +80,7 @@ public class DomainTests
         builder.Configuration.Sources.Add( new ChainedConfigurationSource { Configuration = config } );
         builder.Services.AddSingleton<ApplicationIdentityService>();
         builder.Services.AddSingleton<IHostedService>( sp => sp.GetRequiredService<ApplicationIdentityService>() );
-        using var app = builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration()
+        using var app = builder.AddAppIdentityConfigurationForTests()
                                .CKBuild();
 
         await app.StartAsync();
@@ -168,7 +168,7 @@ public class DomainTests
         builder.Services.AddSingleton<BlockingFeatureDriver>();
         builder.Services.AddSingleton<IApplicationIdentityFeatureDriver>( sp => sp.GetRequiredService<BlockingFeatureDriver>() );
         builder.Services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( typeof( BlockingFeatureDriver ) ) );
-        using var app = builder.AddAppIdentityConfigurationForTests().AddApplicationIdentityServiceConfiguration().CKBuild();
+        using var app = builder.AddAppIdentityConfigurationForTests().CKBuild();
         await app.StartAsync( cancel );
         var s = app.Services.GetRequiredService<ApplicationIdentityService>();
         var driver = app.Services.GetRequiredService<BlockingFeatureDriver>();

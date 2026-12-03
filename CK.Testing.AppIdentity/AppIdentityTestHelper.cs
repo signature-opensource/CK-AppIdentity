@@ -102,9 +102,9 @@ public static class AppIdentityTestHelper
     /// <summary>
     /// Registers the configured <c>"AppIdentity"</c> singleton as the generated code registers it in an application: the
     /// <see cref="AppIdentityConfiguration"/> read (by reflection) from the "AppIdentity" section of the configuration of
-    /// the builder. The <see cref="ApplicationIdentityService"/> receives it and the auto-configure of CK.AppIdentity.Hosting
-    /// (<c>AddApplicationIdentityServiceConfiguration</c>) initializes the <see cref="CoreApplicationIdentity"/> from it.
-    /// Throws on an invalid configuration (see the logs).
+    /// the builder. The <see cref="ApplicationIdentityService"/> receives it, and the <see cref="CoreApplicationIdentity"/> is
+    /// initialized from it as the generated <see cref="ICKomposableMap.ConfigureHost"/> does
+    /// (<see cref="AppIdentityHost.InitializeCoreIdentity"/>). Throws on an invalid configuration (see the logs).
     /// </summary>
     /// <param name="builder">This builder.</param>
     /// <returns>This builder.</returns>
@@ -113,6 +113,7 @@ public static class AppIdentityTestHelper
         var c = AppIdentityConfiguration.Create( TestHelper.Monitor, builder.Configuration.GetSection( "AppIdentity" ) );
         Throw.CheckState( "Invalid \"AppIdentity\" configuration (see the logs).", c != null );
         builder.Services.AddSingleton( c );
+        AppIdentityHost.InitializeCoreIdentity( builder );
         return builder;
     }
 
