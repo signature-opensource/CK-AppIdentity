@@ -21,7 +21,7 @@ sections.
 
 The configuration of an application is its `"AppIdentity"` section: the `AppIdentityConfiguration` configurable
 singleton (`[ConfigurableSingleton( "AppIdentity" )]`), read once at start by the generated code. Its models are
-configuration models of CK.ConfigurationModel: the keys they describe are read strictly (an unknown key is an error), the
+configuration models of CK.ConfigurationReader: the keys they describe are read strictly (an unknown key is an error), the
 other keys of a party are its **feature keys** (the `ConfigurationSlots Features` of `LocalPartyConfiguration` and
 `RemotePartyConfiguration`).
 

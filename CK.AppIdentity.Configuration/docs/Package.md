@@ -1,5 +1,5 @@
 The configuration of an application identity: the "AppIdentity" section of an application (its local party, its
-remotes and its tenant domains) and its configuration models. Built on CK.ConfigurationModel.
+remotes and its tenant domains) and its configuration models. Built on CK.ConfigurationReader.
 
 `AppIdentityConfiguration` is the root: its `Local` (`LocalPartyConfiguration`), its `Remotes` (`RemotePartyConfiguration`)
 and its `Tenants` (`TenantConfiguration`), keyed by their party name. The parties declare their features by their keys

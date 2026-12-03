@@ -221,20 +221,20 @@ party's own key, then the "Defaults" sections above it, see
 
 ### A feature with a configuration model
 
-A feature driver may have the configuration model of its feature (CK.ConfigurationModel): it specializes
+A feature driver may have the configuration model of its feature (CK.ConfigurationReader): it specializes
 `ApplicationIdentityFeatureDriver<TModel>` (or `ApplicationIdentityStaticFeatureDriver<TModel>`), it doesn't read its
 section, it gets the model of each party, `ApplicationIdentityFeatureDriver<TModel>.GetModel( party )`. Its `[Compile]`
 values are read by the build and burnt: the model gets them from the generated code.
 The model is read before the driver sets the party up (with its options), from the feature's section **key by key along
 the levels** (the party's section, then the one of each "Defaults" above it), the names of the options of the feature
 reserved (an option is a key of its owner's section). The code that needs a model before the drivers run reads it the
-same way, with the reader of CK.ConfigurationModel anchored on the party's section (`ConfigurationModelReader.TryRead`
+same way, with the reader of CK.ConfigurationReader anchored on the party's section (`ConfigurationModelReader.TryRead`
 with `allowDefaults: true`, the anchor being the owner of the party's slots, `LocalPartyConfiguration.Features.Owner`). The model is closed: an
 unknown key, a missing required one or an invalid value is an error (all of them are logged) and the setup fails; a
 party without section gets the defaults of the model. The model of an asymmetric feature is the one of its side: the
 Local side has the model of the local parties ("XXX"), the Remote side the one of the remotes ("XXXRemote"). The engine
 generates the description of the model
-(`PartyComponentInfo.Model`, CK.ConfigurationModel.Engine): no reflection at run time; the model must be public.
+(`PartyComponentInfo.Model`, CK.ConfigurationReader.Engine): no reflection at run time; the model must be public.
 
 **No model, no configuration:** a feature without model has no key of its own: the levels of its section have only its
 options; any other key is an error and the setup fails. A driver never reads its section: a section that is a set of
