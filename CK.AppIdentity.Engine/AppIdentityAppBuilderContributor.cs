@@ -21,7 +21,7 @@ namespace CK.Setup;
 /// (an invalid configuration is a build error).
 /// <list type="bullet">
 ///   <item>Each local party (the root, the tenant domains) and each client declared by the root party
-///   ("Local:PartyClient:{Name}") has its type set (<see cref="TypeSetConfiguration"/> of the App's BinPath): the
+///   ("Local:PartyClient:{Name}", read by its model <see cref="PartyClientConfiguration"/>) has its type set (<see cref="TypeSetConfiguration"/> of the App's BinPath): the
 ///   "Types" and "ExcludedTypes" of its section ("AppIdentity:Local" for a party), compile time keys. A party's set is named after
 ///   the party ("$Front"), a client's after the client ("MiniApp"). The exclusions of a party apply to its clients.</item>
 ///   <item>The other keys of a client are its features ("NgApp", "Hosting"...). Its build feature ("NgApp") is handled by
@@ -38,9 +38,6 @@ namespace CK.Setup;
 /// </summary>
 public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
 {
-    // The "PartyClient" feature's section (CK.AppIdentity.PartyClient is not referenced by this engine).
-    const string PartyClientSectionName = "PartyClient";
-
     readonly List<DeclaredClient> _clients = new();
     // The Compile views of the models of the party features of the root party of each App, by feature name.
     readonly Dictionary<AppConfiguration, Dictionary<string, object>> _partyCompileModels = new();
@@ -50,19 +47,17 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     /// </summary>
     public sealed class DeclaredClient
     {
-        readonly Dictionary<string, ImmutableConfigurationSection> _features;
         internal readonly Dictionary<string, object> _compileModels;
         string? _buildFeature;
 
-        internal DeclaredClient( AppConfiguration app, string name, ImmutableConfigurationSection configuration, TypeSetConfiguration typeSet )
+        internal DeclaredClient( AppConfiguration app, string name, ClientConfiguration model, TypeSetConfiguration typeSet )
         {
             App = app;
             Name = name;
-            Configuration = configuration;
+            Model = model;
+            // The owner of the slots of an entry is its own section.
+            Configuration = model.Features.Owner!;
             TypeSet = typeSet;
-            _features = configuration.GetChildren()
-                                     .Where( c => !TypeSetConfiguration.Keys.Contains( c.Key ) )
-                                     .ToDictionary( c => c.Key, StringComparer.OrdinalIgnoreCase );
             _compileModels = new Dictionary<string, object>( StringComparer.OrdinalIgnoreCase );
         }
 
@@ -90,7 +85,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             Throw.CheckNotNullArgument( optionType );
             var attr = optionType.GetCustomAttributes( inherit: false ).OfType<IPartyComponentOptionAttribute>().FirstOrDefault();
             Throw.CheckArgument( "The type must be a party component option.", attr != null );
-            if( !_features.TryGetValue( featureName, out var feature ) || IsFalse( feature ) ) return false;
+            if( Model.Features.TryGetSlot( featureName ) is not { } feature || IsFalse( feature ) ) return false;
             var option = feature.TryGetSection( attr.Name );
             if( option == null ) return attr.OptOut;
             return !IsFalse( option );
@@ -109,15 +104,21 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         public string Name { get; }
 
         /// <summary>
-        /// Gets the configuration of this client ("AppIdentity:Local:PartyClient:{Name}" of the App).
+        /// Gets the model of this client: an entry of the <see cref="PartyClientConfiguration"/> of the root party.
+        /// </summary>
+        public ClientConfiguration Model { get; }
+
+        /// <summary>
+        /// Gets the section of this client ("AppIdentity:Local:PartyClient:{Name}" of the App): the owner of the slots of
+        /// its <see cref="Model"/>.
         /// </summary>
         public ImmutableConfigurationSection Configuration { get; }
 
         /// <summary>
-        /// Gets the sections of the features of this client by their name (case insensitive): the keys of its section but
-        /// its type set ("Types" and "ExcludedTypes").
+        /// Gets the sections of the features of this client by their name (case insensitive): the slots of its
+        /// <see cref="Model"/> (the keys of its section but its type set, "Types" and "ExcludedTypes").
         /// </summary>
-        public IReadOnlyDictionary<string, ImmutableConfigurationSection> Features => _features;
+        public ConfigurationSlots Features => Model.Features;
 
         /// <summary>
         /// Gets the type set of this client (in the BinPath of its App): its "Types" and "ExcludedTypes", with the exclusions
@@ -129,7 +130,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         /// Gets the path of this client's section relative to its <see cref="AppConfiguration.Configuration"/>: the prefix
         /// of the compile time keys of the client (see <see cref="AppConfiguration.AddCompileKey(string)"/>).
         /// </summary>
-        public string RelativePath => $"{PartyDeclaration.SectionName}:Local:{PartyClientSectionName}:{Name}";
+        public string RelativePath => $"{PartyDeclaration.SectionName}:Local:{PartyClientConfiguration.FeatureName}:{Name}";
 
         /// <summary>
         /// Gets the name of the build feature of this client, once a contributor handled it.
@@ -531,15 +532,21 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 ReadCompileModels( monitor, a, local, isClient: false, models, ref success );
                 if( models.Count > 0 ) _partyCompileModels[a] = models;
             }
-            var clients = local.TryGetSection( PartyClientSectionName );
-            if( clients != null && root != null )
+            // The clients of the root party: read by their model, as the run time reads them (the instances of a fleet
+            // share them: read on the App's section).
+            if( !PartyDeclaration.TryReadClients( monitor, local, out var clients ) )
             {
-                foreach( var c in clients.GetChildren() )
+                success = false;
+            }
+            else if( clients != null && root != null )
+            {
+                foreach( var (name, model) in clients.Clients )
                 {
-                    var set = CreateTypeSet( monitor, a, c.Key, c, root, ref success );
+                    var c = model.Features.Owner!;
+                    var set = CreateTypeSet( monitor, a, name, c, root, ref success );
                     if( set != null )
                     {
-                        var client = new DeclaredClient( a, c.Key, c, set );
+                        var client = new DeclaredClient( a, name, model, set );
                         ReadCompileModels( monitor, a, c, isClient: true, client._compileModels, ref success );
                         _clients.Add( client );
                     }

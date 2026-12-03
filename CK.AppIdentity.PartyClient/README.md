@@ -19,7 +19,8 @@ A client is to its features what a party is to its features: [`PartyClient`](Par
   (`ClientFeature.Name`); the names are unique among the client features. A client feature is always opt-in: a client
   has it when it declares it (`true` or its section); a redundant `false` is a warning.
 - **A party declares its clients**, in its "Local:PartyClient" section: only the configuration says which party has which
-  client. The feature's model, `PartyClientConfiguration`, is the dictionary of the clients (its entries, see
+  client. The feature's model, `PartyClientConfiguration` (in CK.AppIdentity.Configuration: the engine reads it at build
+  time), is the dictionary of the clients (its entries, see
   `[ConfigurationEntries]`); a client is a `ClientConfiguration`: its type set ("Types", "ExcludedTypes") and its
   features, the slots of kind "Client" (their section is their configuration):
 

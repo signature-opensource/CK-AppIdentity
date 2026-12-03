@@ -32,8 +32,6 @@ namespace CK.Setup;
 /// </summary>
 static class PartyConfigurationCheck
 {
-    const string PartyClientSectionName = "PartyClient";
-
     sealed record Option( string Name, Type Owner, Type Type, IReadOnlyList<Type> RequiredFeatures );
 
     public static bool Run( IActivityMonitor monitor, AppGenContext app, PartyComponentAnalysis.Result result )
@@ -76,28 +74,30 @@ static class PartyConfigurationCheck
         CheckParty( c.Names.PartyName, c.Local, c.Remotes );
         // A tenant domain of a template uses the set of its template (as at run time: see ApplicationIdentityFeatureDriver).
         foreach( var t in c.Tenants ) CheckParty( t.Template?.PartyNamePattern ?? t.Names.PartyName, t.Local, t.Remotes );
-        // The clients are declared by the root party only.
-        if( c.Local.Configuration.Features.TryGetSlot( PartyClientSectionName ) is { } clients )
+        // The clients are declared by the root party only (read by their model, as the run time reads them).
+        if( !PartyDeclaration.TryReadClients( monitor, c.Local.Anchor, out var clients ) ) return false;
+        if( clients != null )
         {
             var outer = partyDrivers[c.Names.PartyName];
-            foreach( var client in clients.GetChildren() )
+            foreach( var (clientName, client) in clients.Clients )
             {
-                var scope = clientFeatures.Where( f => IsMember( client.Key, f.ComponentType ) && IsActive( f, client.TryGetSection( f.FeatureName ) ) ).ToList();
-                success &= PartyComponentDirectory.CheckScope( monitor, $"the client '{client.Key}'", scope, result.MultipleAbstractions.Contains, outer.Contains );
+                var features = client.Features;
+                var scope = clientFeatures.Where( f => IsMember( clientName, f.ComponentType ) && IsActive( f, features.TryGetSlot( f.FeatureName ) ) ).ToList();
+                success &= PartyComponentDirectory.CheckScope( monitor, $"the client '{clientName}'", scope, result.MultipleAbstractions.Contains, outer.Contains );
                 // An option of a client feature may require a party feature or another feature of the client.
                 var active = outer.Concat( scope.Select( f => f.ComponentType ) ).ToHashSet();
-                foreach( var k in client.GetChildren() )
+                foreach( var k in features.Values )
                 {
-                    if( TypeSetConfiguration.Keys.Contains( k.Key ) || IsFalse( k ) ) continue;
+                    if( IsFalse( k ) ) continue;
                     var f = clientFeatures.FirstOrDefault( i => string.Equals( i.FeatureName, k.Key, StringComparison.OrdinalIgnoreCase ) );
                     if( f == null ) continue;
-                    if( !IsMember( client.Key, f.ComponentType ) )
+                    if( !IsMember( clientName, f.ComponentType ) )
                     {
-                        Error( k.Path, $"the client feature '{f.ComponentType:N}' is not a member of the type set of the client '{client.Key}'" );
+                        Error( k.Path, $"the client feature '{f.ComponentType:N}' is not a member of the type set of the client '{clientName}'" );
                     }
                     else if( k.Value == null )
                     {
-                        CheckOptions( f.ComponentType, client.Key, name => k.TryGetSection( name ), active );
+                        CheckOptions( f.ComponentType, clientName, name => k.TryGetSection( name ), active );
                     }
                 }
             }

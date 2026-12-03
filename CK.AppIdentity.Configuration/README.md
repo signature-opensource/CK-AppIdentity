@@ -51,6 +51,11 @@ other keys of a party are its **feature keys** (the `ConfigurationSlots Features
 | `StoreRootPath` | root | When not configured, the store is private and defaults to `AppIdentityConfiguration.DefaultStoreRootPath` (the `CK-AppIdentity` folder in `Environment.SpecialFolder.LocalApplicationData`); a host in Development that runs from a solution uses the `#Dev/Store` of the solution instead (`IApplicationIdentityService.IsDevStore`). A relative path is resolved against the content root of the host (`IHostEnvironment.ContentRootPath`): the store is private (`IsRelativeStore`). A fully qualified path is a shared store. Whatever its place, the root of a store has a `.gitignore` file (`*`, written when missing): a store holds private keys and trust anchors, it is never committed. |
 | `TrashBinRetention` | root | How long trashed files are kept: a `TimeSpan` like `"7.00:00:00"` (the default, 7 days). |
 
+The model of the "PartyClient" feature (CK.AppIdentity.PartyClient) is here too: `PartyClientConfiguration`, the
+clients of a local party (`ClientConfiguration` entries: a type set and the client features as slots of kind "Client").
+The AppIdentity engine reads it at build time as the run time does: the type sets of the clients, the contributors that
+build them.
+
 The keys of a remote that start with `$` are refused: such keys are the markers of the configuration files (`$LOCK`,
 `$PER_DEPLOYMENT`, `$schema`).
 

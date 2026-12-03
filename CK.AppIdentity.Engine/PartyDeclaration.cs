@@ -45,6 +45,27 @@ sealed class PartyDeclaration
     public IReadOnlyList<(ConfigurationInstance? Instance, AppIdentityResolution Resolution)> Parties => _parties;
 
     /// <summary>
+    /// Reads the clients of a local party as the run time reads them: its "PartyClient" feature
+    /// (<see cref="PartyClientConfiguration"/>, read along the levels; it is opt-out: <c>false</c> is a party without
+    /// clients). The readings of the build are not tracked (the run time reports the "Defaults" that nobody reads).
+    /// </summary>
+    /// <param name="monitor">The monitor that receives the errors.</param>
+    /// <param name="local">The section of the local party ("AppIdentity:Local").</param>
+    /// <param name="clients">The clients. Null when the feature is turned off or on error.</param>
+    /// <returns>True on success, false on error (errors are logged).</returns>
+    public static bool TryReadClients( IActivityMonitor monitor, ImmutableConfigurationSection local, out PartyClientConfiguration? clients )
+    {
+        clients = null;
+        var declaration = ConfigurationModelReader.GetSectionAndDefaults( local, PartyClientConfiguration.FeatureName, allowDefaults: true )
+                                                  .FirstOrDefault( s => s != null );
+        if( declaration != null && string.Equals( declaration.Value, "false", System.StringComparison.OrdinalIgnoreCase ) ) return true;
+        var collector = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
+        bool success = ConfigurationModelReader.TryRead( local, PartyClientConfiguration.FeatureName, collector, allowDefaults: true, out clients, new ConfigurationAccessTracker() );
+        collector.DumpLogs( monitor );
+        return success;
+    }
+
+    /// <summary>
     /// Reads and validates the party of an App (the party of the App name is the default party name).
     /// </summary>
     /// <param name="monitor">The monitor that receives the errors.</param>

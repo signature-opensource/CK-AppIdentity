@@ -130,7 +130,9 @@ engine runs:
   contributors receive the Compile view, they never read the section: `DeclaredClient.GetCompileView<TModel>( featureName )`,
   `AppIdentityAppBuilderContributor.GetPartyCompileView<TModel>( app, featureName )`. What the configuration enables is
   known too: `DeclaredClient.IsOptionEnabled( featureName, optionType )`.
-- **its root party's clients** ("AppIdentity:Local:PartyClient:{Name}") are exposed (`Clients`, their `Features` by name, their
+- **its root party's clients** ("AppIdentity:Local:PartyClient:{Name}") are read by their model, as the run time reads
+  them (`PartyClientConfiguration`: an invalid client, a client declared in a "Defaults", is a build error), and exposed
+  (`Clients`, their `Model`, their `Features` by name, their
   `TypeSet`) to the contributors that build them: the contributor of a build feature ("NgApp") calls
   `DeclaredClient.SetHandled( "NgApp" )`, a client has one build feature. A declared client that no contributor builds
   is an error: "No package builds the client...".

@@ -223,6 +223,29 @@ public class AppIdentityAppBuilderContributorTests
         }
     }
 
+    // The clients are read by their model (PartyClientConfiguration), as the run time reads them.
+    [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Defaults": { "PartyClient": { "App": { "NgApp": true } } } } }""",
+               "'ckonf:Apps:Front:AppIdentity:Defaults:PartyClient:App' can't be set here" )]
+    public void invalid_clients_are_build_errors( string json, string expected )
+    {
+        var context = CreateContext( json );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            new AppIdentityAppBuilderContributor().Contribute( TestHelper.Monitor, context ).ShouldBeFalse();
+            texts.ShouldContain( t => t.Contains( expected ), $"Expected: {expected}" );
+        }
+    }
+
+    [Test]
+    public void a_party_without_clients_has_no_declared_clients()
+    {
+        // "PartyClient" is opt-out: false makes a party without clients.
+        var context = CreateContext( """{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "PartyClient": false } } }""" );
+        var c = new AppIdentityAppBuilderContributor();
+        c.Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
+        c.Clients.ShouldBeEmpty();
+    }
+
     [Test]
     public void an_App_without_an_AppIdentity_section_is_not_a_party()
     {

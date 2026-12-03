@@ -6,9 +6,18 @@ namespace CK.AppIdentity;
 /// <summary>
 /// The configuration of the "PartyClient" feature of a local party: its clients, by name. A party declares its own
 /// clients: they are read on its own section only (a "Defaults" can't declare a client).
+/// <para>
+/// The feature is CK.AppIdentity.PartyClient's; its model is here, with the models of the parties: the AppIdentity
+/// engine reads it at build time (the type sets of the clients, the contributors that build them) as the run time does.
+/// </para>
 /// </summary>
 public sealed class PartyClientConfiguration : IConfigurationModel
 {
+    /// <summary>
+    /// The name of the feature: the key of its section in a local party ("Local:PartyClient").
+    /// </summary>
+    public const string FeatureName = "PartyClient";
+
     /// <summary>
     /// Gets the clients of the party: each key of the "PartyClient" section is a client.
     /// </summary>

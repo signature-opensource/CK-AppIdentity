@@ -29,7 +29,7 @@ namespace CK.AppIdentity;
 ///   only its options and its compile time keys (an unknown key is an error).</item>
 /// </list>
 /// </summary>
-[PartyFeature( "PartyClient", OptOut = true, LocalOnly = true )]
+[PartyFeature( PartyClientConfiguration.FeatureName, OptOut = true, LocalOnly = true )]
 public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<PartyClientConfiguration>
 {
     readonly Dictionary<string, IClientFeatureDriver> _drivers;
