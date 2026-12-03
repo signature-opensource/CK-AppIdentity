@@ -24,8 +24,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <!-- The tests of the abstractions (the configuration, its resolution) are in the tests of CK.AppIdentity. -->
-        <InternalsVisibleTo Include="CK.AppIdentity.Tests" />
+        <!-- The tests of the internal helpers (WarnTracker). -->
+        <InternalsVisibleTo Include="CK.AppIdentity.Abstractions.Tests" />
     </ItemGroup>
 
 </Project>

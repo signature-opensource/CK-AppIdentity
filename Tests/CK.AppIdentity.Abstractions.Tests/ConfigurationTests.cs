@@ -7,7 +7,7 @@ using NUnit.Framework;
 using System.Linq;
 using static CK.Testing.MonitorTestHelper;
 
-namespace CK.AppIdentity.Tests;
+namespace CK.AppIdentity.Abstractions.Tests;
 
 
 [TestFixture]

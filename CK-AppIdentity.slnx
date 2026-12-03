@@ -12,6 +12,7 @@
   </Folder>
   <Folder Name="/Tests/">
     <File Path="Tests/TestHelper.config" />
+    <Project Path="Tests/CK.AppIdentity.Abstractions.Tests/CK.AppIdentity.Abstractions.Tests.csproj" />
     <Project Path="Tests/CK.AppIdentity.PartyClient.Tests/CK.AppIdentity.PartyClient.Tests.csproj" />
     <Project Path="Tests/CK.AppIdentity.Engine.Tests/CK.AppIdentity.Engine.Tests.csproj" />
     <Project Path="Tests/CK.AppIdentity.Tests/CK.AppIdentity.Tests.csproj" />
