@@ -86,8 +86,8 @@ local party (the root, the tenant domains) has its type set, written with names 
 
 - the opt-out features of the party that its configuration doesn't turn off (`"Name": false`, in its "Local" or in the
   "Defaults" that apply to it);
-- the opt-in features that the party declares (`true` or a section), or that one of its remotes declares and the party
-  doesn't: `false` on the local party removes a feature for all its remotes (a remote that declares it is an error);
+- the opt-in features that the party declares (`true` or a section), or that one of its remotes or remote templates
+  declares and the party doesn't: `false` on the local party removes a feature for all its remotes (a remote that declares it is an error);
 - the options of its member features;
 - the party components that are not features (the client features: the sets of their clients decide).
 

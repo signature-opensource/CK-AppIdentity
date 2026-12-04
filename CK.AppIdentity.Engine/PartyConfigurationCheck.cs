@@ -154,9 +154,26 @@ public sealed class PartyConfigurationCheck
     {
         // The readings of the build are not tracked (the run time reports the "Defaults" that nobody reads).
         var tracker = new ConfigurationAccessTracker();
-        bool success = Add( rootSetName ?? c.Names.PartyName, c.Local, c.Remotes );
-        foreach( var t in c.Tenants ) success &= Add( t.Template?.PartyNamePattern ?? t.Names.PartyName, t.Local, t.Remotes );
+        bool success = Add( rootSetName ?? c.Names.PartyName, c.Local, WithTemplates( c.Remotes, c.RemoteTemplates ) );
+        foreach( var t in c.Tenants )
+        {
+            success &= Add( t.Template?.PartyNamePattern ?? t.Names.PartyName, t.Local, WithTemplates( t.Remotes, t.RemoteTemplates ) );
+        }
         return success;
+
+        // A remote template declares for the remotes to come: a dynamic instance of each template that can still grow is
+        // read, as the run time probes it (AppIdentityAgent). Its configured instances are already in the remotes.
+        static IEnumerable<ResolvedRemote> WithTemplates( IEnumerable<ResolvedRemote> remotes, IEnumerable<RemotePartyTemplate> templates )
+        {
+            foreach( var r in remotes ) yield return r;
+            var silent = new ActivityMonitor( ActivityMonitorOptions.SkipAutoConfiguration );
+            foreach( var t in templates )
+            {
+                var instances = t.Instances;
+                if( instances.Count >= instances.MaxInstanceCount ) continue;
+                if( t.CreateInstance( silent, instances.CreateDynamic( instances.Count + 1 ) ) is { } probe ) yield return probe;
+            }
+        }
 
         bool Add( string setName, ResolvedLocal local, IEnumerable<ResolvedRemote> remotes )
         {

@@ -120,6 +120,10 @@ namespace CK.AppIdentity.Engine.Tests
             var d = await GetDirectoryAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Remotes": { "Other": { "FakeMail": true } } } } }""", "Test/$Party" );
             d.IsMember( "$Party", typeof( FakeMailFeatureDriver ) ).ShouldBeTrue();
 
+            // A remote template declares for the remotes to come: an Opened one without any configured instance too.
+            d = await GetDirectoryAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Remotes": { "Worker-{Name}": { "MaxInstanceCount": 3, "FakeMail": true } } } } }""", "Test/$Party" );
+            d.IsMember( "$Party", typeof( FakeMailFeatureDriver ) ).ShouldBeTrue();
+
             // Turned off by the local party: the remote can't use it.
             var texts = await FailAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Local": { "FakeMail": false }, "Remotes": { "Other": { "FakeMail": true } } } } }""" );
             texts.ShouldContain( t => t.Contains( ":Remotes:Other:FakeMail\": the feature 'FakeMail'" ) && t.Contains( "is not a member of the type set of the party '$Party'" ) );
