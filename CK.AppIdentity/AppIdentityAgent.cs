@@ -616,7 +616,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
         {
             foreach( var (key, list) in notMember )
             {
-                monitor.Error( $"The feature '{key}' is declared by '{list.Select( p => p.ToString() ).Concatenate( "', '" )}' but it is not a member of the type set of their party: the types drive, a key doesn't bring its feature in (add its type to the \"Types\" of the party)." );
+                monitor.Error( $"The feature '{key}' is declared by '{list.Select( p => p.ToString() ).Concatenate( "', '" )}' but it is not a member of the type set of their party: the types drive, a key doesn't bring its feature in (the set of a local party is built with its configuration: a feature turned off there is off for its remotes, an opt-in one must be declared by the party or by one of its configured remotes, its package in the \"Types\" of the App)." );
             }
             success = false;
         }

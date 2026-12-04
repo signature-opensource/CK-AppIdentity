@@ -16,9 +16,17 @@ namespace CK.Setup;
 /// fleet App is checked for each of its instances.
 /// <list type="bullet">
 ///   <item>
-///   The types drive: a key that declares a party component must name a member of the type set of its party; an option
-///   enabled in a feature's section must be a member too. A key doesn't bring its type in. <c>false</c> is fine, an
-///   unknown key is left to the run time (a warning).
+///   The set of a local party is written with names only (no "Types"): its members are the feature drivers of the App
+///   that are opt-out and not turned off (<c>"Name": false</c>, looked up through the "Defaults" above it), or opt-in and
+///   declared (<c>true</c> or a section) by the party or by one of its remotes (the remote side of an asymmetric feature);
+///   the options of its member features; the other party components (the client features: their clients have their own
+///   sets). A remote has the set of its local party: <c>false</c> on the local party removes a feature for all its
+///   remotes. The instances of a template (a fleet, a tenant template) share the set of the template.
+///   </item>
+///   <item>
+///   The types drive: a key that declares a party component must name a member of the type set of its party (a type of
+///   the App); an option enabled in a feature's section must be a member too. A key doesn't bring its type in.
+///   <c>false</c> is fine, an unknown key is left to the run time (a warning).
 ///   </item>
 ///   <item>
 ///   The scopes: the drivers that a local party has (its declared members and the ones that are not optional and not
@@ -40,6 +48,7 @@ public sealed class PartyConfigurationCheck
     sealed record Option( string Name, Type Owner, Type Type, IReadOnlyList<Type> RequiredFeatures );
 
     readonly Dictionary<string, HashSet<Type>> _sets;
+    readonly HashSet<string> _partySetNames = new( StringComparer.OrdinalIgnoreCase );
     readonly List<Option> _options;
     readonly List<CheckedParty> _parties;
 
@@ -91,6 +100,12 @@ public sealed class PartyConfigurationCheck
     public IReadOnlyList<CheckedParty> Parties => _parties;
 
     /// <summary>
+    /// Gets the type sets of the App, by name: the ones of its local parties (computed from their configuration) and the
+    /// ones of its clients (from the App's BinPath). A party or a client without a set has every type.
+    /// </summary>
+    public IReadOnlyDictionary<string, HashSet<Type>> TypeSets => _sets;
+
+    /// <summary>
     /// An App without party components (a unified pure App): nothing to check.
     /// </summary>
     internal static PartyConfigurationCheck CreateEmpty() => new PartyConfigurationCheck( new PartyComponentAnalysis.Result( [], new HashSet<Type>() ), new(), new() );
@@ -101,11 +116,12 @@ public sealed class PartyConfigurationCheck
     internal static PartyConfigurationCheck? Run( IActivityMonitor monitor, AppGenContext app, PartyComponentAnalysis.Result result )
     {
         var group = app.Group;
+        // The named sets of the BinPath are the clients' ones: the sets of the local parties are computed below.
         var sets = group.TypeSets.ToDictionary( kv => kv.Key, kv => kv.Value.Select( t => t.Type ).ToHashSet(), StringComparer.OrdinalIgnoreCase );
         var options = CollectOptions( monitor, group );
         if( options == null ) return null;
         var check = new PartyConfigurationCheck( result, sets, options );
-        if( group.TypeSets.Count == 0 || app.Configuration is not { } configuration ) return check;
+        if( app.Configuration is not { } configuration ) return check;
         // The name of the App: its "Name" or, for the single "App" that doesn't write it, the name of its BinPath (its
         // project without ".App": only its party, the last segment, is used here).
         var appName = configuration["Name"]?.Trim();
@@ -115,7 +131,9 @@ public sealed class PartyConfigurationCheck
         {
             return null;
         }
-        if( declaration == null ) return check;
+        if( declaration == null || declaration.Parties.Count == 0 ) return check;
+        // The sets of the local parties: the ones of the first instance (the instances of a template share its set).
+        if( !check.AddPartySets( monitor, declaration.Parties[0].Resolution, declaration.RootSetName ) ) return null;
         bool success = true;
         foreach( var (i, c) in declaration.Parties )
         {
@@ -127,6 +145,70 @@ public sealed class PartyConfigurationCheck
             }
         }
         return success ? check : null;
+    }
+
+    // Adds the sets of the local parties of a party (its root and its tenant domains), named as the run time names them
+    // (ApplicationIdentityFeatureDriver.TypeSetName): the party name, the pattern of a template. False when a client has
+    // the name of a local party.
+    bool AddPartySets( IActivityMonitor monitor, AppIdentityResolution c, string? rootSetName )
+    {
+        // The readings of the build are not tracked (the run time reports the "Defaults" that nobody reads).
+        var tracker = new ConfigurationAccessTracker();
+        bool success = Add( rootSetName ?? c.Names.PartyName, c.Local, c.Remotes );
+        foreach( var t in c.Tenants ) success &= Add( t.Template?.PartyNamePattern ?? t.Names.PartyName, t.Local, t.Remotes );
+        return success;
+
+        bool Add( string setName, ResolvedLocal local, IEnumerable<ResolvedRemote> remotes )
+        {
+            if( _sets.ContainsKey( setName ) )
+            {
+                // A tenant template is read once per instance by the resolution: its set is computed once.
+                if( !_partySetNames.Contains( setName ) )
+                {
+                    monitor.Error( $"The client '{setName}' has the name of a local party: a client and a party are distinct." );
+                    return false;
+                }
+                return true;
+            }
+            _partySetNames.Add( setName );
+            _sets.Add( setName, ComputeMembers( local, remotes, tracker ) );
+            return true;
+        }
+    }
+
+    // The members of the set of a local party (see the remarks of the class).
+    HashSet<Type> ComputeMembers( ResolvedLocal resolvedLocal, IEnumerable<ResolvedRemote> remotes, ConfigurationAccessTracker tracker )
+    {
+        var local = new PartyFeatureConfiguration( resolvedLocal.Anchor, resolvedLocal.Configuration.Features, tracker );
+        var remoteConfigurations = remotes.Select( r => new PartyFeatureConfiguration( r.Anchor, r.Configuration.Features, tracker ) ).ToList();
+        var members = new HashSet<Type>();
+        foreach( var i in Analysis.Components )
+        {
+            if( !typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( i.ComponentType ) )
+            {
+                // A client feature: the set of its client decides.
+                members.Add( i.ComponentType );
+                continue;
+            }
+            var declaration = local.GetDeclaration( i.FeatureName );
+            if( IsActive( i, declaration ) )
+            {
+                members.Add( i.ComponentType );
+            }
+            else if( declaration == null
+                     && !i.LocalOnly
+                     && remoteConfigurations.Any( r => r.GetDeclaration( ConfigurationKey( i, isLocal: false ) ) is { } d && !IsFalse( d ) ) )
+            {
+                // An opt-in feature that a remote declares (the remote side of an asymmetric feature): the remotes use it.
+                members.Add( i.ComponentType );
+            }
+        }
+        // The options follow their feature.
+        foreach( var o in _options )
+        {
+            if( members.Any( o.Owner.IsAssignableFrom ) ) members.Add( o.Type );
+        }
+        return members;
     }
 
     // Checks a party: returns the drivers of its root party, null on error.

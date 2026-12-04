@@ -81,13 +81,12 @@ public class AppIdentityAppBuilderContributorTests
               "AppIdentity": {
                 "FullName": "Sample/$Front",
                 "Local": {
-                  "ExcludedTypes": [ "{{OtherType}}" ],
                   "PartyClient": {
                     "App": { "Types": [ "{{FakeType}}" ], "NgApp": { "ActiveCultures": "fr", "RequestPath": "/" }, "Hosting": true },
                     "Tool": { "Types": [ "{{FakeType}}" ], "Native": { "Store": "Play" } }
                   }
                 },
-                "Tenants": { "Tenant": { "Local": { "Types": [ "{{OtherType}}" ] } } }
+                "Tenants": { "Tenant": { "Local": {} } }
               }
             }
             """ );
@@ -95,18 +94,15 @@ public class AppIdentityAppBuilderContributorTests
         c.Clients.Select( x => x.Name ).ShouldBe( ["App", "Tool"] );
         c.Clients[0].Features.Keys.ShouldBe( ["NgApp", "Hosting"], ignoreOrder: true );
         c.Clients[1].Features.Keys.ShouldBe( ["Native"] );
-        // The type sets: the parties' and the clients' (the exclusions of the party apply to its clients).
+        // The type sets: the clients' only (the set of a local party is written with names: the engine computes it).
         var binPath = context.Apps[0].BinPathConfiguration;
-        binPath.TypeSets.Select( s => s.Name ).ShouldBe( ["$Front", "$Tenant", "App", "Tool"], ignoreOrder: true );
+        binPath.TypeSets.Select( s => s.Name ).ShouldBe( ["App", "Tool"], ignoreOrder: true );
         binPath.FindTypeSet( "App" ).ShouldNotBeNull().Types.ShouldBe( [typeof( Fake.FakeClientFeature )] );
-        binPath.FindTypeSet( "App" )!.ExcludedTypes.ShouldBe( [typeof( Fake.FakeService )] );
-        binPath.FindTypeSet( "$Tenant" ).ShouldNotBeNull().Types.ShouldBe( [typeof( Fake.FakeService )] );
+        binPath.FindTypeSet( "App" )!.Parent.ShouldBeNull();
         // The clients are the anchors of the restrictions of the client features.
         context.Apps[0].Anchors.Where( a => a.Kinds.Contains( "Client" ) ).Select( a => a.Path ).ShouldBe( ["AppIdentity:Local:PartyClient:App", "AppIdentity:Local:PartyClient:Tool"], ignoreOrder: true );
-        context.Apps[0].CompileKeys.ShouldBe( ["AppIdentity:Local:ExcludedTypes",
-                                               "AppIdentity:Local:PartyClient:App:Types",
-                                               "AppIdentity:Local:PartyClient:Tool:Types",
-                                               "AppIdentity:Tenants:Tenant:Local:Types"], ignoreOrder: true );
+        context.Apps[0].CompileKeys.ShouldBe( ["AppIdentity:Local:PartyClient:App:Types",
+                                               "AppIdentity:Local:PartyClient:Tool:Types"], ignoreOrder: true );
 
         // A client that no contributor builds is an error, and a client has one build feature.
         c.Clients[0].SetHandled( "NgApp" ).ShouldBeTrue();
@@ -216,10 +212,10 @@ public class AppIdentityAppBuilderContributorTests
         context.Apps[0].InitSections.ShouldBe( ["AppIdentity"] );
     }
 
-    [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "Types": [ "No.Such.Type, No.Such.Assembly" ] } } }""",
-               "Unable to find the type 'No.Such.Type, No.Such.Assembly' of \"ckonf:Apps:Front:AppIdentity:Local:Types:0\"" )]
-    [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "ExcludedTypes": [ "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests" ], "PartyClient": { "App": { "Types": [ "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests" ] } } } } }""",
-               "The type set 'App' (\"ckonf:Apps:Front:AppIdentity:Local:PartyClient:App\") adds the type" )]
+    [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "Types": [ "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests" ] } } }""",
+               "\"ckonf:Apps:Front:AppIdentity:Local:Types\": a local party has no \"Types\"." )]
+    [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Tenants": { "Acme": { "Local": { "ExcludedTypes": [ "CK.AppIdentity.Engine.Tests.Fake.FakeService, CK.AppIdentity.Engine.Tests" ] } } } } }""",
+               "\"ckonf:Apps:Front:AppIdentity:Tenants:Acme:Local:ExcludedTypes\": a local party has no \"ExcludedTypes\"." )]
     [TestCase( """{ "AppIdentity": { "FullName": "not a valid full name!" } }""",
                "Invalid party in App 'Front'" )]
     [TestCase( """{ "AppIdentity": { "FullName": "Sample/$Front", "Parties": [ { "PartyName": "$Back" } ] } }""",
@@ -271,7 +267,7 @@ public class AppIdentityAppBuilderContributorTests
     }
 
     [Test]
-    public void a_fleet_App_is_checked_for_each_instance_and_its_instances_share_the_type_sets()
+    public void a_fleet_App_is_checked_for_each_instance()
     {
         var context = CreateContext( """
             {
@@ -284,9 +280,9 @@ public class AppIdentityAppBuilderContributorTests
             }
             """ );
         new AppIdentityAppBuilderContributor().Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
-        // The set is named after the template: an instance finds its set at run time ("$Trolley-Red"). (A remote has no
-        // type set, and a fleet has no tenant domains.)
-        context.Apps[0].BinPathConfiguration.TypeSets.Select( s => s.Name ).ShouldBe( ["$Trolley-{Name}"] );
+        // The set of the party is computed by the engine (named after the template: an instance finds its set at run
+        // time, "$Trolley-Red"): no named set in the BinPath.
+        context.Apps[0].BinPathConfiguration.TypeSets.ShouldBeEmpty();
         // The size of a fleet is the one of a deployment (a rule of the App builder).
         AppContextConfiguration.CollectPerDeploymentKeys( TestHelper.Monitor, context.Apps[0], [], [], out var perDeployment ).ShouldBeTrue();
         perDeployment.Select( k => k.Pattern ).ShouldBe( ["InstanceCount", "Instances", "MaxInstanceCount"], ignoreOrder: true );

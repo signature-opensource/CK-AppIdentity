@@ -15,8 +15,8 @@ constructor parameter: it runs after it) and reads the clients of the root party
   run time reads them: an invalid client, a client declared in a "Defaults", is a build error. `"PartyClient": false`
   is a party without clients.
 - **each client has its type set**, named after the client (`MiniApp`): the `Types` and `ExcludedTypes` of its section,
-  compile time keys. The exclusions of the root party apply to its clients: a client that adds a type that its party
-  excludes is an error, and a client can't have the name of a party.
+  compile time keys, computed inside the types of the App: a client that adds a type that the App excludes is an
+  error, and a client can't have the name of a local party.
 - **the Compile views:** the type of a feature of a client is found by its name among the configurable types of the App.
   When its model has `[Compile]` values, its Compile view is read from its section and its Compile keys are burnt. The
   contributors receive it, they never read the section: `DeclaredClient.GetCompileView<TModel>( featureName )`. What the

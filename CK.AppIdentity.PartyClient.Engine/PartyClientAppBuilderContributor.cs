@@ -209,7 +209,7 @@ public sealed class PartyClientAppBuilderContributor : IAppBuilderContributor
             foreach( var (name, model) in clients.Clients )
             {
                 var c = model.Features.Owner!;
-                var set = AppIdentityAppBuilderContributor.AddTypeSet( monitor, a, name, c, party.TypeSet );
+                var set = AppIdentityAppBuilderContributor.AddTypeSet( monitor, a, name, c, null );
                 if( set == null )
                 {
                     success = false;
