@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- The configuration models of the options (read key by key along the levels of the parties). -->
-    <PackageReference Include="CK.ConfigurationReader" Version="0.1.0-0.uc" />
+    <PackageReference Include="CK.ConfigurationReader" Version="0.1.0-0.ucc.0.ci.9" />
     <!-- The monitor of the host builder: AppIdentityHost.InitializeCoreIdentity logs to it. -->
     <PackageReference Include="CK.Monitoring.Hosting" Version="28.0.0-0.uc.2" />
     <ProjectReference Include="..\CK.AppIdentity.Abstractions\CK.AppIdentity.Abstractions.csproj" />
