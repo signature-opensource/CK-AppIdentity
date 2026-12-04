@@ -131,39 +131,72 @@ Start-Sleep -Milliseconds 500
 if( $ok ) { exit 0 } else { exit 2 }
 '@
 
-# Stops a party gracefully, like Ctrl+C in its window. Its process tree is killed if it doesn't exit in time.
+# Stops a party gracefully, like Ctrl+C in its window: on Windows, Ctrl+C is sent to its console; elsewhere, Ctrl+C is
+# the SIGINT signal. Its process tree is killed if it doesn't exit in time.
 function Stop-Party( [System.Diagnostics.Process] $p ) {
     if( $p.HasExited ) { return }
-    $command = "& { $sendCtrlC } -ProcessId $($p.Id)"
-    $encoded = [Convert]::ToBase64String( [Text.Encoding]::Unicode.GetBytes( $command ) )
-    Start-Process powershell -ArgumentList '-NoProfile', '-EncodedCommand', $encoded -WindowStyle Hidden -Wait
+    # Windows PowerShell 5.1 has no $IsWindows (an undefined variable under Set-StrictMode).
+    $onWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
+    if( $onWindows ) {
+        $command = "& { $sendCtrlC } -ProcessId $($p.Id)"
+        $encoded = [Convert]::ToBase64String( [Text.Encoding]::Unicode.GetBytes( $command ) )
+        Start-Process powershell -ArgumentList '-NoProfile', '-EncodedCommand', $encoded -WindowStyle Hidden -Wait
+    }
+    else {
+        kill -s INT $p.Id
+    }
     if( -not $p.WaitForExit( 15000 ) ) {
         Write-Host "The process $($p.Id) didn't stop: its process tree is killed." -ForegroundColor Yellow
-        cmd /c "taskkill /PID $($p.Id) /T /F >nul 2>&1"
+        if( $onWindows ) { cmd /c "taskkill /PID $($p.Id) /T /F >nul 2>&1" }
+        else { $p.Kill( $true ) }
     }
 }
 
-$manifests = @( Get-ChildItem (Join-Path $devFolder 'Parties') -Filter '*.json' -ErrorAction SilentlyContinue )
-if( $manifests.Count -eq 0 ) { throw "No party in '$devFolder\Parties': build the solution first." }
-$parties = @( $manifests | ForEach-Object {
-    $name = $_.BaseName
-    $m = Get-Content $_.FullName -Raw | ConvertFrom-Json
-    $settings = Get-AppSettings $m
-    $instances = @( Get-Instances $settings )
-    if( -not (Test-Fleet $settings) ) {
-        $m | Add-Member -NotePropertyName Name -NotePropertyValue $name -PassThru
+# Opens a URL with the default browser. Without one (no xdg-open on Linux): $BROWSER, the Unix convention (commands
+# separated by ':', tried in order, "%s" stands for the URL, else it is appended), then, under WSL, the browser of
+# Windows. A browser that can't be opened never fails the script: the URL is printed.
+function Open-Browser( [string] $url ) {
+    try { Start-Process $url; return } catch { }
+    $candidates = @( $env:BROWSER -split ':' | Where-Object { $_ } )
+    if( $env:WSL_DISTRO_NAME ) { $candidates += 'explorer.exe' }
+    foreach( $entry in $candidates ) {
+        # shortcut: the arguments of an entry are split on spaces (no quoting), enough for "firefox --new-tab".
+        $words = @( $entry.Trim() -split '\s+' )
+        if( -not (Get-Command $words[0] -ErrorAction SilentlyContinue) ) { continue }
+        $arguments = @( $words | Select-Object -Skip 1 | ForEach-Object { $_.Replace( '%s', $url ) } )
+        if( $entry -notmatch '%s' ) { $arguments += $url }
+        # Not waited for: the parties are running, a browser in the foreground would block the script.
+        try { Start-Process $words[0] -ArgumentList $arguments; return } catch { }
     }
-    elseif( $instances.Count -eq 0 ) {
-        Write-Host "'$name' is a fleet without configured instance: its dynamic instances are started by hand (dotnet run -- --Instance=<n>)." -ForegroundColor Yellow
-    }
-    else {
-        foreach( $i in $instances ) {
-            $copy = $m.PSObject.Copy()
-            $copy | Add-Member -NotePropertyName Name -NotePropertyValue "$name[$i]"
-            $copy | Add-Member -NotePropertyName Instance -NotePropertyValue $i -PassThru
+    Write-Host "No browser can be opened here: open $url." -ForegroundColor Yellow
+}
+
+# The parties of the manifests ("#Dev/Parties/*.json", written by their builds), one per instance of a fleet.
+function Read-Parties( [switch] $Quiet ) {
+    $manifests = @( Get-ChildItem (Join-Path $devFolder 'Parties') -Filter '*.json' -ErrorAction SilentlyContinue )
+    if( $manifests.Count -eq 0 ) { throw "No party in '$devFolder\Parties': build the solution first." }
+    return @( $manifests | ForEach-Object {
+        $name = $_.BaseName
+        $m = Get-Content $_.FullName -Raw | ConvertFrom-Json
+        $settings = Get-AppSettings $m
+        $instances = @( Get-Instances $settings )
+        if( -not (Test-Fleet $settings) ) {
+            $m | Add-Member -NotePropertyName Name -NotePropertyValue $name -PassThru
         }
-    }
-} )
+        elseif( $instances.Count -eq 0 ) {
+            if( -not $Quiet ) { Write-Host "'$name' is a fleet without configured instance: its dynamic instances are started by hand (dotnet run -- --Instance=<n>)." -ForegroundColor Yellow }
+        }
+        else {
+            foreach( $i in $instances ) {
+                $copy = $m.PSObject.Copy()
+                $copy | Add-Member -NotePropertyName Name -NotePropertyValue "$name[$i]"
+                $copy | Add-Member -NotePropertyName Instance -NotePropertyValue $i -PassThru
+            }
+        }
+    } )
+}
+
+$parties = @( Read-Parties )
 Write-Host "Parties: $(($parties | ForEach-Object Name) -join ', ')"
 
 $running = Get-RunningStatuses
@@ -175,6 +208,9 @@ if( -not $SkipBuild ) {
         Write-Step "Building $($party.ProjectPath)"
         Invoke-Native "The build of $($party.ProjectPath)" { dotnet build $party.ProjectPath -v q -nologo }
     }
+    # The build rewrote the manifests and the hosts' appsettings.json: read again, the parties start its binaries (the
+    # previous build may have had another configuration: CKli builds Release, this script Debug) and its instances.
+    $parties = @( Read-Parties -Quiet )
 }
 
 $started = @()
@@ -280,7 +316,7 @@ try {
     if( -not $NoBrowser -and $browserUrl ) {
         # Only a browser opens http or https: an in process endpoint ("app://localhost") is shown by the window of its
         # party (Windows would ask which application opens the "app" scheme).
-        if( $browserUrl -match '^https?://' ) { Start-Process $browserUrl }
+        if( $browserUrl -match '^https?://' ) { Open-Browser $browserUrl }
         else { Write-Host "$browserUrl is shown by the window of its party: no browser." }
     }
     Write-Host "`nPress Enter to stop the parties." -ForegroundColor Yellow
