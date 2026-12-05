@@ -33,7 +33,7 @@ public class CentralProjectionTests
                 "AppIdentity": { "Remotes": { "Outside": { "Address": "tcp:10.0.0.1:1234" } } }
               }
             },
-            "Elsewhere": { "Apps": [ { "Name": "Elsewhere.$Other", "AppIdentity": { "FullName": "Sample/Auth3/Elsewhere/$Other/#Prod" } } ] }
+            "Elsewhere": { "Apps": { "Elsewhere.$Other": { "AppIdentity": { "FullName": "Sample/Auth3/Elsewhere/$Other/#Prod" } } } }
           },
           "Links": [
             { "From": "$Front", "To": "$Auth3", "Link": { "AuthCenterRemote": true, "Address": "tcp:127.0.0.1:37300", "KeyManagement": { "AutoTrustKey": "Once" } } },
@@ -101,15 +101,15 @@ public class CentralProjectionTests
 
         // An explicit FullName is kept (it must be the party of the App in its domain).
         var elsewhere = Project( central, "Elsewhere" );
-        elsewhere["Apps:0:AppIdentity:FullName"].ShouldBe( "Sample/Auth3/Elsewhere/$Other/#Prod" );
-        elsewhere["Apps:0:AppProject"].ShouldBe( "../Auth3.Elsewhere.Other.App" );
+        elsewhere["Apps:Elsewhere.$Other:AppIdentity:FullName"].ShouldBe( "Sample/Auth3/Elsewhere/$Other/#Prod" );
+        elsewhere["Apps:Elsewhere.$Other:AppProject"].ShouldBe( "../Auth3.Elsewhere.Other.App" );
     }
 
     [Test]
     public void an_App_of_a_sub_domain_derives_its_FullName_from_its_segments()
     {
-        var (central, _) = Create( """{ "Domain": "Sample", "AppContexts": { "Shops": { "Apps": [ { "Name": "Customers.$Acme" } ] } } }""" );
-        Project( central, "Shops" )["Apps:0:AppIdentity:FullName"].ShouldBe( "Sample/Customers/$Acme/#Dev" );
+        var (central, _) = Create( """{ "Domain": "Sample", "AppContexts": { "Shops": { "Apps": { "Customers.$Acme": {} } } } }""" );
+        Project( central, "Shops" )["Apps:Customers.$Acme:AppIdentity:FullName"].ShouldBe( "Sample/Customers/$Acme/#Dev" );
     }
 
     [Test]
@@ -190,7 +190,7 @@ public class CentralProjectionTests
                "must be its party '$Front' in its domain 'Sample'" )]
     [TestCase( """{ "Domain": "Sample/Auth3", "AppContexts": { "Other": { "App": { "AppIdentity": { "FullName": "Sample/Elsewhere/$Other" } } } } }""",
                "must be its party '$Other' in its domain 'Sample/Auth3'" )]
-    [TestCase( """{ "Domain": "Sample", "AppContexts": { "X": { "Apps": [ { "Name": "Customers.$Acme", "AppIdentity": { "FullName": "Sample/$Acme" } } ] } } }""",
+    [TestCase( """{ "Domain": "Sample", "AppContexts": { "X": { "Apps": { "Customers.$Acme": { "AppIdentity": { "FullName": "Sample/$Acme" } } } } } }""",
                "must be its party '$Acme' in its domain 'Sample/Customers'" )]
     public void the_name_of_an_App_is_its_party_in_its_domain( string json, string expected )
     {
@@ -216,7 +216,7 @@ public class CentralProjectionTests
                  """, "The domain 'Sample/Customers/Acme' of 'ckonf:AppContexts:Front:App:AppIdentity:Tenants:Acme' is under the domain prefix 'Sample/Customers'" )]
     [TestCase( $$"""
                  "Auth3": { "App": { "AppIdentity": { {{_openedTenants}} } } },
-                 "Other": { "Apps": [ { "Name": "Customers.X.$Other" } ] }
+                 "Other": { "Apps": { "Customers.X.$Other": {} } }
                  """, "The domain 'Sample/Customers/X'" )]
     public void invalid_tenant_templates_are_errors( string appContexts, string expected )
     {
@@ -234,11 +234,11 @@ public class CentralProjectionTests
               "GlobalDomainPrefix": "Sample",
               "AppContexts": {
                 "Auth3": { "App": { "AppIdentity": { "Tenants": { "{Name}": { "DomainName": "Sample/Customers/{Name}", "MaxInstanceCount": 3 } } } } },
-                "Shops": { "Apps": [ { "Name": "Customers.$Shops", "AppIdentity": { "Tenants": { "Acme": {} } } } ] }
+                "Shops": { "Apps": { "Customers.$Shops": { "AppIdentity": { "Tenants": { "Acme": {} } } } } }
               }
             }
             """ );
-        ShouldFail( central, "The domain 'Sample/Customers/Acme' of 'ckonf:AppContexts:Shops:Apps:0:AppIdentity:Tenants:Acme' is under the domain prefix 'Sample/Customers'" );
+        ShouldFail( central, "The domain 'Sample/Customers/Acme' of 'ckonf:AppContexts:Shops:Apps:Customers.$Shops:AppIdentity:Tenants:Acme' is under the domain prefix 'Sample/Customers'" );
     }
 
     [Test]
