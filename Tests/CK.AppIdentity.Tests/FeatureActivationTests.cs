@@ -200,4 +200,33 @@ public class FeatureActivationTests
             await s.InitializationTask.WaitAsync( cancel );
         }
     }
+
+    [Test]
+    [CancelAfter( 5000 )]
+    public async Task the_scope_of_a_remote_is_checked_at_start_and_when_it_is_added_Async( CancellationToken cancel )
+    {
+        using var logs = GrandOutput.Default.ShouldNotBeNull().CreateMemoryCollector( 200 );
+        // The remote has Needy (the local party doesn't): it must have OptIn.
+        var (sp, s) = await StartAsync( c => c["Remotes:Remote:Needy"] = "true", cancel );
+        await using( sp )
+        {
+            await Should.ThrowAsync<CKException>( () => s.InitializationTask.WaitAsync( cancel ) );
+            var texts = await CollectAsync( logs, "requires 'OptInFeatureDriver'" );
+            texts.ShouldContain( t => t.StartsWith( "'NeedyFeatureDriver' of '" ) && t.Contains( "Remote" ) && t.Contains( "requires 'OptInFeatureDriver' that" ) );
+        }
+        // The local party's OptIn is not the remote's.
+        (sp, s) = await StartAsync( c => { c["Remotes:Remote:Needy"] = "true"; c["Local:OptIn"] = "true"; }, cancel );
+        await using( sp )
+        {
+            await Should.ThrowAsync<CKException>( () => s.InitializationTask.WaitAsync( cancel ) );
+        }
+        (sp, s) = await StartAsync( c => { c["Remotes:Remote:Needy"] = "true"; c["Remotes:Remote:OptIn"] = "true"; }, cancel );
+        await using( sp )
+        {
+            await s.InitializationTask.WaitAsync( cancel );
+            // A dynamic remote is checked too: it is not added.
+            (await s.AddRemoteAsync( TestHelper.Monitor, r => r["Dyn:Needy"] = "true" )).ShouldBeNull();
+            (await s.AddRemoteAsync( TestHelper.Monitor, r => { r["Dyn:Needy"] = "true"; r["Dyn:OptIn"] = "true"; } )).ShouldNotBeNull();
+        }
+    }
 }

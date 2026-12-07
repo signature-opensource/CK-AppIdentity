@@ -113,7 +113,10 @@ same rule (`AppIdentityAgent`, the "PartyClient" feature).
 and its opt-out members that are not turned off. Their requirements and the uniqueness of their abstractions are checked
 with the rules of the run time (`PartyComponentDirectory.CheckScope`): a required component or abstraction is there, a
 single abstraction (`[IsSingle]`) is implemented at most once. The uniqueness applies to the declared scope, not to the
-set: a set that nothing restricts has all the implementations. The run time checks the same scopes at start.
+set: a set that nothing restricts has all the implementations. A remote is a scope too: the members of the set of its
+local party that it has (never a `LocalOnly` one; "XXXRemote" for the two sides of an asymmetric feature), the features
+of its local party don't count; the options of its features require its own features, as the run time selects them.
+The run time checks the same scopes at start, and the ones of the dynamic remotes and tenants when they are added.
 
 **The check is a product.** `PartyConfigurationCheck` is what the engine of `PartyComponentDirectory` returns in each App
 (a ReaDI product): its party components (`Analysis`), its checked parties with the drivers of their root party

@@ -32,7 +32,10 @@ namespace CK.Setup;
 ///   The scopes: the drivers that a local party has (its declared members and the ones that are not optional and not
 ///   turned off) follow the rules of <see cref="PartyComponentDirectory.CheckScope(IActivityMonitor, string, IReadOnlyCollection{PartyComponentInfo}, Func{Type, bool}, Func{Type, bool})"/>:
 ///   a required component or abstraction is there, a unique abstraction is implemented at most once. The uniqueness
-///   applies to the declared scope, not to the set (a set that nothing restricts has all the implementations).
+///   applies to the declared scope, not to the set (a set that nothing restricts has all the implementations). A remote
+///   is a scope too: its drivers are the members of the set of its local party that it has (not <see cref="PartyComponentInfo.LocalOnly"/>,
+///   declared by its "XXX" or "XXXRemote" key, or opt-out and not turned off), the ones of its local party don't count. The
+///   options of its features require its own drivers, as the run time selects them.
 ///   </item>
 /// </list>
 /// It is the product of the engine of <see cref="PartyComponentDirectory"/> in each App: the engines of the plugins check
@@ -245,16 +248,36 @@ public sealed class PartyConfigurationCheck
         void CheckParty( string partyName, ResolvedLocal resolvedLocal, IEnumerable<ResolvedRemote> remotes )
         {
             var local = new PartyFeatureConfiguration( resolvedLocal.Anchor, resolvedLocal.Configuration.Features, tracker );
-            var scope = drivers.Where( d => IsMember( partyName, d.ComponentType ) && IsActive( d, local.GetDeclaration( d.FeatureName ) ) ).ToList();
+            var scope = ScopeOf( partyName, local, isLocal: true );
+            var scopeName = $"the party '{partyName}'";
             partyDrivers[partyName] = scope.Select( d => d.ComponentType ).ToHashSet();
-            CheckKeys( partyName, local, isLocal: true );
-            foreach( var r in remotes ) CheckKeys( partyName, new PartyFeatureConfiguration( r.Anchor, r.Configuration.Features, tracker ), isLocal: false );
-            success &= PartyComponentDirectory.CheckScope( monitor, $"the party '{partyName}'", scope, Analysis.MultipleAbstractions.Contains, _ => false );
+            CheckKeys( partyName, local, isLocal: true, partyDrivers[partyName], scopeName );
+            success &= PartyComponentDirectory.CheckScope( monitor, scopeName, scope, Analysis.MultipleAbstractions.Contains, _ => false );
+            foreach( var r in remotes )
+            {
+                // A remote is a scope of its own (the drivers allowed on it, see ApplicationIdentityFeatureDriver.IsAllowedFeature).
+                var remote = new PartyFeatureConfiguration( r.Anchor, r.Configuration.Features, tracker );
+                var remoteScope = ScopeOf( partyName, remote, isLocal: false );
+                var remoteName = $"the remote '{r.Names.PartyName}' of the party '{partyName}'";
+                CheckKeys( partyName, remote, isLocal: false, remoteScope.Select( d => d.ComponentType ).ToHashSet(), remoteName );
+                success &= PartyComponentDirectory.CheckScope( monitor, remoteName, remoteScope, Analysis.MultipleAbstractions.Contains, _ => false );
+            }
+        }
+
+        // The drivers that a party has: the members of the set of its local party that it declares (true or a section) or
+        // that are opt-out and not turned off. A remote never has a LocalOnly feature, it reads "XXXRemote" for the two
+        // sides of an asymmetric feature.
+        List<PartyComponentInfo> ScopeOf( string setName, PartyFeatureConfiguration p, bool isLocal )
+        {
+            return drivers.Where( d => (isLocal || !d.LocalOnly)
+                                       && IsMember( setName, d.ComponentType )
+                                       && IsActive( d, p.GetDeclaration( ConfigurationKey( d, isLocal ) ) ) ).ToList();
         }
 
         // The keys of a party (and of the "Defaults" above it): the drivers that read a key; it is fine when one of them
-        // is a member (the two sides of an asymmetric feature read "XXXRemote").
-        void CheckKeys( string setName, PartyFeatureConfiguration p, bool isLocal )
+        // is a member (the two sides of an asymmetric feature read "XXXRemote"). The options of its features require
+        // the drivers that it has (active).
+        void CheckKeys( string setName, PartyFeatureConfiguration p, bool isLocal, IReadOnlySet<Type> active, string scopeName )
         {
             foreach( var key in p.GetFeatureKeys() )
             {
@@ -271,8 +294,7 @@ public sealed class PartyConfigurationCheck
                 }
                 else
                 {
-                    // The features of a remote are the ones of its local party (the party of the options).
-                    success &= CheckOptions( monitor, member.ComponentType, setName, name => p.GetSections( key, name ).FirstOrDefault( s => s != null ), partyDrivers[setName] );
+                    success &= CheckOptions( monitor, member.ComponentType, setName, name => p.GetSections( key, name ).FirstOrDefault( s => s != null ), active, scopeName );
                 }
             }
         }
@@ -288,8 +310,17 @@ public sealed class PartyConfigurationCheck
     /// <param name="setName">The type set of the owner's scope (a party, a client).</param>
     /// <param name="find">Finds the section of an option by its name.</param>
     /// <param name="active">The active components (the drivers of a party, the features of a client with the drivers of its party).</param>
+    /// <param name="scopeName">
+    /// The scope of the owner in the errors ("the remote 'X' of the party 'P'"). Defaults to the party or the client
+    /// <paramref name="setName"/>.
+    /// </param>
     /// <returns>True on success, false on error.</returns>
-    public bool CheckOptions( IActivityMonitor monitor, Type owner, string setName, Func<string, ImmutableConfigurationSection?> find, IReadOnlySet<Type> active )
+    public bool CheckOptions( IActivityMonitor monitor,
+                              Type owner,
+                              string setName,
+                              Func<string, ImmutableConfigurationSection?> find,
+                              IReadOnlySet<Type> active,
+                              string? scopeName = null )
     {
         bool success = true;
         foreach( var o in _options.Where( o => o.Owner.IsAssignableFrom( owner ) ) )
@@ -308,8 +339,8 @@ public sealed class PartyConfigurationCheck
                     var required = Analysis.Components.FirstOrDefault( d => d.ComponentType == r );
                     var name = required?.FeatureName ?? r.ToCSharpName();
                     monitor.Error( typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( r )
-                                    ? $"\"{s.Path}\": the option '{o.Name}' requires the party feature '{name}' that is not active in the party '{setName}'."
-                                    : $"\"{s.Path}\": the option '{o.Name}' requires the client feature '{name}' that is not active in the client '{setName}'." );
+                                    ? $"\"{s.Path}\": the option '{o.Name}' requires the party feature '{name}' that is not active in {scopeName ?? $"the party '{setName}'"}."
+                                    : $"\"{s.Path}\": the option '{o.Name}' requires the client feature '{name}' that is not active in {scopeName ?? $"the client '{setName}'"}." );
                     success = false;
                 }
             }
