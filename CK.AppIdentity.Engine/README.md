@@ -175,6 +175,9 @@ central configuration itself: `CentralConfiguration.Domain`) and handles the roo
   party of the App in its domain: a name that disagrees is an error. Without `"Domain"`, the domain of an App is its
   segments, or the one of its explicit `FullName`.
 - **The `"AppIdentity:FullName"` of an App that doesn't write it** is `{Domain}[/{segments}]/{Party}/{Environment}`.
+- **`"AppIdentity": true`** (enabled with its defaults, the way the configurator adds it) becomes an object at its
+  place when the projection writes in it (its `FullName`, its `Remotes`); any other value that is not an object is an
+  error.
 - **A link is directed:** its `Link` is the remote entry that `From` has for `To`, added to the `"AppIdentity:Remotes"`
   of `From` keyed by the party name of `To` without `$` (a `Link` can't have a `"PartyName"`: it is `To`). A link
   without its reverse is valid (a party known on one side only). The keys of a remote entry are not checked here: the

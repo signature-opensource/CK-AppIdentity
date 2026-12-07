@@ -161,9 +161,32 @@ public class CentralProjectionTests
     }
 
     [Test]
-    public void the_AppIdentity_of_an_App_must_be_an_object()
+    public void an_AppIdentity_that_is_true_is_enabled_with_its_defaults()
     {
-        var (central, _) = Create( """{ "Domain": "Sample", "AppContexts": { "Front": { "App": { "AppIdentity": true } } } }""" );
+        // The way the configurator adds it (its palette): the projection makes it an object at its place.
+        var (central, _) = Create( """
+            {
+              "Domain": "Sample",
+              "AppContexts": {
+                "Front": { "App": { "Globalization": true, "AppIdentity": true } },
+                "Auth3": { "App": { "AppIdentity": { "Remotes": true } } }
+              },
+              "Links": [ { "From": "$Auth3", "To": "$Front" } ]
+            }
+            """ );
+        var front = Project( central, "Front" );
+        front["App:AppIdentity:FullName"].ShouldBe( "Sample/$Front/#Dev" );
+        File.ReadAllText( central.FindAppContext( "Front" )!.BuilderFolder.AppendPart( "ckonf.json" ) ).ReplaceLineEndings( "\n" ).ShouldContain( "\"Globalization\": true,\n    \"AppIdentity\": {" );
+        var auth3 = Project( central, "Auth3" );
+        auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Front"] );
+    }
+
+    [TestCase( "false" )]
+    [TestCase( "1" )]
+    [TestCase( "[]" )]
+    public void the_AppIdentity_of_an_App_must_be_an_object_or_true( string value )
+    {
+        var (central, _) = Create( $$"""{ "Domain": "Sample", "AppContexts": { "Front": { "App": { "AppIdentity": {{value}} } } } }""" );
         ShouldFail( central, "\"AppIdentity\" of " );
     }
 

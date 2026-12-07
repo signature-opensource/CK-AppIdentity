@@ -3,6 +3,7 @@ using CK.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 
@@ -202,7 +203,8 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         }
         return success;
 
-        // The object at a key of a node, created when it is missing.
+        // The object at a key of a node, created when it is missing. A section that is true (enabled with its defaults, the
+        // way the configurator adds it) becomes an object at its place.
         static bool TryGetObject( IActivityMonitor monitor, NormalizedPath file, CentralApp app, JsonObject node, string key, out JsonObject o )
         {
             if( node[key] is JsonObject existing )
@@ -211,9 +213,9 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 return true;
             }
             o = null!;
-            if( node.ContainsKey( key ) )
+            if( node.ContainsKey( key ) && node[key]?.GetValueKind() != JsonValueKind.True )
             {
-                monitor.Error( $"\"{key}\" of {app} in '{file}' must be an object." );
+                monitor.Error( $"\"{key}\" of {app} in '{file}' must be an object (or true: enabled with its defaults)." );
                 return false;
             }
             o = new JsonObject();
