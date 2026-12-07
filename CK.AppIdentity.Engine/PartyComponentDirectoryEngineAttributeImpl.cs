@@ -17,7 +17,7 @@ namespace CK.Setup;
 /// Its content is computed by <see cref="PartyComponentAnalysis"/> on the types of the App (the concrete party
 /// components, their requirements, their abstractions, their order, their feature names, their optionality and the
 /// sides of the asymmetric features), with the components that are members of each type set of the App (a local party,
-/// a client). The party that the configuration of the App declares is checked against them: the types drive. The
+/// computed from its configuration by <see cref="PartyConfigurationCheck"/>; a client). The party that the configuration of the App declares is checked against them: the types drive. The
 /// <see cref="PartyConfigurationCheck"/> is the product of the App: the engines of the plugins check their own scopes
 /// with it (the clients, CK.AppIdentity.PartyClient.Engine).
 /// </para>
@@ -55,7 +55,6 @@ public sealed class PartyComponentDirectoryEngineAttributeImpl : EngineAttribute
     public void Emit( IActivityMonitor monitor, AppGenContext app, LegacyAppCode legacy, ConfigurationModelCodeWriter models, PartyConfigurationCheck check )
     {
         if( app.IsUnifiedPure ) return;
-        var group = app.Group;
         var result = check.Analysis;
         var root = legacy.RootType;
         var configure = root.FindFunction( ConfigureServices, analyzeHeader: true );
@@ -95,9 +94,8 @@ public sealed class PartyComponentDirectoryEngineAttributeImpl : EngineAttribute
         provide.Append( "};" ).NewLine();
         // The party components that are members of each type set (a local party, a client): the types drive.
         provide.Append( "var typeSets = new global::System.Collections.Generic.Dictionary<string, global::System.Collections.Generic.IReadOnlySet<global::System.Type>>() {" ).NewLine();
-        foreach( var (name, set) in group.TypeSets.OrderBy( kv => kv.Key, StringComparer.Ordinal ) )
+        foreach( var (name, members) in check.TypeSets.OrderBy( kv => kv.Key, StringComparer.Ordinal ) )
         {
-            var members = set.Select( t => t.Type ).ToHashSet();
             provide.Append( "    { " ).AppendSourceString( name ).Append( ", new global::System.Collections.Generic.HashSet<global::System.Type>() {" );
             foreach( var i in result.Components.Where( i => members.Contains( i.ComponentType ) ) ) provide.Append( "typeof(" ).Append( i.ComponentType.ToGlobalTypeName() ).Append( ")," );
             provide.Append( "} }," ).NewLine();

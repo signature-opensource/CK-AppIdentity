@@ -20,9 +20,9 @@ namespace CK.Setup;
 /// "appsettings.json": the <see cref="AppIdentityConfiguration"/>), validated at build time as the run time resolves it
 /// (an invalid configuration is a build error).
 /// <list type="bullet">
-///   <item>Each local party (the root, the tenant domains) has its type set (<see cref="TypeSetConfiguration"/> of the
-///   App's BinPath): the "Types" and "ExcludedTypes" of its "Local" section, compile time keys. A party's set is named
-///   after the party ("$Front").</item>
+///   <item>A local party (the root, the tenant domains) has no "Types": its set is written with names only, computed by
+///   the engine from its configuration (see <see cref="PartyConfigurationCheck"/>). The types of the App are its own
+///   "Types" and "ExcludedTypes".</item>
 ///   <item>The root party of each App is exposed (<see cref="Parties"/>), with the helpers of its components (<see cref="AddTypeSet"/>,
 ///   <see cref="ReadCompileViews"/>, <see cref="AppendComponents"/>): the plugins of the AppIdentity engine build on it
 ///   (the clients of the root party: the contributor of CK.AppIdentity.PartyClient.Engine takes this one).</item>
@@ -47,12 +47,11 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     /// </summary>
     public sealed class DeclaredParty
     {
-        internal DeclaredParty( AppConfiguration app, AppIdentityResolution resolution, ImmutableConfigurationSection local, TypeSetConfiguration typeSet )
+        internal DeclaredParty( AppConfiguration app, AppIdentityResolution resolution, ImmutableConfigurationSection local )
         {
             App = app;
             Resolution = resolution;
             Local = local;
-            TypeSet = typeSet;
         }
 
         /// <summary>
@@ -70,11 +69,6 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         /// Gets the "AppIdentity:Local" section of the App (the one of the App's section: the instances of a fleet share it).
         /// </summary>
         public ImmutableConfigurationSection Local { get; }
-
-        /// <summary>
-        /// Gets the type set of the root party: the parent of the type sets of its components (its clients).
-        /// </summary>
-        public TypeSetConfiguration TypeSet { get; }
 
         /// <inheritdoc />
         public override string ToString() => $"party '{Resolution.Names.PartyName}' of {App}";
@@ -422,9 +416,8 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             success &= PartyDeclaration.TryRead( monitor, a.Configuration, a.Name, a.ToString(), a.HostProjectPath, out var declaration );
             if( declaration == null ) continue;
             var section = declaration.Section;
-            var rootSetName = declaration.RootSetName;
             if( declaration.Parties.Count == 0 ) continue;
-            // The first instance of a fleet: the instances share the type sets.
+            // The first instance of a fleet: the instances share the components of their root party.
             var configuration = declaration.Parties[0].Resolution;
             // The configuration levels: the party is read at start (Init), a "$LOCK" can restrict it; the parties are
             // the anchors of the "$LOCK" and of the packages' restrictions (their values may come from the "Defaults"
@@ -437,14 +430,18 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             {
                 a.AddLock( new ConfigurationLockEntry( section.Path, "FullName", nameof( ConfigurationLevel.Compile ) ) );
             }
-            // The type sets of the local parties (the ones of the first instance: the instances share them).
+            // The sets of the local parties are written with names only: the engine computes them (PartyConfigurationCheck).
             var local = section.GetSection( "Local" );
-            var root = CreateTypeSet( monitor, a, rootSetName ?? configuration.Names.PartyName, local, null, ref success );
-            foreach( var t in section.GetSection( "Tenants" ).GetChildren() )
+            foreach( var l in section.GetSection( "Tenants" ).GetChildren().Select( t => t.GetSection( "Local" ) ).Prepend( local ) )
             {
-                // The instances of a tenant template share the set of the template, named by its unresolved party name
-                // (the key of a tenant domain is its party name).
-                CreateTypeSet( monitor, a, '$' + t.Key, t.GetSection( "Local" ), null, ref success );
+                foreach( var key in TypeSetConfiguration.Keys )
+                {
+                    if( l.TryGetSection( key ) is { } k )
+                    {
+                        monitor.Error( $"\"{k.Path}\": a local party has no \"{key}\". Its set is written with names only (its features, true or false): the types of {a} are its own \"Types\" and \"ExcludedTypes\"." );
+                        success = false;
+                    }
+                }
             }
             // The Compile views of the models of the party features of the root party.
             {
@@ -453,7 +450,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 if( models.Count > 0 ) _partyCompileModels[a] = models;
             }
             // The plugins build on the root party (the instances of a fleet share it: read on the App's section).
-            if( root != null ) _parties.Add( new DeclaredParty( a, configuration, local, root ) );
+            _parties.Add( new DeclaredParty( a, configuration, local ) );
             AddArchitecture( a, configuration, local );
         }
         return success;
@@ -629,14 +626,14 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     }
 
     /// <summary>
-    /// Adds the type set of a component of a party (a client: its section, the set of its party as parent) to the BinPath of
-    /// the App; its keys are compile time keys. The name of a set is unique in the App.
+    /// Adds the type set of a component of a party (a client: its section) to the BinPath of the App; its keys are compile
+    /// time keys. The name of a set is unique in the App (the engine checks that no local party has it).
     /// </summary>
     /// <param name="monitor">The monitor that receives the errors.</param>
     /// <param name="a">The App.</param>
     /// <param name="name">The name of the set (a client name).</param>
     /// <param name="section">The section that holds the "Types" and "ExcludedTypes".</param>
-    /// <param name="parent">The type set of the party (see <see cref="DeclaredParty.TypeSet"/>).</param>
+    /// <param name="parent">The parent set, if any (null: the App).</param>
     /// <returns>The set, null on error.</returns>
     public static TypeSetConfiguration? AddTypeSet( IActivityMonitor monitor,
                                                     AppConfiguration a,
@@ -669,7 +666,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         }
         if( a.BinPathConfiguration.FindTypeSet( name ) != null )
         {
-            monitor.Error( $"The type set '{name}' is defined twice in {a}: a client can't have the name of a party." );
+            monitor.Error( $"The type set '{name}' is defined twice in {a}: two clients can't have the same name." );
             success = false;
             return null;
         }
