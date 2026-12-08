@@ -327,7 +327,7 @@ public class CentralProjectionTests
         var auth3 = Project( central, "Auth3" );
         auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Worker-{Name}", "Front-{Name}-{Index}"] );
         auth3["App:AppIdentity:Remotes:Worker-{Name}:InstanceCount"].ShouldBe( "2" );
-        // A link to an Opened fleet is an Opened remote template.
+        // A remote of an Opened fleet is an Opened remote template.
         auth3["App:AppIdentity:Remotes:Worker-{Name}:MaxInstanceCount"].ShouldBe( "4" );
         auth3["App:AppIdentity:Remotes:Front-{Name}-{Index}:MaxInstanceCount"].ShouldBeNull();
         auth3["App:AppIdentity:Remotes:Worker-{Name}:Address"].ShouldBe( "tcp:127.0.0.1:{38000+Index}" );

@@ -563,7 +563,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
                 {
                     invalid.TryAdd( other.Path,
                                     p is ILocalParty
-                                        ? $"Invalid \"{other.Path}\": \"{other.Key}\" is the key of the Remote side of the feature '{d.FeatureName}', a local party declares \"{d.FeatureName}\" (a remote declares \"{other.Key}\" on its link)."
+                                        ? $"Invalid \"{other.Path}\": \"{other.Key}\" is the key of the Remote side of the feature '{d.FeatureName}', a local party declares \"{d.FeatureName}\" (a remote declares \"{other.Key}\" in its entry of \"Remotes\")."
                                         : $"Invalid \"{other.Path}\": \"{other.Key}\" is the key of the Local side of the feature '{d.FeatureName}', a remote declares \"{d.FeatureName}Remote\" (the settings of a local party are in its own \"Local\")." );
                 }
             }
