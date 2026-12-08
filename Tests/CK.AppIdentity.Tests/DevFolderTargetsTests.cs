@@ -38,9 +38,9 @@ public class DevFolderTargetsTests
         File.WriteAllText( project.AppendPart( "Program.cs" ), program );
     }
 
-    static async Task BuildAsync( NormalizedPath project )
+    static async Task BuildAsync( NormalizedPath project, string arguments = "" )
     {
-        var info = new ProcessStartInfo( "dotnet", $"build \"{project.Path}\" -v q -nologo" )
+        var info = new ProcessStartInfo( "dotnet", $"build \"{project.Path}\" -v q -nologo {arguments}" )
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -233,6 +233,174 @@ public class DevFolderTargetsTests
             output.ShouldContain( "Party.Host[1] (Test/$Party-1/#Dev) is ready.", customMessage: output );
             output.ShouldContain( "Party.Host[2] (Test/$Party-2/#Dev) is ready.", customMessage: output );
             output.ShouldNotContain( "Not ready", customMessage: output );
+        }
+        finally
+        {
+            TestHelper.CleanupFolder( root, ensureFolderAvailable: false );
+        }
+    }
+
+    // Runs "#Dev/Start.ps1" with Windows PowerShell on Windows, PowerShell 7 elsewhere (the test is ignored without it).
+    // Its input is closed: "Press Enter to stop the parties." ends at once.
+    static async Task<(string Output, int ExitCode)> RunStartAsync( NormalizedPath root, string arguments, Action<ProcessStartInfo>? configure = null )
+    {
+        var script = root.Combine( "#Dev/Start.ps1" ).Path;
+        var info = OperatingSystem.IsWindows()
+                    ? new ProcessStartInfo( "powershell", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {arguments}" )
+                    : new ProcessStartInfo( "pwsh", $"-NoProfile -File \"{script}\" {arguments}" );
+        info.RedirectStandardOutput = true;
+        info.RedirectStandardError = true;
+        info.RedirectStandardInput = true;
+        info.UseShellExecute = false;
+        configure?.Invoke( info );
+        Process? started = null;
+        try { started = Process.Start( info ); } catch( System.ComponentModel.Win32Exception ) { }
+        if( started == null ) Assert.Ignore( "PowerShell 7 (pwsh) is not installed: \"dotnet tool install --global PowerShell\"." );
+        using var p = started;
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+        p.StandardInput.Close();
+        await p.WaitForExitAsync();
+        return (await stdout + await stderr, p.ExitCode);
+    }
+
+    // A party that says it is ready, then waits for Ctrl+C, the SIGINT signal outside Windows (Console.CancelKeyPress):
+    // it writes "stopped" in its folder before it exits, so that a test sees a graceful stop, not a kill.
+    const string _interruptibleParty = """"
+        using System;
+        using System.Diagnostics;
+        using System.IO;
+        using System.Threading;
+        var p = Process.GetCurrentProcess();
+        var root = Directory.GetCurrentDirectory();
+        var store = Path.Combine( root, "..", "#Dev", "Store", "Party" );
+        Directory.CreateDirectory( store );
+        using var stop = new ManualResetEventSlim();
+        Console.CancelKeyPress += ( _, e ) => { e.Cancel = true; File.WriteAllText( Path.Combine( root, "stopped" ), "SIGINT" ); stop.Set(); };
+        File.WriteAllText( Path.Combine( store, "DevRunningStatus.json" ),
+            $$$"""
+            { "ProcessId": {{{p.Id}}}, "ProcessStartTime": "{{{p.StartTime.ToUniversalTime():O}}}", "ContentRootPath": "{{{root.Replace( '\\', '/' )}}}",
+              "Ready": true, "FullName": "Test/$Party/#Dev", "Http": { "DefaultUrl": "http://localhost:5999" } }
+            """ );
+        stop.Wait( 120000 );
+        """";
+
+    // No URL opener (no xdg-open): the PATH of Start.ps1 holds only the commands it and pwsh need, and neither WSL nor
+    // $BROWSER is there.
+    static void WithoutUrlOpener( NormalizedPath root, ProcessStartInfo info )
+    {
+        var bin = root.AppendPart( "bin" );
+        Directory.CreateDirectory( bin );
+        foreach( var tool in (string[])["dotnet", "kill", "pwsh"] )
+        {
+            string? found = null;
+            foreach( var folder in (Environment.GetEnvironmentVariable( "PATH" ) ?? "").Split( Path.PathSeparator ) )
+            {
+                var candidate = Path.Combine( folder, tool );
+                if( File.Exists( candidate ) ) { found = candidate; break; }
+            }
+            if( found == null ) Assert.Ignore( $"'{tool}' is not on the PATH." );
+            File.CreateSymbolicLink( bin.AppendPart( tool ), found );
+        }
+        info.Environment["PATH"] = bin.Path;
+        info.Environment.Remove( "WSL_DISTRO_NAME" );
+        info.Environment.Remove( "BROWSER" );
+    }
+
+    [Test]
+    [CancelAfter( 180000 )]
+    public async Task Start_ps1_prints_the_url_when_no_browser_can_be_opened_Async()
+    {
+        if( OperatingSystem.IsWindows() ) Assert.Ignore( "Windows always opens a URL with its default browser." );
+        var root = CreateRoot();
+        try
+        {
+            CreateGitFolder( root );
+            CreateProject( root, "Party.Host", program: _interruptibleParty );
+            await BuildAsync( root.AppendPart( "Party.Host" ) );
+            var (output, exitCode) = await RunStartAsync( root, "-SkipBuild -Timeout 30", info => WithoutUrlOpener( root, info ) );
+            output.ShouldContain( "No browser can be opened here: open http://localhost:5999.", customMessage: output );
+            output.ShouldContain( "The parties are stopped.", customMessage: output );
+            exitCode.ShouldBe( 0, output );
+        }
+        finally
+        {
+            TestHelper.CleanupFolder( root, ensureFolderAvailable: false );
+        }
+    }
+
+    [Test]
+    [CancelAfter( 180000 )]
+    public async Task Start_ps1_opens_the_url_with_the_first_BROWSER_command_that_exists_Async()
+    {
+        if( OperatingSystem.IsWindows() ) Assert.Ignore( "Windows always opens a URL with its default browser." );
+        var root = CreateRoot();
+        try
+        {
+            CreateGitFolder( root );
+            CreateProject( root, "Party.Host", program: _interruptibleParty );
+            await BuildAsync( root.AppendPart( "Party.Host" ) );
+            // A browser that writes its arguments in a file.
+            var browser = root.AppendPart( "browser.sh" );
+            File.WriteAllText( browser, $"#!/bin/sh\necho \"$@\" > \"{root.AppendPart( "opened" ).Path}\"\n" );
+            if( !OperatingSystem.IsWindows() ) File.SetUnixFileMode( browser, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute );
+            var (output, exitCode) = await RunStartAsync( root, "-SkipBuild -Timeout 30", info =>
+            {
+                WithoutUrlOpener( root, info );
+                // The first command doesn't exist: the second one is used, "%s" is the URL.
+                info.Environment["BROWSER"] = $"no-such-browser:{browser.Path} --new-tab %s";
+            } );
+            exitCode.ShouldBe( 0, output );
+            File.ReadAllText( root.AppendPart( "opened" ) ).Trim().ShouldBe( "--new-tab http://localhost:5999" );
+        }
+        finally
+        {
+            TestHelper.CleanupFolder( root, ensureFolderAvailable: false );
+        }
+    }
+
+    [Test]
+    [CancelAfter( 180000 )]
+    public async Task Start_ps1_stops_its_parties_with_SIGINT_outside_Windows_Async()
+    {
+        if( OperatingSystem.IsWindows() ) Assert.Ignore( "On Windows, Ctrl+C is sent to the console of a party (the tests above, with Windows PowerShell)." );
+        var root = CreateRoot();
+        try
+        {
+            CreateGitFolder( root );
+            CreateProject( root, "Party.Host", program: _interruptibleParty );
+            await BuildAsync( root.AppendPart( "Party.Host" ) );
+            var (output, exitCode) = await RunStartAsync( root, "-SkipBuild -NoBrowser -Timeout 30" );
+            output.ShouldContain( "Party.Host (Test/$Party/#Dev) is ready.", customMessage: output );
+            output.ShouldContain( "The parties are stopped.", customMessage: output );
+            output.ShouldNotContain( "didn't stop", customMessage: output );
+            exitCode.ShouldBe( 0, output );
+            // Stopped by the signal (its handler ran), not killed.
+            File.ReadAllText( root.Combine( "Party.Host/stopped" ) ).ShouldBe( "SIGINT" );
+        }
+        finally
+        {
+            TestHelper.CleanupFolder( root, ensureFolderAvailable: false );
+        }
+    }
+
+    [Test]
+    [CancelAfter( 180000 )]
+    public async Task Start_ps1_starts_the_binaries_of_its_own_build_Async()
+    {
+        var root = CreateRoot();
+        try
+        {
+            CreateGitFolder( root );
+            // A previous build in another configuration (CKli builds Release, Start.ps1 builds Debug): its manifest names
+            // a binary that exits at once.
+            CreateProject( root, "Party.Host" );
+            await BuildAsync( root.AppendPart( "Party.Host" ), "-c Release" );
+            File.WriteAllText( root.Combine( "Party.Host/Program.cs" ), _interruptibleParty );
+            var (output, exitCode) = await RunStartAsync( root, "-NoBrowser -Timeout 30" );
+            output.ShouldContain( "Party.Host (Test/$Party/#Dev) is ready.", customMessage: output );
+            output.ShouldContain( "The parties are stopped.", customMessage: output );
+            exitCode.ShouldBe( 0, output );
         }
         finally
         {
