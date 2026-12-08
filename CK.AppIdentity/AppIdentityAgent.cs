@@ -156,7 +156,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
                     error = new CKException( "A local party of this application is already running in another process (see the logs)." );
                 }
                 else if( CheckFeatureKeys( monitor, _service.AllParties.Prepend<IParty>( _service ) )
-                         && CheckPartyScopes( monitor, _service.TenantDomains.Prepend<ILocalParty>( _service ) ) )
+                         && CheckPartyScopes( monitor, _service.AllParties.Prepend<IParty>( _service ) ) )
                 {
                     var initContext = new FeatureLifetimeContext( monitor, this, _service._builders );
                     error = await initContext.ExecuteSetupAsync().ConfigureAwait( false );
@@ -169,7 +169,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
                 }
                 else
                 {
-                    error = new CKException( "Unknown feature names declared by the parties (see the logs) and StrictConfigurationMode is true." );
+                    error = new CKException( "Invalid features of the parties (see the logs): unknown feature names (with StrictConfigurationMode) or missing requirements." );
                 }
             }
             catch( Exception ex )
@@ -349,7 +349,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
         {
             if( !CheckNewParties( monitor, added )
                 || !CheckFeatureKeys( monitor, added.Remotes.Concat<IParty>( added.Tenants.SelectMany( t => t.Remotes.Prepend<IParty>( t ) ) ) )
-                || !CheckPartyScopes( monitor, added.Tenants ) )
+                || !CheckPartyScopes( monitor, added.Remotes.Concat<IParty>( added.Tenants.SelectMany( t => t.Remotes.Prepend<IParty>( t ) ) ) ) )
             {
                 monitor.CloseGroup( "Failed." );
                 return false;
@@ -563,7 +563,7 @@ public sealed partial class AppIdentityAgent : MicroAgent
                 {
                     invalid.TryAdd( other.Path,
                                     p is ILocalParty
-                                        ? $"Invalid \"{other.Path}\": \"{other.Key}\" is the key of the Remote side of the feature '{d.FeatureName}', a local party declares \"{d.FeatureName}\" (a remote declares \"{other.Key}\" on its link)."
+                                        ? $"Invalid \"{other.Path}\": \"{other.Key}\" is the key of the Remote side of the feature '{d.FeatureName}', a local party declares \"{d.FeatureName}\" (a remote declares \"{other.Key}\" in its entry of \"Remotes\")."
                                         : $"Invalid \"{other.Path}\": \"{other.Key}\" is the key of the Local side of the feature '{d.FeatureName}', a remote declares \"{d.FeatureName}Remote\" (the settings of a local party are in its own \"Local\")." );
                 }
             }
@@ -754,21 +754,22 @@ public sealed partial class AppIdentityAgent : MicroAgent
         }
     }
 
-    // The scope of a local party is its allowed features: a required feature (or abstraction) must be allowed too, a
-    // unique abstraction is implemented at most once (the same rules as the clients, checked at build time too).
-    bool CheckPartyScopes( IActivityMonitor monitor, IEnumerable<ILocalParty> locals )
+    // The scope of a party (a local party, a remote) is its allowed features: a required feature (or abstraction) must
+    // be allowed too, a unique abstraction is implemented at most once (the same rules as the clients, checked at build
+    // time too). The features of a remote are its own: the ones of its local party don't count.
+    bool CheckPartyScopes( IActivityMonitor monitor, IEnumerable<IParty> parties )
     {
         // Without feature driver, nothing to check (and there may be no directory).
         if( _service._builders.Count == 0 ) return true;
         bool success = true;
         var directory = _service.ComponentDirectory;
-        foreach( var local in locals )
+        foreach( var party in parties )
         {
-            var scope = _service._builders.Where( d => d.IsAllowedFeature( local ) )
+            var scope = _service._builders.Where( d => d.IsAllowedFeature( party ) )
                                           .Select( d => directory.Find( d.ComponentType ) )
                                           .Where( i => i != null )
                                           .ToList();
-            success &= PartyComponentDirectory.CheckScope( monitor, $"'{local}'", scope!, directory.IsMultipleAbstraction, _ => false );
+            success &= PartyComponentDirectory.CheckScope( monitor, $"'{party}'", scope!, directory.IsMultipleAbstraction, _ => false );
         }
         return success;
     }

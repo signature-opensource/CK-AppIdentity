@@ -3,15 +3,14 @@ using CK.Core;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 
 [assembly: CK.Setup.AppBuilderContributor( typeof( CK.Setup.AppIdentityAppBuilderContributor ) )]
-// The root keys of the central configuration that the contributor reads (see ProjectFromCentral): the address of a link
-// is the one of a deployment, each one writes its own.
+// The root key of the central configuration that the contributor reads (see ProjectFromCentral).
 // ("Domain" and "GlobalDomainPrefix" are keys of the central configuration itself: the domain of the solution.)
 [assembly: CentralConfigurationKey( "Environment" )]
-[assembly: CentralConfigurationKey( "Links", PerDeployment = ["[*]:Link:Address"] )]
 
 namespace CK.Setup;
 
@@ -37,6 +36,9 @@ namespace CK.Setup;
 /// </summary>
 public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
 {
+    // The keys of a fleet App (at its root) that a remote of it receives (it is a remote template).
+    static readonly string[] FleetKeys = [ConfigurationTemplate.InstanceCountKey, ConfigurationTemplate.InstancesKey, ConfigurationTemplate.MaxInstanceCountKey];
+
     readonly List<DeclaredParty> _parties = new();
     // The Compile views of the models of the party features of the root party of each App, by feature name.
     readonly Dictionary<AppConfiguration, Dictionary<string, object>> _partyCompileModels = new();
@@ -93,16 +95,17 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
 
     /// <summary>
     /// Projects the parties of the central configuration in the Apps of the AppContext. It reads the domain of the
-    /// solution (<see cref="CentralConfiguration.Domain"/>) and handles two root keys:
+    /// solution (<see cref="CentralConfiguration.Domain"/>) and handles one root key:
     /// <list type="bullet">
     ///   <item>"Environment" (defaults to "#Dev"): the "AppIdentity:FullName" of an App that doesn't write it is
     ///   "{Domain}/{Party}/{Environment}". The name of an App is its party name ("$Front"), possibly after the segments
     ///   of its domain relative to the domain of the solution ("Customers.$Acme" is "{Domain}/Customers/$Acme").</item>
-    ///   <item>"Links": the directed links between the parties, <c>{ "From": "$X", "To": "$Y", "Link": { ... } }</c>:
-    ///   "Link" is the remote entry of X for Y, its "AppIdentity:Remotes:Y" (the key of a remote is its party name). A link
-    ///   without its reverse is valid; a remote both linked and in the "Remotes" of the App is an error. The "Address" of a
-    ///   link is a value per deployment (see <see cref="CentralDeployment"/>).</item>
     /// </list>
+    /// A remote (of an App or of one of its tenant domains) whose party name is the one of an App of the solution is that
+    /// App, unless it writes another domain ("DomainName", "FullName"): an App is not a remote of its own parties, the
+    /// keys of a fleet ("InstanceCount", "Instances", "MaxInstanceCount") are the ones of the App (a remote of a fleet is
+    /// a remote template), and the domain of the App is written when it is not the one of the level of the remote. Such
+    /// a remote can't be in the central "Defaults:App": every App would have it, the App itself included.
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="context">The projection context.</param>
@@ -146,63 +149,100 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 success = false;
             }
         }
-        var links = ReadLinks( monitor, context.Central, parties, ref success );
         success &= CheckTenantTemplates( monitor, context.Central, domain, appDomains );
+        success &= CheckDefaultRemotes( monitor, context.Central, parties, appDomains );
         if( !success ) return false;
         foreach( var a in context.Apps )
         {
-            var partyName = parties.First( kv => kv.Value == a.App ).Key;
-            var outgoing = links.Where( l => l.From.Equals( partyName, StringComparison.OrdinalIgnoreCase ) ).ToList();
             bool needsFullName = appDomains[a.App] is string && a.App.Configuration[$"{PartyDeclaration.SectionName}:FullName"] == null;
-            if( !needsFullName && outgoing.Count == 0 ) continue;
-            if( !TryGetObject( monitor, file, a.App, a.Node, PartyDeclaration.SectionName, out var identity ) )
+            if( needsFullName )
             {
-                success = false;
-                continue;
-            }
-            if( needsFullName ) identity.Insert( 0, "FullName", $"{appDomains[a.App]}/{partyName}/{environment}" );
-            if( outgoing.Count == 0 ) continue;
-            if( !TryGetObject( monitor, file, a.App, identity, "Remotes", out var remotes ) )
-            {
-                success = false;
-                continue;
-            }
-            foreach( var l in outgoing )
-            {
-                // The key of a remote is its party name, without '$' (a fleet: its pattern, "Trolley-{Name}").
-                var remoteKey = l.To.Substring( 1 );
-                if( remotes.Any( r => r.Key.Equals( remoteKey, StringComparison.OrdinalIgnoreCase ) ) )
+                if( !TryGetObject( monitor, file, a.App, a.Node, PartyDeclaration.SectionName, out var identity ) )
                 {
-                    monitor.Error( $"The remote '{l.To}' of {a.App} is linked (\"Links\" from '{l.From}' to '{l.To}') and in its \"{PartyDeclaration.SectionName}:Remotes\": in '{file}', it must be one or the other." );
                     success = false;
                     continue;
                 }
-                var entry = new JsonObject();
-                // A link to a fleet is a remote template: one remote per instance of the fleet.
-                var target = parties[l.To].Configuration;
-                if( target[ConfigurationTemplate.InstanceCountKey] is string count )
+                var partyName = parties.First( kv => kv.Value == a.App ).Key;
+                identity.Insert( 0, "FullName", $"{appDomains[a.App]}/{partyName}/{environment}" );
+            }
+            // The remotes that are Apps of the solution: the ones of the App and of its tenant domains.
+            if( a.Node[PartyDeclaration.SectionName] is not JsonObject appIdentity ) continue;
+            var appDomain = appDomains[a.App];
+            var configuration = a.App.Configuration.GetSection( PartyDeclaration.SectionName );
+            success &= CompleteRemotes( appIdentity, configuration, appDomain );
+            if( appIdentity["Tenants"] is JsonObject tenants )
+            {
+                foreach( var (key, tenant) in tenants )
                 {
-                    entry[ConfigurationTemplate.InstanceCountKey] = int.Parse( count, System.Globalization.CultureInfo.InvariantCulture );
+                    if( key.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) || tenant is not JsonObject t ) continue;
+                    var c = configuration.GetSection( $"Tenants:{key}" );
+                    // The domain of a tenant is "{the App's domain}/{key}" unless it writes it.
+                    var tenantDomain = c["DomainName"] ?? DomainOf( c["FullName"] ) ?? (appDomain != null ? $"{appDomain}/{key}" : null);
+                    success &= CompleteRemotes( t, c, tenantDomain );
                 }
-                else if( target.TryGetSection( ConfigurationTemplate.InstancesKey ) is { } names )
+            }
+
+            // LK2-LK3: a remote whose party name is the one of an App of the solution is that App, unless it writes another
+            // domain. The fleet keys of the App are copied (a remote of a fleet is a remote template) and its domain is
+            // written when it is not the one of the level of the remote.
+            bool CompleteRemotes( JsonObject level, IConfigurationSection levelConfiguration, string? levelDomain )
+            {
+                if( level["Remotes"] is not JsonObject remotes ) return true;
+                bool ok = true;
+                foreach( var key in remotes.Select( kv => kv.Key ).ToList() )
                 {
-                    entry[ConfigurationTemplate.InstancesKey] = new JsonArray( names.GetChildren().Select( n => (JsonNode?)JsonValue.Create( n.Value ) ).ToArray() );
+                    if( key.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) || key.StartsWith( '$' ) ) continue;
+                    var node = remotes[key];
+                    if( node is not JsonObject && node?.GetValueKind() != JsonValueKind.True ) continue;
+                    var r = levelConfiguration.GetSection( $"Remotes:{key}" );
+                    if( FindApp( key, r, parties, appDomains ) is not { } target ) continue;
+                    if( target == a.App )
+                    {
+                        monitor.Error( $"The remote \"{r.Path}\" of {a.App} in '{file}' is the App itself: an App is not a remote of its own parties." );
+                        ok = false;
+                        continue;
+                    }
+                    var written = FleetKeys.FirstOrDefault( k => r[k] != null || r.GetSection( k ).GetChildren().Any() );
+                    if( written != null )
+                    {
+                        monitor.Error( $"The remote \"{r.Path}\" of {a.App} in '{file}' is the App {target}: its \"{written}\" is the one of the App (its fleet), it can't be written." );
+                        ok = false;
+                        continue;
+                    }
+                    var entry = node as JsonObject;
+                    if( entry == null ) remotes[key] = entry = new JsonObject();
+                    // A remote of a fleet is a remote template: one remote per instance of the fleet.
+                    var fleet = target.Configuration;
+                    if( fleet[ConfigurationTemplate.InstanceCountKey] is string count )
+                    {
+                        entry[ConfigurationTemplate.InstanceCountKey] = int.Parse( count, System.Globalization.CultureInfo.InvariantCulture );
+                    }
+                    else if( fleet.TryGetSection( ConfigurationTemplate.InstancesKey ) is { } names )
+                    {
+                        entry[ConfigurationTemplate.InstancesKey] = new JsonArray( names.GetChildren().Select( n => (JsonNode?)JsonValue.Create( n.Value ) ).ToArray() );
+                    }
+                    // A remote of an Opened fleet is an Opened remote template: its dynamic instances are accepted (by approval).
+                    if( fleet[ConfigurationTemplate.MaxInstanceCountKey] is string max )
+                    {
+                        entry[ConfigurationTemplate.MaxInstanceCountKey] = int.Parse( max, System.Globalization.CultureInfo.InvariantCulture );
+                    }
+                    // A remote is in the domain of its level unless it writes it.
+                    var targetDomain = appDomains[target];
+                    if( targetDomain != null
+                        && r["DomainName"] == null
+                        && DomainOf( r["FullName"] ) == null
+                        && !targetDomain.Equals( levelDomain, StringComparison.OrdinalIgnoreCase ) )
+                    {
+                        entry["DomainName"] = targetDomain;
+                    }
                 }
-                // A link to an Opened fleet is an Opened remote template: its dynamic instances are accepted (by approval).
-                if( target[ConfigurationTemplate.MaxInstanceCountKey] is string max )
-                {
-                    entry[ConfigurationTemplate.MaxInstanceCountKey] = int.Parse( max, System.Globalization.CultureInfo.InvariantCulture );
-                }
-                if( l.Link != null )
-                {
-                    foreach( var (key, value) in l.Link ) entry[key] = value?.DeepClone();
-                }
-                remotes.Add( remoteKey, entry );
+                return ok;
             }
         }
         return success;
 
-        // The object at a key of a node, created when it is missing.
+        // The object at a key of a node, created when it is missing. A section that is true (enabled with its defaults, the
+        // way the configurator adds it) becomes an object at its place.
         static bool TryGetObject( IActivityMonitor monitor, NormalizedPath file, CentralApp app, JsonObject node, string key, out JsonObject o )
         {
             if( node[key] is JsonObject existing )
@@ -211,9 +251,9 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 return true;
             }
             o = null!;
-            if( node.ContainsKey( key ) )
+            if( node.ContainsKey( key ) && node[key]?.GetValueKind() != JsonValueKind.True )
             {
-                monitor.Error( $"\"{key}\" of {app} in '{file}' must be an object." );
+                monitor.Error( $"\"{key}\" of {app} in '{file}' must be an object (or true: enabled with its defaults)." );
                 return false;
             }
             o = new JsonObject();
@@ -293,6 +333,33 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             }
         }
 
+        // LK4: a remote of the central "Defaults:App" (merged in every App after the projection) can't be an App of the
+        // solution: every App would have it, the App itself included.
+        static bool CheckDefaultRemotes( IActivityMonitor monitor,
+                                         CentralConfiguration central,
+                                         Dictionary<string, CentralApp> parties,
+                                         Dictionary<CentralApp, string?> appDomains )
+        {
+            bool success = true;
+            var identity = central.Configuration.GetSection( $"Defaults:App:{PartyDeclaration.SectionName}" );
+            var levels = identity.GetSection( "Tenants" ).GetChildren()
+                                 .Where( t => !t.Key.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) )
+                                 .Prepend( identity );
+            foreach( var level in levels )
+            {
+                foreach( var r in level.GetSection( "Remotes" ).GetChildren() )
+                {
+                    if( r.Key.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) || r.Key.StartsWith( '$' ) ) continue;
+                    if( FindApp( r.Key, r, parties, appDomains ) is { } target )
+                    {
+                        monitor.Error( $"The remote \"{r.Path}\" in '{central.File}' is the App {target}: write it in the \"Remotes\" of the Apps that use it (\"Defaults:App\" gives it to every App, {target} included)." );
+                        success = false;
+                    }
+                }
+            }
+            return success;
+        }
+
         // The domain of a full name, written with or without its environment (null when there is no "$Party" part).
         static string? DomainOf( string? fullName )
         {
@@ -302,105 +369,19 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             return iParty > 0 ? string.Join( '/', parts, 0, iParty ) : null;
         }
 
-        static List<(string From, string To, JsonObject? Link)> ReadLinks( IActivityMonitor monitor,
-                                                                           CentralConfiguration central,
-                                                                           Dictionary<string, CentralApp> parties,
-                                                                           ref bool success )
+        // The App of the solution that a remote is (LK2): its party name (its "PartyName", the party of its "FullName" or
+        // "$" and its key; a fleet by its pattern) is the one of an App, and it doesn't write another domain.
+        static CentralApp? FindApp( string key,
+                                    IConfigurationSection remote,
+                                    Dictionary<string, CentralApp> parties,
+                                    Dictionary<CentralApp, string?> appDomains )
         {
-            var result = new List<(string From, string To, JsonObject? Link)>();
-            var file = central.File;
-            var json = central.GetJson( "Links" );
-            if( json == null ) return result;
-            if( json is not JsonArray links )
-            {
-                monitor.Error( $"\"Links\" in '{file}' must be an array of {{ \"From\": \"$X\", \"To\": \"$Y\", \"Link\": {{ ... }} }}." );
-                success = false;
-                return result;
-            }
-            for( int i = 0; i < links.Count; ++i )
-            {
-                var path = $"Links:{i}";
-                if( links[i] is not JsonObject l )
-                {
-                    monitor.Error( $"\"{path}\" in '{file}' must be an object: {{ \"From\": \"$X\", \"To\": \"$Y\", \"Link\": {{ ... }} }}." );
-                    success = false;
-                    continue;
-                }
-                bool ok = true;
-                foreach( var (key, _) in l )
-                {
-                    if( !(key.Equals( "From", StringComparison.OrdinalIgnoreCase )
-                          || key.Equals( "To", StringComparison.OrdinalIgnoreCase )
-                          || key.Equals( "Link", StringComparison.OrdinalIgnoreCase )) )
-                    {
-                        monitor.Error( $"Unknown key \"{path}:{key}\" in '{file}': a link has \"From\", \"To\" and \"Link\" (the remote entry of From for To)." );
-                        ok = false;
-                    }
-                }
-                var from = ReadParty( monitor, file, path, l, "From", parties, ref ok );
-                var to = ReadParty( monitor, file, path, l, "To", parties, ref ok );
-                JsonObject? link = null;
-                var linkNode = l["Link"];
-                if( linkNode != null )
-                {
-                    link = linkNode as JsonObject;
-                    if( link == null )
-                    {
-                        monitor.Error( $"\"{path}:Link\" in '{file}' must be an object: the remote entry of From for To." );
-                        ok = false;
-                    }
-                    else if( link.ContainsKey( "PartyName" ) )
-                    {
-                        monitor.Error( $"\"{path}:Link\" in '{file}' can't have a \"PartyName\": it is the party \"To\"." );
-                        ok = false;
-                    }
-                }
-                if( !ok )
-                {
-                    success = false;
-                    continue;
-                }
-                if( from!.Equals( to, StringComparison.OrdinalIgnoreCase ) )
-                {
-                    monitor.Error( $"The link \"{path}\" in '{file}' links '{from}' to itself." );
-                    success = false;
-                    continue;
-                }
-                if( result.Any( r => r.From.Equals( from, StringComparison.OrdinalIgnoreCase ) && r.To.Equals( to, StringComparison.OrdinalIgnoreCase ) ) )
-                {
-                    monitor.Error( $"The link from '{from}' to '{to}' is defined twice in '{file}'." );
-                    success = false;
-                    continue;
-                }
-                result.Add( (from, to!, link) );
-            }
-            return result;
-        }
-
-        static string? ReadParty( IActivityMonitor monitor,
-                                  NormalizedPath file,
-                                  string path,
-                                  JsonObject link,
-                                  string key,
-                                  Dictionary<string, CentralApp> parties,
-                                  ref bool ok )
-        {
-            var name = link[key] is JsonValue v && v.TryGetValue<string>( out var s ) ? s : null;
-            // The party of a fleet is its pattern ("$Trolley-{Name}").
-            if( name == null || !name.StartsWith( '$' ) || !(CoreApplicationIdentity.IsValidPartyName( name ) || parties.ContainsKey( name )) )
-            {
-                monitor.Error( $"Invalid \"{path}:{key}\" in '{file}': a party name (\"$Name\") is expected." );
-                ok = false;
-                return null;
-            }
-            if( !parties.ContainsKey( name ) )
-            {
-                monitor.Error( $"The party '{name}' of \"{path}:{key}\" in '{file}' is not a party of the central configuration (its parties are: '{parties.Keys.Order().Concatenate( "', '" )}')." );
-                ok = false;
-                return null;
-            }
-            // The name as the party is named.
-            return parties.Keys.First( k => k.Equals( name, StringComparison.OrdinalIgnoreCase ) );
+            var partyName = remote["PartyName"] is string p && !string.IsNullOrWhiteSpace( p )
+                                ? (p[0] == '$' ? p : '$' + p)
+                                : remote["FullName"]?.Split( '/' ).FirstOrDefault( part => part.StartsWith( '$' ) ) ?? '$' + key;
+            if( !parties.TryGetValue( partyName, out var target ) ) return null;
+            var written = remote["DomainName"] ?? DomainOf( remote["FullName"] );
+            return written == null || written.Equals( appDomains[target], StringComparison.OrdinalIgnoreCase ) ? target : null;
         }
     }
 

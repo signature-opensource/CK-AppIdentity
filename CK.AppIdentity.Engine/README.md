@@ -113,7 +113,10 @@ same rule (`AppIdentityAgent`, the "PartyClient" feature).
 and its opt-out members that are not turned off. Their requirements and the uniqueness of their abstractions are checked
 with the rules of the run time (`PartyComponentDirectory.CheckScope`): a required component or abstraction is there, a
 single abstraction (`[IsSingle]`) is implemented at most once. The uniqueness applies to the declared scope, not to the
-set: a set that nothing restricts has all the implementations. The run time checks the same scopes at start.
+set: a set that nothing restricts has all the implementations. A remote is a scope too: the members of the set of its
+local party that it has (never a `LocalOnly` one; "XXXRemote" for the two sides of an asymmetric feature), the features
+of its local party don't count; the options of its features require its own features, as the run time selects them.
+The run time checks the same scopes at start, and the ones of the dynamic remotes and tenants when they are added.
 
 **The check is a product.** `PartyConfigurationCheck` is what the engine of `PartyComponentDirectory` returns in each App
 (a ReaDI product): its party components (`Analysis`), its checked parties with the drivers of their root party
@@ -152,7 +155,7 @@ engine runs:
 When the repository has a central configuration (a `ckonf.json` at its root, see the App builder model of
 CK.Engine.Configuration), the same contributor projects the parties in the `ckonf.json` of each Builder
 (`AppIdentityAppBuilderContributor.ProjectFromCentral`). It reads the domain of the solution (`"Domain"`, a key of the
-central configuration itself: `CentralConfiguration.Domain`) and handles the root keys `"Environment"` and `"Links"`:
+central configuration itself: `CentralConfiguration.Domain`) and handles the root key `"Environment"`:
 
 ```jsonc
 {
@@ -160,11 +163,13 @@ central configuration itself: `CentralConfiguration.Domain`) and handles the roo
   // Optional: the prefix of the domain that the names of the projects of the Apps leave out.
   "GlobalDomainPrefix": "Sample",
   // "Environment": "#Dev" is the default.
-  "AppContexts": { "Front": { "RootPath": "Front", "App": { ... } }, "Auth3": { "RootPath": "Auth3", "App": { ... } } },
-  "Links": [
-    { "From": "$Front", "To": "$Auth3", "Link": { "AuthCenterRemote": true, "Address": "tcp:127.0.0.1:37300" } },
-    { "From": "$Auth3", "To": "$Front", "Link": { "AuthCenterRemote": true } }
-  ]
+  "AppContexts": {
+    "Front": {
+      "RootPath": "Front",
+      "App": { "AppIdentity": { "Remotes": { "Auth3": { "AuthCenterRemote": true, "Address": "tcp:127.0.0.1:37300" } } } }
+    },
+    "Auth3": { "RootPath": "Auth3", "App": { "AppIdentity": { "Remotes": { "Front": { "AuthCenterRemote": true } } } } }
+  }
 }
 ```
 
@@ -175,17 +180,26 @@ central configuration itself: `CentralConfiguration.Domain`) and handles the roo
   party of the App in its domain: a name that disagrees is an error. Without `"Domain"`, the domain of an App is its
   segments, or the one of its explicit `FullName`.
 - **The `"AppIdentity:FullName"` of an App that doesn't write it** is `{Domain}[/{segments}]/{Party}/{Environment}`.
-- **A link is directed:** its `Link` is the remote entry that `From` has for `To`, added to the `"AppIdentity:Remotes"`
-  of `From` keyed by the party name of `To` without `$` (a `Link` can't have a `"PartyName"`: it is `To`). A link
-  without its reverse is valid (a party known on one side only). The keys of a remote entry are not checked here: the
-  builder of `From` validates its party as above.
-- **The remotes outside the solution stay in the `"AppIdentity:Remotes"` of their App;** a remote both linked and
-  explicit is an error.
+- **`"AppIdentity": true`** (enabled with its defaults, the way the configurator adds it) becomes an object at its
+  place when the projection writes in it (its `FullName`, its `Remotes`); any other value that is not an object is an
+  error.
+- **A remote is written in the `"Remotes"` of its party** (an App, a tenant domain of an App), whatever it is. Each
+  side of a connection is a remote of its own: a remote without its reverse is valid (a party known on one side only).
+  The keys of a remote entry are not checked here: the builder of its App validates its party as above.
+- **A remote whose party name is the one of an App of the solution is that App** (its party name: its key with `$`,
+  its `"PartyName"` or the party of its `"FullName"`; a fleet by its pattern, `"Worker-{Name}"`), unless it writes
+  another domain (`"DomainName"`, the domain of its `"FullName"`): then it is another party (an external party, a party
+  outside the solution). For a remote that is an App:
+  - an App is not a remote of its own parties (its local party, its tenant domains): an error;
+  - the domain of the App is written in the entry when it is not the one of the level of the remote (a remote is in
+    the domain of its level unless it writes it);
+  - a remote of a fleet is a remote template: the fleet's `"InstanceCount"` or `"Instances"`, and its
+    `"MaxInstanceCount"`, are copied in the entry (writing them is an error: they are the fleet's). One remote per
+    instance at run time, its values can use the placeholders (`"Address": "tcp:10.0.0.1:{37300+Index}"`);
+  - it can't be in the central `"Defaults:App"` (an error): every App would have it, the App itself included.
 - **A fleet** (an App with `"InstanceCount"`, `"Instances"` or `"MaxInstanceCount"`) is named by its pattern: its
   derived `FullName` is `{Domain}/{Party}-{Name}/{Environment}` (`$Worker-{Name}`), an explicit one uses the
-  placeholders. A link from it is a remote of every instance; a link to it is a remote template in `From` (the fleet's
-  `"InstanceCount"` or `"Instances"`, and its `"MaxInstanceCount"`, copied in the entry): one remote per instance at
-  run time, its values can use the placeholders (`"Address": "tcp:10.0.0.1:{37300+Index}"`).
+  placeholders. Its remotes are the remotes of every instance.
 
 ## The fleets and the templates of parties
 

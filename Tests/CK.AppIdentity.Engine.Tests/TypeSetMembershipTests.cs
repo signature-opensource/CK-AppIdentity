@@ -140,6 +140,29 @@ namespace CK.AppIdentity.Engine.Tests
         }
 
         [Test]
+        public async Task the_scope_of_a_remote_is_checked_Async()
+        {
+            // The remote has FakeAudit: it must have FakeMail, the one of its local party is not its own.
+            var texts = await FailAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Local": { "FakeMail": true }, "Remotes": { "Other": { "FakeAudit": true } } } } }""" );
+            texts.ShouldContain( t => t.Contains( "'FakeAuditFeatureDriver' of the remote '$Other' of the party '$Party' requires 'FakeMailFeatureDriver' that the remote '$Other' of the party '$Party' doesn't have." ) );
+
+            var (r, _) = await RunAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Remotes": { "Other": { "FakeAudit": true, "FakeMail": true } } } } }""" );
+            r.ShouldNotBeNull().Status.ShouldNotBe( RunStatus.Failed );
+
+            // The options of the features of a remote require the features of the remote (as the run time selects them):
+            // Notify (an option of FakeParty) requires FakeMail.
+            var withNotify = CreateConfiguration();
+            withNotify.FirstBinPath.Types.Add( typeof( NotifyOption ) );
+            (r, texts) = await RunAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Local": { "FakeMail": true }, "Remotes": { "Other": { "FakeParty": { "Notify": true } } } } } }""", withNotify );
+            r.ShouldNotBeNull().Status.ShouldBe( RunStatus.Failed );
+            texts.ShouldContain( t => t.Contains( ":Remotes:Other:FakeParty:Notify\": the option 'Notify' requires the party feature 'FakeMail' that is not active in the remote '$Other' of the party '$Party'." ) );
+            withNotify = CreateConfiguration();
+            withNotify.FirstBinPath.Types.Add( typeof( NotifyOption ) );
+            (r, _) = await RunAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Remotes": { "Other": { "FakeMail": true, "FakeParty": { "Notify": true } } } } } }""", withNotify );
+            r.ShouldNotBeNull().Status.ShouldNotBe( RunStatus.Failed );
+        }
+
+        [Test]
         public async Task the_keys_of_a_client_must_name_members_of_its_set_Async()
         {
             var texts = await FailAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Local": { "PartyClient": { "A": { "Fake": true } } } } } }""" );
