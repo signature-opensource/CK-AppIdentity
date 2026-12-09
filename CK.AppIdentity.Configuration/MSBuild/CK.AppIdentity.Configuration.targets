@@ -1,6 +1,0 @@
-<Project>
-  <Target Name="CK_AppIdentity_Configuration_IsDeprecated" BeforeTargets="ResolveAssemblyReferences">
-    <Error Code="CKDEPRECATED"
-           Text="Package 'CK.AppIdentity.Configuration' is deprecated and must be replaced by 'CK.AppIdentity.Abstractions': see https://github.com/signature-opensource/CK-AppIdentity/blob/stable/CK.AppIdentity.Abstractions/README.md." />
-  </Target>
-</Project>
