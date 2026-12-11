@@ -8,14 +8,14 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="CK.Abstractions" Version="33.0.0" />
+        <PackageReference Include="CK.Abstractions" Version="33.0.1--ci.1" />
         <PackageReference Include="CK.Configuration" Version="3.0.0" />
         <!-- The configuration models: the slots, the anchored readings with the "Defaults". -->
-        <PackageReference Include="CK.ConfigurationReader" Version="0.1.0" />
+        <PackageReference Include="CK.ConfigurationReader" Version="0.1.1--ci.1" />
         <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.14" />
         <PackageReference Include="CK.PerfectEvent" Version="30.0.0" />
         <!-- The options of the party components are resource groups, ordered by the topology attributes. -->
-        <PackageReference Include="CK.ResourceSpace.Abstractions" Version="33.0.0" />
+        <PackageReference Include="CK.ResourceSpace.Abstractions" Version="33.0.1--ci.1" />
     </ItemGroup>
 
     <ItemGroup>
