@@ -5,7 +5,7 @@ clients of the root party of each App, at build time. It is a plugin of the AppI
 ([CK.AppIdentity.Engine](../CK.AppIdentity.Engine/README.md)): it builds on the root party that its App builder
 contributor exposes, and on the check of the party components that its engine returns in each App.
 
-## The clients of the Apps ("ckonf.json")
+## The clients of the Apps ("ckonf.jsonc")
 
 [`PartyClientAppBuilderContributor`](PartyClientAppBuilderContributor.cs) takes the `AppIdentityAppBuilderContributor` (a
 constructor parameter: it runs after it) and reads the clients of the root party of each App

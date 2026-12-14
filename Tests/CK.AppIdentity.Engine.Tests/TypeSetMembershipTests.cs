@@ -61,7 +61,7 @@ namespace CK.AppIdentity.Engine.Tests
             return configuration;
         }
 
-        // The engine runs with the configuration of its AppContext (the "ckonf.json" of a Builder): the App declares its party.
+        // The engine runs with the configuration of its AppContext (the "ckonf.jsonc" of a Builder): the App declares its party.
         static async Task<(EngineResult? Result, string[] Texts)> RunAsync( string ckonf, EngineConfiguration? configuration = null )
         {
             configuration ??= CreateConfiguration();

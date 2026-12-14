@@ -10,7 +10,7 @@ namespace CK.Setup;
 
 /// <summary>
 /// The build time checks of the party that the configuration of an App declares (its section in the configuration that
-/// the run receives, <see cref="AppGenContext.Configuration"/>: the "ckonf.json" as the Builder read it). Without a
+/// the run receives, <see cref="AppGenContext.Configuration"/>: the "ckonf.jsonc" as the Builder read it). Without a
 /// configuration (a test, a "CKSetup.xml") or when the App is not a party, there is nothing to check
 /// (<see cref="Parties"/> is empty). The party is read as the App builder reads it (<see cref="PartyDeclaration"/>): a
 /// fleet App is checked for each of its instances.

@@ -100,7 +100,7 @@ it.
 
 **A key doesn't bring its type in.** The engine checks the party that the configuration of the App declares
 ([`PartyConfigurationCheck`](PartyConfigurationCheck.cs)): the section of the App in the configuration that the run
-receives (the "ckonf.json" as the Builder read it), read as the App builder reads it
+receives (the "ckonf.jsonc" as the Builder read it), read as the App builder reads it
 ([`PartyDeclaration`](PartyDeclaration.cs): a fleet App is checked for each of its instances). A key that declares a
 feature of a party ("XXXRemote" on a remote: one of the two sides must be a member) or an option of a feature's section
 (`true` or a section) must name a member of its set; it is an engine error otherwise. `false` is fine,
@@ -124,9 +124,9 @@ The run time checks the same scopes at start, and the ones of the dynamic remote
 engines of the plugins take it to check their own scopes: CK.AppIdentity.PartyClient.Engine checks the clients (their
 outer scope is the drivers of their party).
 
-## The parties of the Apps ("ckonf.json")
+## The parties of the Apps ("ckonf.jsonc")
 
-When a Builder (the "{Name}.Builder" project of an AppContext) has a `ckonf.json` (see CK.AppBuilder), the
+When a Builder (the "{Name}.Builder" project of an AppContext) has a `ckonf.jsonc` (see CK.AppBuilder), the
 [`AppIdentityAppBuilderContributor`](AppIdentityAppBuilderContributor.cs) reads the party of each App before the
 engine runs:
 
@@ -152,8 +152,8 @@ engine runs:
 
 ## The parties of the central configuration
 
-When the repository has a central configuration (a `ckonf.json` at its root, see the App builder model of
-CK.Engine.Configuration), the same contributor projects the parties in the `ckonf.json` of each Builder
+When the repository has a central configuration (a `ckonf.jsonc` at its root, see the App builder model of
+CK.Engine.Configuration), the same contributor projects the parties in the `ckonf.jsonc` of each Builder
 (`AppIdentityAppBuilderContributor.ProjectFromCentral`). It reads the domain of the solution (`"Domain"`, a key of the
 central configuration itself: `CentralConfiguration.Domain`) and handles the root key `"Environment"`:
 

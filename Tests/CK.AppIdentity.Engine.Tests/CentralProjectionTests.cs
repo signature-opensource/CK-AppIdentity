@@ -53,7 +53,7 @@ public class CentralProjectionTests
     static (CentralConfiguration Central, NormalizedPath Root) Create( string json )
     {
         NormalizedPath root = Path.Combine( Path.GetTempPath(), "CK.AppIdentity.Engine.Tests", Guid.NewGuid().ToString( "N" ) );
-        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), json ).ShouldNotBeNull();
+        var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), json ).ShouldNotBeNull();
         foreach( var c in central.AppContexts ) Directory.CreateDirectory( c.BuilderFolder );
         return (central, root);
     }
@@ -62,7 +62,7 @@ public class CentralProjectionTests
     {
         var c = central.FindAppContext( appContext ).ShouldNotBeNull();
         central.WriteProjection( TestHelper.Monitor, c, [new AppIdentityAppBuilderContributor()] ).ShouldBeTrue();
-        return ImmutableConfigurationSection.CreateFromJson( "ckonf", File.ReadAllText( c.BuilderFolder.AppendPart( "ckonf.json" ) ) );
+        return ImmutableConfigurationSection.CreateFromJson( "ckonf", File.ReadAllText( c.BuilderFolder.AppendPart( "ckonf.jsonc" ) ) );
     }
 
     static void ShouldFail( CentralConfiguration central, string expected )
@@ -96,12 +96,12 @@ public class CentralProjectionTests
         auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Front", "Worker"] );
         auth3["App:AppIdentity:Remotes:Front:Address"].ShouldBeNull( "Auth3 doesn't initiate: no address." );
         auth3.GetRequiredSection( "App:AppIdentity:Remotes:Worker" ).GetChildren().ShouldBeEmpty();
-        File.ReadAllText( root.Combine( "Auth3/Auth3.Builder/ckonf.json" ) ).ShouldContain( "\"Worker\": {}" );
+        File.ReadAllText( root.Combine( "Auth3/Auth3.Builder/ckonf.jsonc" ) ).ShouldContain( "\"Worker\": {}" );
 
         // The remotes in their order; the JSON kinds are kept.
         var worker = Project( central, "Worker" );
         worker.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Outside", "Auth3"] );
-        File.ReadAllText( root.Combine( "Worker/Worker.Builder/ckonf.json" ) ).ShouldContain( "\"Retry\": 3" );
+        File.ReadAllText( root.Combine( "Worker/Worker.Builder/ckonf.jsonc" ) ).ShouldContain( "\"Retry\": 3" );
 
         // An explicit FullName is kept (it must be the party of the App in its domain).
         var elsewhere = Project( central, "Elsewhere" );
@@ -211,7 +211,7 @@ public class CentralProjectionTests
             """ );
         var front = Project( central, "Front" );
         front["App:AppIdentity:FullName"].ShouldBe( "Sample/$Front/#Dev" );
-        File.ReadAllText( central.FindAppContext( "Front" )!.BuilderFolder.AppendPart( "ckonf.json" ) ).ReplaceLineEndings( "\n" ).ShouldContain( "\"Globalization\": true,\n    \"AppIdentity\": {" );
+        File.ReadAllText( central.FindAppContext( "Front" )!.BuilderFolder.AppendPart( "ckonf.jsonc" ) ).ReplaceLineEndings( "\n" ).ShouldContain( "\"Globalization\": true,\n    \"AppIdentity\": {" );
         var auth3 = Project( central, "Auth3" );
         auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Front"] );
     }
@@ -234,7 +234,7 @@ public class CentralProjectionTests
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             // An invalid domain is the central configuration's error; the environment is the contributor's.
-            var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.json" ), json );
+            var central = CentralConfiguration.Parse( TestHelper.Monitor, root.AppendPart( "ckonf.jsonc" ), json );
             if( central != null )
             {
                 Directory.CreateDirectory( central.AppContexts[0].BuilderFolder );
@@ -332,6 +332,6 @@ public class CentralProjectionTests
         auth3["App:AppIdentity:Remotes:Front-{Name}-{Index}:MaxInstanceCount"].ShouldBeNull();
         auth3["App:AppIdentity:Remotes:Worker-{Name}:Address"].ShouldBe( "tcp:127.0.0.1:{38000+Index}" );
         auth3["App:AppIdentity:Remotes:Front-{Name}-{Index}:Instances:1"].ShouldBe( "Blue" );
-        File.ReadAllText( root.Combine( "Auth3.Builder/ckonf.json" ) ).ShouldContain( "\"InstanceCount\": 2" );
+        File.ReadAllText( root.Combine( "Auth3.Builder/ckonf.jsonc" ) ).ShouldContain( "\"InstanceCount\": 2" );
     }
 }

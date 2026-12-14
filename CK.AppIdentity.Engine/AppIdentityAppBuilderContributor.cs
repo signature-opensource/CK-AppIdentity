@@ -15,7 +15,7 @@ using Microsoft.Extensions.Configuration;
 namespace CK.Setup;
 
 /// <summary>
-/// Reads the party of each App of the builder ("ckonf.json"): its <c>"AppIdentity"</c> section (the one of the host's
+/// Reads the party of each App of the builder ("ckonf.jsonc"): its <c>"AppIdentity"</c> section (the one of the host's
 /// "appsettings.json": the <see cref="AppIdentityConfiguration"/>), validated at build time as the run time resolves it
 /// (an invalid configuration is a build error).
 /// <list type="bullet">

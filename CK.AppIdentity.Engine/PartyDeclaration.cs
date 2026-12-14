@@ -6,7 +6,7 @@ using System.Linq;
 namespace CK.Setup;
 
 /// <summary>
-/// The party that the configuration of an App declares: the <c>"AppIdentity"</c> section of the App in the "ckonf.json"
+/// The party that the configuration of an App declares: the <c>"AppIdentity"</c> section of the App in the "ckonf.jsonc"
 /// (the one of the host's "appsettings.json"), the fleet keys ("InstanceCount", "Instances", "MaxInstanceCount") at the
 /// root of the App. The App builder (<see cref="AppIdentityAppBuilderContributor"/>) and the engine
 /// (<see cref="PartyConfigurationCheck"/>) read it the same way, as the run time does (<see cref="AppIdentityConfiguration"/>
@@ -27,7 +27,7 @@ sealed class PartyDeclaration
     }
 
     /// <summary>
-    /// Gets the "AppIdentity" section of the App (with the paths of the "ckonf.json", for the errors).
+    /// Gets the "AppIdentity" section of the App (with the paths of the "ckonf.jsonc", for the errors).
     /// </summary>
     public ImmutableConfigurationSection Section { get; }
 

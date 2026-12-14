@@ -120,7 +120,7 @@ public sealed class PartyComponentDirectory : ISingletonAutoService
     /// <summary>
     /// Gets whether a party component is a member of a type set: the types drive, a component that is not a member of the
     /// set of a party (or of a client) doesn't apply to it. True when there is no such set (an application built without
-    /// a "ckonf.json", a test): all the components apply. A set that nothing restricts has all the components.
+    /// a "ckonf.jsonc", a test): all the components apply. A set that nothing restricts has all the components.
     /// </summary>
     /// <para>
     /// The set of a template (a fleet, a tenant template) is named with its placeholders ("$Trolley-{Name}"): the set of an
