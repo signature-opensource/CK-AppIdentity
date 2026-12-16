@@ -236,3 +236,32 @@ public sealed class ModeledOption : IPartyComponentOption<FakePartyFeatureDriver
 
     public ModeledOptionConfiguration Configuration { get; }
 }
+
+/// <summary>
+/// The model of the <see cref="FakeCompiledFeatureDriver"/>: its Compile value is read by the build for every party,
+/// along its levels, and burnt where it is written.
+/// </summary>
+public sealed class CompiledFeatureConfiguration : IConfigurationModel
+{
+    [Compile]
+    public string? Mode { get; init; }
+
+    public int Timeout { get; init; } = 30;
+}
+
+/// <summary>
+/// An opt-out feature of the local parties and of the remotes whose model has a Compile value.
+/// </summary>
+[PartyFeature( "FakeCompiled", OptOut = true )]
+public sealed class FakeCompiledFeatureDriver : ApplicationIdentityFeatureDriver<CompiledFeatureConfiguration>
+{
+    public FakeCompiledFeatureDriver( ApplicationIdentityService s ) : base( s ) { }
+
+    protected override Task<bool> SetupAsync( FeatureLifetimeContext context ) => Task.FromResult( true );
+
+    protected override Task<bool> SetupDynamicRemoteAsync( FeatureLifetimeContext context, IOwnedParty party ) => Task.FromResult( true );
+
+    protected override Task TeardownDynamicRemoteAsync( FeatureLifetimeContext context, IOwnedParty party ) => Task.CompletedTask;
+
+    protected override Task TeardownAsync( FeatureLifetimeContext context ) => Task.CompletedTask;
+}

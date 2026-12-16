@@ -25,13 +25,13 @@ namespace CK.Setup;
 ///   <item>The root party of each App is exposed (<see cref="Parties"/>), with the helpers of its components (<see cref="AddTypeSet"/>,
 ///   <see cref="ReadCompileViews"/>, <see cref="AppendComponents"/>): the plugins of the AppIdentity engine build on it
 ///   (the clients of the root party: the contributor of CK.AppIdentity.PartyClient.Engine takes this one).</item>
-///   <item>The model of a feature (see <see cref="PartyComponentAnalysis.TryGetModelType"/>, the feature found by its
-///   name among the <see cref="AppConfiguration.ConfigurableTypes"/>) that has <see cref="ConfigurationLevel.Compile"/>
-///   values is read from its section, its options reserved: its Compile view (what the build sees, see
-///   <c>ConfigurationModelReader.TryReadCompileView</c>). Its Compile keys are burnt
-///   (<see cref="AppConfiguration.AddCompileValue(string)"/>): the run time reads them from the generated code. The
-///   contributors receive the Compile view (<see cref="GetPartyCompileView{TModel}(AppConfiguration, string)"/>) and
-///   never read the section.</item>
+///   <item>The model of a feature of a party (see <see cref="PartyComponentAnalysis.TryGetModelType"/>, the feature found
+///   by its name among the <see cref="AppConfiguration.ConfigurableTypes"/>) that has <see cref="ConfigurationLevel.Compile"/>
+///   values is read for every party (see <see cref="PartySection"/>) along its levels (its section, then the "Defaults"
+///   above it), its options reserved: its Compile view (what the build sees). Its Compile values are burnt where they
+///   are written (<see cref="AppConfiguration.AddCompileValue(string)"/>), a "Defaults" included: the run time reads them
+///   from the generated code. The contributors receive the Compile views (<see cref="DeclaredParty.CompileViews"/>,
+///   <see cref="GetPartyCompileView{TModel}(AppConfiguration, string)"/>) and never read the sections.</item>
 /// </list>
 /// </summary>
 public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
@@ -49,11 +49,15 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     /// </summary>
     public sealed class DeclaredParty
     {
-        internal DeclaredParty( AppConfiguration app, AppIdentityResolution resolution, ImmutableConfigurationSection local )
+        internal DeclaredParty( AppConfiguration app,
+                                AppIdentityResolution resolution,
+                                ImmutableConfigurationSection local,
+                                IReadOnlyList<PartyCompileView> compileViews )
         {
             App = app;
             Resolution = resolution;
             Local = local;
+            CompileViews = compileViews;
         }
 
         /// <summary>
@@ -72,8 +76,56 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         /// </summary>
         public ImmutableConfigurationSection Local { get; }
 
+        /// <summary>
+        /// Gets the Compile views of the features of the parties that the App declares (see <see cref="PartySection.GetAll"/>):
+        /// its root party first, its remotes, its tenant domains and their remotes, the templates.
+        /// </summary>
+        public IReadOnlyList<PartyCompileView> CompileViews { get; }
+
         /// <inheritdoc />
         public override string ToString() => $"party '{Resolution.Names.PartyName}' of {App}";
+    }
+
+    /// <summary>
+    /// The Compile views of the features of a party (see <see cref="PartySection"/>): the features that it has (declared
+    /// by its section or by a "Defaults" above it, or opt-out and not turned off) and whose model has
+    /// <see cref="ConfigurationLevel.Compile"/> values, read along their levels (its section, then the "Defaults" above
+    /// it, the nearest wins). The other values of a model keep their defaults.
+    /// </summary>
+    public sealed class PartyCompileView
+    {
+        readonly Dictionary<string, object> _models;
+
+        internal PartyCompileView( PartySection party, Dictionary<string, object> models )
+        {
+            Party = party;
+            _models = models;
+        }
+
+        /// <summary>
+        /// Gets the party.
+        /// </summary>
+        public PartySection Party { get; }
+
+        /// <summary>
+        /// Gets the keys of the features that have a Compile view (the key of the Remote side of an asymmetric feature
+        /// is its name followed by "Remote").
+        /// </summary>
+        public IReadOnlyCollection<string> FeatureKeys => _models.Keys;
+
+        /// <summary>
+        /// Gets the Compile view of the model of a feature: null when the party doesn't have the feature, or when its
+        /// model has no Compile value.
+        /// </summary>
+        /// <typeparam name="TModel">The model type (or one of its base types).</typeparam>
+        /// <param name="featureKey">The key of the feature.</param>
+        /// <returns>The model or null.</returns>
+        public TModel? Get<TModel>( string featureKey ) where TModel : class => _models.GetValueOrDefault( featureKey ) as TModel;
+
+        internal IReadOnlyDictionary<string, object> Models => _models;
+
+        /// <inheritdoc />
+        public override string ToString() => Party.ToString();
     }
 
     /// <summary>
@@ -424,14 +476,17 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                     }
                 }
             }
-            // The Compile views of the models of the party features of the root party.
+            // The Compile views of the features of every party, read along their levels.
+            var views = new List<PartyCompileView>();
+            foreach( var p in PartySection.GetAll( configuration ) )
             {
                 var models = new Dictionary<string, object>( StringComparer.OrdinalIgnoreCase );
-                success &= ReadCompileViews( monitor, a, local, typeof( IApplicationIdentityFeatureDriver ), models );
-                if( models.Count > 0 ) _partyCompileModels[a] = models;
+                success &= ReadCompileViews( monitor, a, p, models );
+                views.Add( new PartyCompileView( p, models ) );
             }
+            if( views[0].Models.Count > 0 ) _partyCompileModels[a] = (Dictionary<string, object>)views[0].Models;
             // The plugins build on the root party (the instances of a fleet share it: read on the App's section).
-            _parties.Add( new DeclaredParty( a, configuration, local ) );
+            _parties.Add( new DeclaredParty( a, configuration, local, views ) );
             AddArchitecture( a, configuration, local );
         }
         return success;
@@ -494,45 +549,11 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     // the template: the template is the anchor.
     static void DeclareSectionKinds( AppConfiguration a, AppIdentityResolution c )
     {
-        Declare( a, c.Local.Anchor.Path, "Party", "Local" );
-        DeclareRemotes( a, c.Remotes, c.RemoteTemplates );
-        foreach( var t in c.Tenants )
+        foreach( var p in PartySection.GetAll( c ) )
         {
-            if( t.Template != null )
-            {
-                Declare( a, t.Template.Configuration.Local.Features.Owner?.Path, "Party", "Local", "TenantDomain", "TenantTemplate" );
-            }
-            else
-            {
-                Declare( a, t.Local.Anchor.Path, "Party", "Local", "TenantDomain" );
-            }
-            DeclareRemotes( a, t.Remotes, t.RemoteTemplates );
-        }
-        foreach( var t in c.TenantTemplates )
-        {
-            Declare( a, t.Configuration.Local.Features.Owner?.Path, "Party", "Local", "TenantDomain", "TenantTemplate" );
-        }
-
-        static void DeclareRemotes( AppConfiguration a, IEnumerable<ResolvedRemote> remotes, IEnumerable<RemotePartyTemplate> opened )
-        {
-            foreach( var r in remotes )
-            {
-                if( r.Template == null ) Declare( a, r.Anchor.Path, "Party", "Remote" );
-                else if( r.Template.Instances.IsOpened ) Declare( a, r.Template.Configuration.Features.Owner?.Path, "Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate" );
-                else Declare( a, r.Template.Configuration.Features.Owner?.Path, "Party", "Remote", "RemoteTemplate" );
-            }
-            foreach( var t in opened )
-            {
-                Declare( a, t.Configuration.Features.Owner?.Path, "Party", "Remote", "RemoteTemplate", "OpenedRemoteTemplate" );
-            }
-        }
-
-        static void Declare( AppConfiguration a, string? path, params string[] kinds )
-        {
-            var prefix = a.Configuration.Path + ":";
-            if( path == null || !path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) ) return;
-            var relative = path[prefix.Length..];
-            a.DeclareSectionKinds( relative, kinds, Fallbacks( a, relative ) );
+            if( !IsInApp( a, p.Path ) ) continue;
+            var relative = p.Path[(a.Configuration.Path.Length + 1)..];
+            a.DeclareSectionKinds( relative, p.Kinds, Fallbacks( a, relative ) );
         }
 
         // The "Defaults" of the levels above the party, the nearest first.
@@ -669,16 +690,100 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         return s.Path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) ? s.Path[prefix.Length..] : s.Path;
     }
 
+    // Whether a configuration path is in the configuration of an App (below its root).
+    static bool IsInApp( AppConfiguration a, string path ) => path.Length > a.Configuration.Path.Length + 1
+                                                               && path[a.Configuration.Path.Length] == ':'
+                                                               && path.StartsWith( a.Configuration.Path, StringComparison.OrdinalIgnoreCase );
+
+    // Reads the Compile views of the features of a party, along their levels (its section, then the "Defaults" above it,
+    // as the run time reads them): the features that it has (declared by the nearest level, or opt-out and not turned
+    // off) whose model has Compile values, the drivers of its side (a remote never has a LocalOnly feature nor the Local
+    // side of an asymmetric one, a local party never has the Remote side). Every Compile value written at a level is
+    // burnt as written, and the section of the feature at that level stays declared in the projection (written true when
+    // all its keys are burnt).
+    static bool ReadCompileViews( IActivityMonitor monitor, AppConfiguration a, PartySection party, Dictionary<string, object> models )
+    {
+        bool success = true;
+        foreach( var t in a.ConfigurableTypes )
+        {
+            if( !t.IsClass || t.IsAbstract || !typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) ) continue;
+            var attr = t.GetCustomAttributes( inherit: false ).OfType<PartyFeatureAttribute>().FirstOrDefault();
+            var key = t.GetCustomAttributes( inherit: false ).OfType<IConfigurableTypeAttribute>().FirstOrDefault()?.Name;
+            if( attr == null || key == null ) continue;
+            if( party.IsLocal ? attr.Side == FeatureSide.Remote : (attr.Side == FeatureSide.Local || attr.LocalOnly) ) continue;
+            if( !PartyComponentAnalysis.TryGetModelType( monitor, t, out var modelType ) )
+            {
+                success = false;
+                continue;
+            }
+            if( modelType == null ) continue;
+            if( !ConfigurationModelDescription.TryGet( modelType, out var description, out var error ) )
+            {
+                monitor.Error( $"Invalid configuration model of '{t.ToCSharpName()}'. {error}" );
+                success = false;
+                continue;
+            }
+            // Nothing for the build in a model without Compile value.
+            if( !HasCompileValue( description, [] ) ) continue;
+            // A feature is declared by true or by its section (false turns it off), at the nearest level.
+            var declaration = party.Features.GetDeclaration( key );
+            if( declaration != null && declaration.Value != null && !declaration.GetChildren().Any() )
+            {
+                if( !bool.TryParse( declaration.Value, out var declared ) )
+                {
+                    monitor.Error( $"Invalid \"{declaration.Path}\" = '{declaration.Value}': a feature is declared by true or by its section (false turns off a feature that is there by default)." );
+                    success = false;
+                    continue;
+                }
+                if( !declared ) continue;
+            }
+            else if( declaration == null && !attr.OptOut ) continue;
+            var model = party.Features.ReadModel( monitor, description, key, OptionNames( a.ConfigurableTypes, t ), lenient: false, compileView: true );
+            if( model == null )
+            {
+                success = false;
+                continue;
+            }
+            models[key] = model;
+            foreach( var level in party.Features.GetLevels( key ) )
+            {
+                if( level == null || !IsInApp( a, level.Path ) ) continue;
+                BurnCompileValues( a, description, level );
+                a.AddDeclarationKey( RelativePath( a, level ) );
+            }
+        }
+        return success;
+    }
+
+    // The Compile keys written in a section (a nested model is entered for its own Compile keys).
+    static void BurnCompileValues( AppConfiguration a, ConfigurationModelDescription d, ImmutableConfigurationSection s )
+    {
+        foreach( var p in d.Properties )
+        {
+            if( s.TryGetSection( p.Name ) is not { } v ) continue;
+            if( p.Level == ConfigurationLevel.Compile ) a.AddCompileValue( RelativePath( a, v ) );
+            else if( p.Kind == ConfigurationPropertyKind.Model && p.Model != null ) BurnCompileValues( a, p.Model, v );
+        }
+    }
+
+    static bool HasCompileValue( ConfigurationModelDescription d, HashSet<Type> visited )
+    {
+        if( !visited.Add( d.ModelType ) ) return false;
+        return d.Properties.Any( p => p.Level == ConfigurationLevel.Compile
+                                      || (p.Kind == ConfigurationPropertyKind.Model && p.Model != null && HasCompileValue( p.Model, visited )) );
+    }
+
     /// <summary>
-    /// Reads the Compile views of the models of the components declared in a section (a party's "Local" for the party
-    /// features, a client's section for the client features): the component is found by its name among the configurable
-    /// types of the App, a model without Compile value is skipped. Its options are reserved; its Compile keys are burnt,
-    /// and the section of the component stays declared in the projection (written true when all its keys are burnt).
+    /// Reads the Compile views of the models of the components declared in a section (a client's section for the client
+    /// features): the component is found by its name among the configurable types of the App, a model without Compile
+    /// value is skipped. Its options are reserved; its Compile keys are burnt, and the section of the component stays
+    /// declared in the projection (written true when all its keys are burnt). The features of the parties are read along
+    /// their levels by the contributor (see <see cref="DeclaredParty.CompileViews"/>).
     /// </summary>
     /// <param name="monitor">The monitor that receives the errors.</param>
     /// <param name="a">The App.</param>
     /// <param name="section">The section of the components.</param>
-    /// <param name="componentKind">The kind of the components (<see cref="IApplicationIdentityFeatureDriver"/>, the interface of the client features).</param>
+    /// <param name="componentKind">The kind of the components (the interface of the client features).</param>
     /// <param name="models">Collects the Compile views by component name.</param>
     /// <returns>True on success, false on error.</returns>
     public static bool ReadCompileViews( IActivityMonitor monitor,
@@ -735,24 +840,6 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             a.AddDeclarationKey( RelativePath( a, k ) );
         }
         return success;
-
-        // The Compile keys written in the section (a nested model is entered for its own Compile keys).
-        static void BurnCompileValues( AppConfiguration a, ConfigurationModelDescription d, ImmutableConfigurationSection s )
-        {
-            foreach( var p in d.Properties )
-            {
-                if( s.TryGetSection( p.Name ) is not { } v ) continue;
-                if( p.Level == ConfigurationLevel.Compile ) a.AddCompileValue( RelativePath( a, v ) );
-                else if( p.Kind == ConfigurationPropertyKind.Model && p.Model != null ) BurnCompileValues( a, p.Model, v );
-            }
-        }
-
-        static bool HasCompileValue( ConfigurationModelDescription d, HashSet<Type> visited )
-        {
-            if( !visited.Add( d.ModelType ) ) return false;
-            return d.Properties.Any( p => p.Level == ConfigurationLevel.Compile
-                                          || (p.Kind == ConfigurationPropertyKind.Model && p.Model != null && HasCompileValue( p.Model, visited )) );
-        }
     }
 
     // A party component of a kind (a feature driver, a client feature), by its configuration name.

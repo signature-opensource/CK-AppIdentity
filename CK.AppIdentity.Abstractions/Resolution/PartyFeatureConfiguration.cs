@@ -132,15 +132,19 @@ public sealed class PartyFeatureConfiguration
     /// <param name="featureName">The key of the feature.</param>
     /// <param name="reservedKeys">The keys of the section that are not the model's (the options).</param>
     /// <param name="lenient">True when the configuration is not strict.</param>
+    /// <param name="compileView">
+    /// True to read the Compile view of the model: what the build sees (see <c>ConfigurationModelReader.TryRead</c>).
+    /// </param>
     /// <returns>The model or null on error.</returns>
     public object? ReadModel( IActivityMonitor? monitor,
                               ConfigurationModelDescription description,
                               string featureName,
                               IEnumerable<string>? reservedKeys,
-                              bool lenient )
+                              bool lenient,
+                              bool compileView = false )
     {
         var collector = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
-        var result = ConfigurationModelReader.TryRead( description, _anchor, featureName, collector, allowDefaults: true, _tracker, reservedKeys, lenient );
+        var result = ConfigurationModelReader.TryRead( description, _anchor, featureName, collector, allowDefaults: true, _tracker, reservedKeys, lenient, compileView );
         if( monitor != null ) collector.DumpLogs( monitor );
         return result;
     }

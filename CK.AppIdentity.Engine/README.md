@@ -139,15 +139,23 @@ engine runs:
 - **a local party has no "Types" nor "ExcludedTypes"**: its type set is computed by the engine from the names of its
   section (see above); one of these keys in `AppIdentity:Local` or `AppIdentity:Tenants:{Name}:Local` is a build error.
   A party's set is named after the party (`$Front`, `$Acme` for the tenant `"Acme"`).
-- **the Compile views:** the type of a feature of the root party's "Local" is found by its name among the configurable
-  types of the App (`AppConfiguration.ConfigurableTypes`). When its model has `[Compile]` values, its Compile view is
-  read from its section (what the build sees, its options reserved: an unknown key is a build error), its Compile keys
-  are burnt (`AppConfiguration.AddCompileValue`) and the section stays declared. The contributors receive the Compile
-  view, they never read the section: `AppIdentityAppBuilderContributor.GetPartyCompileView<TModel>( app, featureName )`.
-- **the root party is exposed to the plugins** (`Parties`: its App, its `Resolution`, its "Local" section), with the
-  helpers of its components: `AddTypeSet` (a set of the App's BinPath),
-  `ReadCompileViews` and `AppendComponents` (a section of the host's `architecture.md`), by kind of component. The
-  contributor of a plugin takes this one in its constructor: `PartyClientAppBuilderContributor`
+- **the parties of the App:** [`PartySection`](PartySection.cs) lists every party that the configuration declares, each
+  section once: the root party, its remotes, its tenant domains and their remotes, the templates (the template is the
+  party: its instances are configured by it). Each one has its kinds (the anchors of the configuration: "Party",
+  "Local", "Remote", "RemoteTemplate"...) and the configuration of its features, read along their levels (its section,
+  then the "Defaults" above it). The engines read the parties with it too (`PartySection.GetAll( resolution )`).
+- **the Compile views:** for every party, the features that it has (declared by the nearest level, or opt-out and not
+  turned off; the drivers of its side) whose model has `[Compile]` values are found among the configurable types of the
+  App (`AppConfiguration.ConfigurableTypes`, by their configuration name). Their Compile view is read along the levels
+  (what the build sees, the nearest level wins, the options reserved: an unknown key is a build error). Every
+  `[Compile]` value written at a level, a "Defaults" included, is burnt where it is written
+  (`AppConfiguration.AddCompileValue`) and the section of the feature at that level stays declared. The contributors
+  receive the Compile views, they never read the sections: `DeclaredParty.CompileViews` (one `PartyCompileView` per
+  party, `Get<TModel>( featureKey )`), and `GetPartyCompileView<TModel>( app, featureName )` for the root party.
+- **the root party is exposed to the plugins** (`Parties`: its App, its `Resolution`, its "Local" section, the Compile
+  views of every party), with the helpers of its components: `AddTypeSet` (a set of the App's BinPath),
+  `ReadCompileViews` (a client's section) and `AppendComponents` (a section of the host's `architecture.md`), by kind of
+  component. The contributor of a plugin takes this one in its constructor: `PartyClientAppBuilderContributor`
   (CK.AppIdentity.PartyClient.Engine) reads the clients of the root party.
 
 ## The parties of the central configuration

@@ -156,6 +156,56 @@ public class AppIdentityAppBuilderContributorTests
     }
 
     [Test]
+    public void the_Compile_views_of_the_features_of_every_party_are_read_along_their_levels_and_burnt_where_they_are_written()
+    {
+        var context = CreateContext( """
+            {
+              "AppIdentity": {
+                "FullName": "Sample/$Front",
+                "Local": { "FakeCompiled": { "Mode": "Root", "Timeout": 10 } },
+                "Remotes": {
+                  "Defaults": { "FakeCompiled": { "Mode": "Remotes" } },
+                  "Back": { "Address": "tcp:127.0.0.1:3712", "FakeCompiled": { "Mode": "Back" } },
+                  "Mail": { "Address": "tcp:127.0.0.1:3713" },
+                  "Off": { "Address": "tcp:127.0.0.1:3714", "FakeCompiled": false },
+                  "Cart-{Index}": { "InstanceCount": 2, "FakeCompiled": { "Timeout": 5 } }
+                },
+                "Tenants": {
+                  "Acme": { "Local": { "FakeCompiled": true } }
+                }
+              }
+            }
+            """ );
+        context.Apps[0].ConfigurableTypes = [typeof( Fake.FakeCompiledFeatureDriver )];
+        var contributor = new AppIdentityAppBuilderContributor();
+        contributor.Contribute( TestHelper.Monitor, context ).ShouldBeTrue();
+        var views = contributor.Parties.ShouldHaveSingleItem().CompileViews.ToDictionary( v => v.Party.Path[("ckonf:Apps:Front:".Length)..] );
+        views.Keys.ShouldBe( ["AppIdentity:Local", "AppIdentity:Remotes:Back", "AppIdentity:Remotes:Mail", "AppIdentity:Remotes:Off",
+                              "AppIdentity:Remotes:Cart-{Index}", "AppIdentity:Tenants:Acme:Local"], ignoreOrder: true );
+        views["AppIdentity:Local"].Party.IsLocal.ShouldBeTrue();
+        views["AppIdentity:Remotes:Cart-{Index}"].Party.IsTemplate.ShouldBeTrue();
+        // The Compile values only (the others keep their defaults), the nearest level wins.
+        Mode( "AppIdentity:Local" ).ShouldBe( "Root" );
+        views["AppIdentity:Local"].Get<Fake.CompiledFeatureConfiguration>( "FakeCompiled" ).ShouldNotBeNull().Timeout.ShouldBe( 30 );
+        Mode( "AppIdentity:Remotes:Back" ).ShouldBe( "Back" );
+        Mode( "AppIdentity:Remotes:Mail" ).ShouldBe( "Remotes", "Not declared: an opt-out feature, its value from the \"Defaults\"." );
+        Mode( "AppIdentity:Remotes:Cart-{Index}" ).ShouldBe( "Remotes" );
+        Mode( "AppIdentity:Tenants:Acme:Local" ).ShouldBeNull( "The \"Defaults\" of the remotes are not above the tenant." );
+        views["AppIdentity:Remotes:Off"].FeatureKeys.ShouldBeEmpty( "Turned off." );
+        contributor.GetPartyCompileView<Fake.CompiledFeatureConfiguration>( context.Apps[0], "FakeCompiled" ).ShouldNotBeNull().Mode.ShouldBe( "Root" );
+        // Every written Compile value is burnt, the "Defaults" included; the sections stay declared.
+        context.Apps[0].CompileValues.ShouldBe( ["AppIdentity:Local:FakeCompiled:Mode",
+                                                 "AppIdentity:Remotes:Back:FakeCompiled:Mode",
+                                                 "AppIdentity:Remotes:Defaults:FakeCompiled:Mode"], ignoreOrder: true );
+        context.Apps[0].DeclarationKeys.ShouldBe( ["AppIdentity:Local:FakeCompiled",
+                                                   "AppIdentity:Remotes:Back:FakeCompiled",
+                                                   "AppIdentity:Remotes:Defaults:FakeCompiled",
+                                                   "AppIdentity:Remotes:Cart-{Index}:FakeCompiled"], ignoreOrder: true );
+
+        string? Mode( string path ) => views[path].Get<Fake.CompiledFeatureConfiguration>( "FakeCompiled" ).ShouldNotBeNull().Mode;
+    }
+
+    [Test]
     public void the_sections_of_an_option_are_in_each_of_its_concrete_owners()
     {
         var c = new AppIdentityAppBuilderContributor();
