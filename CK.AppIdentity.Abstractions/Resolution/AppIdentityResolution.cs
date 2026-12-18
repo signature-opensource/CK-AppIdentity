@@ -206,7 +206,7 @@ public sealed class AppIdentityResolution
         bool success = nameSuccess;
         bool strictMode = configuration.StrictConfigurationMode ?? names.EnvironmentName != CoreApplicationIdentity.DefaultEnvironmentName;
 
-        var reader = new PartyReader( monitor, models );
+        var reader = new PartyReader( models );
         // The local party is a party: no remote can have its FullName (they would share the same store folder).
         if( nameSuccess ) reader.AddFullName( names.FullName, SectionName );
         var local = reader.ReadLocal( configuration.Local, SectionName );
@@ -214,11 +214,11 @@ public sealed class AppIdentityResolution
 
         var remotes = new List<ResolvedRemote>();
         var remoteTemplates = new List<RemotePartyTemplate>();
-        success &= reader.ReadRemotes( configuration.Remotes, SectionName, names.DomainName, names.EnvironmentName, remotes, remoteTemplates );
+        success &= reader.ReadRemotes( monitor, configuration.Remotes, SectionName, names.DomainName, names.EnvironmentName, remotes, remoteTemplates );
 
         var tenants = new List<ResolvedTenant>();
         var tenantTemplates = new List<TenantDomainTemplate>();
-        success &= reader.ReadTenants( configuration.Tenants, names.DomainName, names.EnvironmentName, tenants, tenantTemplates );
+        success &= reader.ReadTenants( monitor, configuration.Tenants, names.DomainName, names.EnvironmentName, tenants, tenantTemplates );
 
         var store = ResolveStore( monitor, configuration.StoreRootPath, defaults.BasePath, defaults.DevStoreRootPath );
         success &= store != null;
@@ -279,13 +279,13 @@ public sealed class AppIdentityResolution
         configuration( m );
         // Anchored below the local party: its "Defaults" chain is the one of the remotes of its level.
         var section = new ImmutableConfigurationSection( m, PartyReader.GetParent( level.Anchor ) );
-        var reader = new PartyReader( monitor, Models );
+        var reader = new PartyReader( Models );
         var remotes = new List<ResolvedRemote>();
         bool success = true;
         foreach( var c in section.GetChildren() )
         {
             if( c.Key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase ) ) continue;
-            var r = reader.ReadModel<RemotePartyConfiguration>( Models.Remote, c );
+            var r = reader.ReadModel<RemotePartyConfiguration>( monitor, Models.Remote, c );
             if( r == null )
             {
                 success = false;
@@ -297,7 +297,7 @@ public sealed class AppIdentityResolution
                 success = false;
                 continue;
             }
-            success &= reader.ReadRemote( c.Key, r, c.Path, levelNames.DomainName, levelNames.EnvironmentName, null, null, null, remotes );
+            success &= reader.ReadRemote( monitor, c.Key, r, c.Path, levelNames.DomainName, levelNames.EnvironmentName, null, null, null, remotes );
         }
         success &= warnTracker.Close( monitor, strictMode );
         return success ? remotes : null;
@@ -317,13 +317,13 @@ public sealed class AppIdentityResolution
         var m = new MutableConfigurationSection( ConfigurationPath.Combine( SectionName, "Tenants" ) );
         configuration( m );
         var section = new ImmutableConfigurationSection( m, PartyReader.GetParent( Local.Anchor ) );
-        var reader = new PartyReader( monitor, Models );
+        var reader = new PartyReader( Models );
         var tenants = new List<ResolvedTenant>();
         bool success = true;
         foreach( var c in section.GetChildren() )
         {
             if( c.Key.Equals( ConfigurationSectionExtension.DefaultsKey, StringComparison.OrdinalIgnoreCase ) ) continue;
-            var t = reader.ReadModel<TenantConfiguration>( Models.Tenant, c );
+            var t = reader.ReadModel<TenantConfiguration>( monitor, Models.Tenant, c );
             if( t == null )
             {
                 success = false;
@@ -335,7 +335,7 @@ public sealed class AppIdentityResolution
                 success = false;
                 continue;
             }
-            success &= reader.ReadTenant( c.Key, t, c.Path, Names.DomainName, Names.EnvironmentName, null, null, tenants );
+            success &= reader.ReadTenant( monitor, c.Key, t, c.Path, Names.DomainName, Names.EnvironmentName, null, null, tenants );
         }
         success &= warnTracker.Close( monitor, strictMode );
         return success ? tenants : null;

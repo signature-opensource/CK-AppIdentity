@@ -98,23 +98,23 @@ public sealed class RemotePartyTemplate
         Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( instance );
         var collector = new List<ResolvedRemote>( 1 );
-        return ReadInstance( new PartyReader( monitor, _models ), instance, collector ) ? collector[0] : null;
+        return ReadInstance( monitor, new PartyReader( _models ), instance, collector ) ? collector[0] : null;
     }
 
-    bool ReadInstance( PartyReader reader, ConfigurationInstance instance, List<ResolvedRemote> collector )
+    bool ReadInstance( IActivityMonitor monitor, PartyReader reader, ConfigurationInstance instance, List<ResolvedRemote> collector )
     {
-        var monitor = reader.Monitor;
         var section = ConfigurationTemplate.Instantiate( monitor, _section, instance, _lookupParent );
         if( section == null ) return false;
-        var model = reader.ReadModel<RemotePartyConfiguration>( _models.Remote, section );
+        var model = reader.ReadModel<RemotePartyConfiguration>( monitor, _models.Remote, section );
         if( model == null ) return false;
         if( !ConfigurationTemplate.TryResolve( monitor, _partyNamePattern, section.Path, instance, [], out var partyName ) ) return false;
-        return reader.ReadRemote( _key, model, section.Path, _domainName, _environmentName, partyName, this, instance, collector );
+        return reader.ReadRemote( monitor, _key, model, section.Path, _domainName, _environmentName, partyName, this, instance, collector );
     }
 
     // Reads a template entry of "Remotes": its configured instances are read into the collector; an Opened template is
     // also collected (its first dynamic instance is checked).
-    internal static bool Read( PartyReader reader,
+    internal static bool Read( IActivityMonitor monitor,
+                               PartyReader reader,
                                string key,
                                RemotePartyConfiguration configuration,
                                string path,
@@ -123,7 +123,6 @@ public sealed class RemotePartyTemplate
                                List<ResolvedRemote> collector,
                                List<RemotePartyTemplate> templates )
     {
-        var monitor = reader.Monitor;
         var section = configuration.Features.Owner;
         if( section == null )
         {
@@ -145,7 +144,7 @@ public sealed class RemotePartyTemplate
         bool success = true;
         foreach( var i in instances )
         {
-            success &= template.ReadInstance( reader, i, collector );
+            success &= template.ReadInstance( monitor, reader, i, collector );
         }
         if( !instances.IsOpened ) return success;
         // The dynamic instances differ only by their index: the first one is checked.

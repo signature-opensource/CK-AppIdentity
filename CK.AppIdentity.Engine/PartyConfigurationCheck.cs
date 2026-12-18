@@ -424,9 +424,9 @@ public sealed class PartyConfigurationCheck
     {
         public List<Type>? Features;
 
-        public void OnPackage( ResPackageDescriptor.Ref package ) { }
+        public void OnPackage( IActivityMonitor monitor, ResPackageDescriptor.Ref package ) { }
 
-        public void OnRelation( ResRelationKind kind, ResPackageDescriptor.Ref target )
+        public void OnRelation( IActivityMonitor monitor, ResRelationKind kind, ResPackageDescriptor.Ref target )
         {
             if( kind == ResRelationKind.Requires
                 && !target.IsOptional

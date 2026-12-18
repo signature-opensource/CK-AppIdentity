@@ -108,18 +108,17 @@ public sealed class TenantDomainTemplate
     {
         Throw.CheckNotNullArgument( monitor );
         Throw.CheckNotNullArgument( instance );
-        return ReadInstance( new PartyReader( monitor, _models ), instance );
+        return ReadInstance( monitor, new PartyReader( _models ), instance );
     }
 
-    ResolvedTenant? ReadInstance( PartyReader reader, ConfigurationInstance instance )
+    ResolvedTenant? ReadInstance( IActivityMonitor monitor, PartyReader reader, ConfigurationInstance instance )
     {
-        var monitor = reader.Monitor;
         var section = ConfigurationTemplate.Instantiate( monitor, _section, instance, _lookupParent );
         if( section == null ) return null;
-        var model = reader.ReadModel<TenantConfiguration>( _models.Tenant, section );
+        var model = reader.ReadModel<TenantConfiguration>( monitor, _models.Tenant, section );
         if( model == null ) return null;
         if( !ConfigurationTemplate.TryResolve( monitor, _key, section.Path, instance, [], out var key ) ) return null;
-        var tenant = reader.ReadTenant( key, model, section.Path, _appDomainName, _environmentName, this, instance );
+        var tenant = reader.ReadTenant( monitor, key, model, section.Path, _appDomainName, _environmentName, this, instance );
         if( tenant == null ) return null;
         var expected = GetFullName( instance.Name );
         if( _instances.IsOpened && !tenant.Names.FullName.Path.Equals( expected.Path, StringComparison.OrdinalIgnoreCase ) )
@@ -132,7 +131,8 @@ public sealed class TenantDomainTemplate
 
     // Reads a tenant template entry of "Tenants": its configured instances are read into the collector; an Opened one is
     // also collected (its first run-time instance is checked).
-    internal static bool Read( PartyReader reader,
+    internal static bool Read( IActivityMonitor monitor,
+                               PartyReader reader,
                                string key,
                                TenantConfiguration configuration,
                                string path,
@@ -141,7 +141,6 @@ public sealed class TenantDomainTemplate
                                List<ResolvedTenant> collector,
                                List<TenantDomainTemplate> templates )
     {
-        var monitor = reader.Monitor;
         // The section of the entry: the parent of its "Local" (always read, even missing, when the entry has a section).
         var section = configuration.Local.Features.Owner is { } local ? PartyReader.GetParent( local ) : null;
         if( section == null )
@@ -187,7 +186,7 @@ public sealed class TenantDomainTemplate
         var template = new TenantDomainTemplate( configuration, section, PartyReader.GetParent( section ), reader.Models, instances, key, domainPrefix, appDomainName, environmentName );
         foreach( var i in instances )
         {
-            var tenant = template.ReadInstance( reader, i );
+            var tenant = template.ReadInstance( monitor, reader, i );
             if( tenant == null ) success = false;
             else collector.Add( tenant );
         }

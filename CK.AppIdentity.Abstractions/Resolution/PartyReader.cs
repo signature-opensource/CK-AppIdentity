@@ -12,30 +12,26 @@ namespace CK.AppIdentity;
 /// </summary>
 public sealed class PartyReader
 {
-    readonly IActivityMonitor _monitor;
     readonly AppIdentityModels _models;
     // The full names and the path of the party that has it.
     readonly Dictionary<string, string> _fullNames;
 
-    public PartyReader( IActivityMonitor monitor, AppIdentityModels models )
+    public PartyReader( AppIdentityModels models )
     {
-        _monitor = monitor;
         _models = models;
         _fullNames = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
     }
-
-    public IActivityMonitor Monitor => _monitor;
 
     public AppIdentityModels Models => _models;
 
     public void AddFullName( NormalizedPath fullName, string path ) => _fullNames.Add( fullName, path );
 
     // Checks the full name unicity in this whole configuration (only when the names have been successfully read).
-    bool CheckFullName( NormalizedPath fullName, string path )
+    bool CheckFullName( IActivityMonitor monitor, NormalizedPath fullName, string path )
     {
         if( _fullNames.TryGetValue( fullName, out var exists ) )
         {
-            _monitor.Error( $"Duplicate party definition '{path}': '{fullName}' is already defined by '{exists}'." );
+            monitor.Error( $"Duplicate party definition '{path}': '{fullName}' is already defined by '{exists}'." );
             return false;
         }
         _fullNames.Add( fullName, path );
@@ -45,11 +41,11 @@ public sealed class PartyReader
     /// <summary>
     /// Reads a model from its section (the instance of a template, a dynamic remote): the structure, without "Defaults".
     /// </summary>
-    public T? ReadModel<T>( ConfigurationModelDescription description, ImmutableConfigurationSection section ) where T : class
+    public T? ReadModel<T>( IActivityMonitor monitor, ConfigurationModelDescription description, ImmutableConfigurationSection section ) where T : class
     {
         var collector = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
         var model = (T?)ConfigurationModelReader.TryRead( description, [section], section.Path, collector );
-        collector.DumpLogs( _monitor );
+        collector.DumpLogs( monitor );
         return model;
     }
 
@@ -74,7 +70,7 @@ public sealed class PartyReader
         return new ResolvedLocal( local, anchor );
     }
 
-    public bool ReadRemotes( IReadOnlyDictionary<string, RemotePartyConfiguration> remotes,
+    public bool ReadRemotes( IActivityMonitor monitor, IReadOnlyDictionary<string, RemotePartyConfiguration> remotes,
                              string levelPath,
                              string domainName,
                              string environmentName,
@@ -85,25 +81,25 @@ public sealed class PartyReader
         foreach( var (key, r) in remotes )
         {
             var path = r.Features.Owner?.Path ?? ConfigurationPath.Combine( levelPath, "Remotes", key );
-            if( !CheckKey( key, path, "remote" ) )
+            if( !CheckKey( monitor, key, path, "remote" ) )
             {
                 success = false;
                 continue;
             }
             success &= r.IsTemplate
-                        ? RemotePartyTemplate.Read( this, key, r, path, domainName, environmentName, collector, templates )
-                        : ReadRemote( key, r, path, domainName, environmentName, null, null, null, collector );
+                        ? RemotePartyTemplate.Read( monitor, this, key, r, path, domainName, environmentName, collector, templates )
+                        : ReadRemote( monitor, key, r, path, domainName, environmentName, null, null, null, collector );
         }
         return success;
     }
 
     // The key of a remote or a tenant is its party name, without '$': the keys that start with '$' are the markers of the
     // files ("$LOCK", "$PER_DEPLOYMENT").
-    bool CheckKey( string key, string path, string kind )
+    bool CheckKey( IActivityMonitor monitor, string key, string path, string kind )
     {
         if( key.StartsWith( '$' ) )
         {
-            _monitor.Error( $"Invalid '{path}': the key of a {kind} is its party name without '$' (\"{key.Substring( 1 )}\")." );
+            monitor.Error( $"Invalid '{path}': the key of a {kind} is its party name without '$' (\"{key.Substring( 1 )}\")." );
             return false;
         }
         return true;
@@ -122,7 +118,7 @@ public sealed class PartyReader
     /// <param name="instance">Its instance.</param>
     /// <param name="collector">The collector.</param>
     /// <returns>True on success, false on error.</returns>
-    public bool ReadRemote( string key,
+    public bool ReadRemote( IActivityMonitor monitor, string key,
                             RemotePartyConfiguration r,
                             string path,
                             string domainName,
@@ -132,20 +128,20 @@ public sealed class PartyReader
                             ConfigurationInstance? instance,
                             List<ResolvedRemote> collector )
     {
-        bool success = PartyNames.TryRead( _monitor, path, r.FullName, r.DomainName, r.PartyName, r.EnvironmentName,
+        bool success = PartyNames.TryRead( monitor, path, r.FullName, r.DomainName, r.PartyName, r.EnvironmentName,
                                            domainName, defaultPartyName ?? key, environmentName, out var names );
-        if( success ) success = CheckFullName( names.FullName, path );
+        if( success ) success = CheckFullName( monitor, names.FullName, path );
         var anchor = r.Features.Owner ?? EmptySection( path );
         if( success )
         {
             var p = new ResolvedRemote( r, names, anchor, template, instance );
             collector.Add( p );
-            _monitor.Info( $"Found '{names.FullName}' {(names.DomainName == AppIdentityConfiguration.ExternalDomainName ? "external " : "")}remote party." );
+            monitor.Info( $"Found '{names.FullName}' {(names.DomainName == AppIdentityConfiguration.ExternalDomainName ? "external " : "")}remote party." );
         }
         return success;
     }
 
-    public bool ReadTenants( IReadOnlyDictionary<string, TenantConfiguration> tenants,
+    public bool ReadTenants( IActivityMonitor monitor, IReadOnlyDictionary<string, TenantConfiguration> tenants,
                              string appDomainName,
                              string environmentName,
                              List<ResolvedTenant> collector,
@@ -155,14 +151,14 @@ public sealed class PartyReader
         foreach( var (key, t) in tenants )
         {
             var path = ConfigurationPath.Combine( AppIdentityResolution.SectionName, "Tenants", key );
-            if( !CheckKey( key, path, "tenant domain" ) )
+            if( !CheckKey( monitor, key, path, "tenant domain" ) )
             {
                 success = false;
                 continue;
             }
             success &= t.IsTemplate
-                        ? TenantDomainTemplate.Read( this, key, t, path, appDomainName, environmentName, collector, templates )
-                        : ReadTenant( key, t, path, appDomainName, environmentName, null, null, collector );
+                        ? TenantDomainTemplate.Read( monitor, this, key, t, path, appDomainName, environmentName, collector, templates )
+                        : ReadTenant( monitor, key, t, path, appDomainName, environmentName, null, null, collector );
         }
         return success;
     }
@@ -179,7 +175,7 @@ public sealed class PartyReader
     /// <param name="instance">Its instance.</param>
     /// <param name="collector">The collector.</param>
     /// <returns>True on success, false on error.</returns>
-    public bool ReadTenant( string key,
+    public bool ReadTenant( IActivityMonitor monitor, string key,
                             TenantConfiguration t,
                             string path,
                             string appDomainName,
@@ -188,8 +184,8 @@ public sealed class PartyReader
                             ConfigurationInstance? instance,
                             List<ResolvedTenant>? collector )
     {
-        using var gLog = _monitor.OpenInfo( $"Found tenant domain '{path}'." );
-        bool success = PartyNames.TryRead( _monitor, path, t.FullName, t.DomainName, null, t.EnvironmentName,
+        using var gLog = monitor.OpenInfo( $"Found tenant domain '{path}'." );
+        bool success = PartyNames.TryRead( monitor, path, t.FullName, t.DomainName, null, t.EnvironmentName,
                                            $"{appDomainName}/{key}", key, environmentName, out var names );
         if( success )
         {
@@ -198,16 +194,16 @@ public sealed class PartyReader
             if( !names.PartyName.AsSpan( 1 ).Equals( key, StringComparison.OrdinalIgnoreCase )
                 || !last.Equals( key, StringComparison.OrdinalIgnoreCase ) )
             {
-                _monitor.Error( $"Invalid tenant domain '{path}': '{names.FullName}' must have the party '${key}', the last part of its domain (the key of a tenant domain is its party name)." );
+                monitor.Error( $"Invalid tenant domain '{path}': '{names.FullName}' must have the party '${key}', the last part of its domain (the key of a tenant domain is its party name)." );
                 success = false;
             }
-            else success = CheckFullName( names.FullName, path );
+            else success = CheckFullName( monitor, names.FullName, path );
         }
         var local = ReadLocal( t.Local, path );
         success &= local != null;
         var remotes = new List<ResolvedRemote>();
         var remoteTemplates = new List<RemotePartyTemplate>();
-        success &= ReadRemotes( t.Remotes, path, names.DomainName, names.EnvironmentName, remotes, remoteTemplates );
+        success &= ReadRemotes( monitor, t.Remotes, path, names.DomainName, names.EnvironmentName, remotes, remoteTemplates );
         if( success && collector != null )
         {
             collector.Add( new ResolvedTenant( t, names, local!, remotes, remoteTemplates, template, instance ) );
@@ -218,7 +214,7 @@ public sealed class PartyReader
     /// <summary>
     /// Reads a tenant domain into a new one (the instance of a template).
     /// </summary>
-    public ResolvedTenant? ReadTenant( string key,
+    public ResolvedTenant? ReadTenant( IActivityMonitor monitor, string key,
                                        TenantConfiguration t,
                                        string path,
                                        string appDomainName,
@@ -227,6 +223,6 @@ public sealed class PartyReader
                                        ConfigurationInstance instance )
     {
         var c = new List<ResolvedTenant>( 1 );
-        return ReadTenant( key, t, path, appDomainName, environmentName, template, instance, c ) ? c[0] : null;
+        return ReadTenant( monitor, key, t, path, appDomainName, environmentName, template, instance, c ) ? c[0] : null;
     }
 }
