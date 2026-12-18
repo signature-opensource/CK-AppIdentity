@@ -120,9 +120,10 @@ The run time checks the same scopes at start, and the ones of the dynamic remote
 
 **The check is a product.** `PartyConfigurationCheck` is what the engine of `PartyComponentDirectory` returns in each App
 (a ReaDI product): its party components (`Analysis`), its checked parties with the drivers of their root party
-(`Parties`, `RootDrivers`), the membership of the sets (`IsMember`) and the check of the options (`CheckOptions`). The
-engines of the plugins take it to check their own scopes: CK.AppIdentity.PartyClient.Engine checks the clients (their
-outer scope is the drivers of their party).
+(`Parties`, `RootDrivers`), the membership of the sets (`IsMember`), the check of the options (`CheckOptions`) and
+the names of the options of an owner (`GetOptionNames`: keys of its section that are not its model's, an engine that
+reads the model of a component reserves them). The engines of the plugins take it to check their own scopes:
+CK.AppIdentity.PartyClient.Engine checks the clients (their outer scope is the drivers of their party).
 
 ## The parties of the Apps ("ckonf.jsonc")
 

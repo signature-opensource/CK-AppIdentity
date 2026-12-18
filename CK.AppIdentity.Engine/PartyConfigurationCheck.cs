@@ -349,6 +349,14 @@ public sealed class PartyConfigurationCheck
     }
 
     /// <summary>
+    /// Gets the names of the options of an owner (a feature driver, a client feature) among the options of the App: they
+    /// are keys of its section that are not its model's (the <c>reservedKeys</c> of the ConfigurationModelReader).
+    /// </summary>
+    /// <param name="owner">The owner of the options.</param>
+    /// <returns>The names of its options.</returns>
+    public IEnumerable<string> GetOptionNames( Type owner ) => _options.Where( o => o.Owner.IsAssignableFrom( owner ) ).Select( o => o.Name );
+
+    /// <summary>
     /// Gets whether a type is a member of a type set of the App. The set of an instance of a template is the set of the
     /// template (see <see cref="PartyComponentDirectory.FindTypeSetName"/>); a set that the App doesn't have contains every type.
     /// </summary>
