@@ -31,13 +31,17 @@ public sealed class PartyClientConfiguration : IConfigurationModel
 public sealed class ClientConfiguration : IConfigurationModel
 {
     /// <summary>
-    /// Gets the types of the client (its type set): the build reads them (a host ignores them).
+    /// Gets the types of the client (its type set): the build reads them (a host ignores them). A single string is one
+    /// assembly qualified type name.
     /// </summary>
+    [ConfigurationTypeNames]
     public IReadOnlyList<string>? Types { get; init; }
 
     /// <summary>
-    /// Gets the types excluded from the type set of the client: the build reads them (a host ignores them).
+    /// Gets the types excluded from the type set of the client: the build reads them (a host ignores them). A single string
+    /// is one assembly qualified type name.
     /// </summary>
+    [ConfigurationTypeNames]
     public IReadOnlyList<string>? ExcludedTypes { get; init; }
 
     /// <summary>
