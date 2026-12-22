@@ -26,6 +26,16 @@ public sealed class PartyClientFeatureAttribute : Attribute, IConfigurablePackag
     public string Name { get; }
 
     /// <summary>
+    /// Gets or sets the space of the feature: the space kind (an interface that extends <see cref="ISpaceKindAttribute"/>)
+    /// of the types that interest a client that has this feature (<c>Space = typeof( ITypeScriptSpaceKindAttribute )</c>:
+    /// the TypeScript packages and groups). A client chooses its types in the spaces of its declared features: a type of
+    /// the <c>"Types"</c> of a client must be in them (a type in several spaces needs all their features). A space kind
+    /// covers the space kinds that it extends (the Angular space is in the TypeScript one).
+    /// Null for a feature that has no types of its own (Cris, Hosting).
+    /// </summary>
+    public Type? Space { get; init; }
+
+    /// <summary>
     /// The kind of the slots that hold the section of a client feature: "Client" (the keys of a client).
     /// </summary>
     string? IConfigurableTypeAttribute.ParentSectionKind => "Client";
