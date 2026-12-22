@@ -15,8 +15,8 @@ namespace CK.Setup;
 /// <see cref="PartyConfigurationCheck"/> of the App (the product of the engine of CK.AppIdentity).
 /// <list type="bullet">
 ///   <item>
-///   The types drive: a key that declares a client feature must name a member of the type set of its client; an option
-///   enabled in a feature's section must be a member too. A key doesn't bring its type in.
+///   A key that declares a client feature is a root of the type set of its client (with its enabled options): it must be a
+///   member (an excluded one is an error); an option enabled in a feature's section must be a member too.
 ///   </item>
 ///   <item>
 ///   The scopes: the features that a client has (its declared members and the ones that are not optional and not turned
@@ -24,9 +24,15 @@ namespace CK.Setup;
 ///   <see cref="PartyComponentDirectory.CheckScope(IActivityMonitor, string, System.Collections.Generic.IReadOnlyCollection{PartyComponentInfo}, Func{Type, bool}, Func{Type, bool})"/>.
 ///   </item>
 ///   <item>
-///   The spaces: a type of the "Types" of a client that is in a space (see <see cref="ISpaceKindAttribute"/>) must be in
-///   the spaces of its declared features (<see cref="PartyClientFeatureAttribute.Space"/>): all of them, when it is in
-///   several. The <see cref="PartyClientFeatureAttribute.Space"/> of a client feature must be a space kind.
+///   The "Types" of a client: a type in a space (see <see cref="ISpaceKindAttribute"/>) must be in the spaces of its
+///   declared features (<see cref="PartyClientFeatureAttribute.Space"/>): all of them, when it is in several. A client
+///   feature there is redundant (a warning: its key declares it). A Poco type is accepted. Anything else (a service, a
+///   real object, a party feature, a package in no space) is an error: a client uses the services of its App. The
+///   <see cref="PartyClientFeatureAttribute.Space"/> of a client feature must be a space kind.
+///   </item>
+///   <item>
+///   The "ExcludedTypes" of a client: a service or a real object is an error (they are its App's, not its own), a Poco
+///   type too (it travels by the frontier: exclude it there).
 ///   </item>
 /// </list>
 /// </summary>
@@ -67,14 +73,16 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
                         if( f == null ) continue;
                         if( !check.IsMember( clientName, f.ComponentType ) )
                         {
-                            PartyConfigurationCheck.TypesDriveError( monitor, k.Path, $"the client feature '{f.ComponentType:N}' is not a member of the type set of the client '{clientName}'" );
+                            // A declared feature is a root of the set of its client: it is excluded (by the client, its party or its App).
+                            monitor.Error( $"\"{k.Path}\": the client feature '{f.ComponentType:N}' is not a member of the type set of the client '{clientName}': it is excluded (by the client, its party or its App)." );
                         }
                         else if( k.Value == null )
                         {
                             check.CheckOptions( monitor, f.ComponentType, clientName, name => k.TryGetSection( name ), active );
                         }
                     }
-                    CheckSpaces( monitor, app, clientName, client, clientFeatures, spaces );
+                    CheckTypes( monitor, app, clientName, client, clientFeatures, spaces );
+                    CheckExcludedTypes( monitor, clientName, client );
                 }
             }
         }
@@ -100,15 +108,15 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
 
     static bool IsSpaceKind( Type t ) => CachedTypeExtensions.IsSpaceKind( t );
 
-    // A type of the "Types" of a client that is in a space must be in the spaces of the declared features of the client
-    // (a space kind covers the ones that it extends). A type in no space is not checked here: a client feature is listed
-    // there today (a key doesn't bring its type in).
-    static void CheckSpaces( IActivityMonitor monitor,
-                             AppGenContext app,
-                             string clientName,
-                             ClientConfiguration client,
-                             List<PartyComponentInfo> clientFeatures,
-                             Dictionary<PartyComponentInfo, Type> spaces )
+    // The "Types" of a client (P4): a type in a space must be in the spaces of the declared features of the client (a
+    // space kind covers the ones that it extends); a client feature is redundant with its key; a Poco type is accepted;
+    // anything else is an error. A "*, Assembly" brings the types of the assembly in the spaces (the type set).
+    static void CheckTypes( IActivityMonitor monitor,
+                            AppGenContext app,
+                            string clientName,
+                            ClientConfiguration client,
+                            List<PartyComponentInfo> clientFeatures,
+                            Dictionary<PartyComponentInfo, Type> spaces )
     {
         if( client.Types is not { Count: > 0 } types ) return;
         var covered = new HashSet<Type>();
@@ -125,10 +133,27 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
         var path = client.Features.Owner?.Path is string p ? $"{p}:Types" : $"the \"Types\" of the client '{clientName}'";
         foreach( var name in types )
         {
+            if( IsAssemblyGlob( name ) ) continue;
             // An unknown name is an error of the type set.
             var type = SimpleTypeFinder.WeakResolver( name, throwOnError: false );
             if( type == null ) continue;
-            var missing = app.Group.TypeCache.Get( type ).GetSpaceKinds().Where( k => !covered.Contains( k ) ).ToList();
+            var feature = clientFeatures.FirstOrDefault( f => f.ComponentType == type );
+            if( feature != null )
+            {
+                var declared = client.Features.TryGetSlot( feature.FeatureName ) is { } slot && !PartyConfigurationCheck.IsFalse( slot );
+                monitor.Warn( $"\"{path}\": the client feature '{type:N}' is a root of the client '{clientName}' by its key \"{feature.FeatureName}\": " +
+                              (declared ? "remove it." : $"declare \"{feature.FeatureName}\" and remove it.") );
+                continue;
+            }
+            var kinds = app.Group.TypeCache.Get( type ).GetSpaceKinds();
+            if( kinds.Count == 0 )
+            {
+                if( typeof( IPoco ).IsAssignableFrom( type ) ) continue;
+                monitor.Error( $"\"{path}\": the type '{type:N}' is in no space of a client feature (a {Describe( type )}): a client uses the services of its App, " +
+                               $"its types are the types of the spaces of its features (and what they include): remove it." );
+                continue;
+            }
+            var missing = kinds.Where( k => !covered.Contains( k ) ).ToList();
             if( missing.Count == 0 ) continue;
             var features = spaces.Where( kv => missing.Contains( kv.Value ) ).Select( kv => $"\"{kv.Key.FeatureName}\"" ).Distinct().Order( StringComparer.Ordinal ).ToList();
             monitor.Error( $"\"{path}\": the type '{type:N}' is in the space of {string.Join( ", ", missing.Select( k => k.Name ).Order( StringComparer.Ordinal ) )} " +
@@ -136,4 +161,36 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
                            (features.Count > 0 ? $"declare {string.Join( ", ", features )} or remove it." : "remove it.") );
         }
     }
+
+    // The "ExcludedTypes" of a client (P5): its packages, its features and options; a service or a real object is its
+    // App's; a Poco travels by the frontier.
+    static void CheckExcludedTypes( IActivityMonitor monitor, string clientName, ClientConfiguration client )
+    {
+        if( client.ExcludedTypes is not { Count: > 0 } types ) return;
+        var path = client.Features.Owner?.Path is string p ? $"{p}:ExcludedTypes" : $"the \"ExcludedTypes\" of the client '{clientName}'";
+        foreach( var name in types )
+        {
+            // An unknown name (or a "*, Assembly") is an error of the type set.
+            var type = SimpleTypeFinder.WeakResolver( name, throwOnError: false );
+            if( type == null || IsPackage( type ) ) continue;
+            if( typeof( IPoco ).IsAssignableFrom( type ) )
+            {
+                monitor.Error( $"\"{path}\": the Poco type '{type:N}' travels by the frontier of the client '{clientName}': exclude it from its frontier." );
+            }
+            else if( typeof( IRealObject ).IsAssignableFrom( type ) || typeof( IAutoService ).IsAssignableFrom( type ) )
+            {
+                monitor.Error( $"\"{path}\": the {Describe( type )} '{type:N}' is not a type of the client '{clientName}' (a client uses the services of its App): remove it." );
+            }
+        }
+    }
+
+    static bool IsAssemblyGlob( string name ) => name.IndexOf( ',' ) is int comma && comma > 0 && name[..comma].Trim() == "*";
+
+    static bool IsPackage( Type t ) => t.IsClass && !t.IsAbstract && typeof( IResourceGroup ).IsAssignableFrom( t );
+
+    static string Describe( Type t ) => IsPackage( t )
+                                        ? (typeof( IPartyComponent ).IsAssignableFrom( t ) ? "party feature" : "package")
+                                        : typeof( IRealObject ).IsAssignableFrom( t )
+                                            ? "real object"
+                                            : typeof( IAutoService ).IsAssignableFrom( t ) ? "service" : "type";
 }

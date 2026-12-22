@@ -40,6 +40,9 @@ namespace CK.AppIdentity.Engine.Tests.Spaces
         public WebClientFeature( PartyClient client ) : base( client ) { }
     }
 
+    // A Poco type: a client may name it (it travels by the frontier).
+    public interface ISomePoco : IPoco { }
+
     // A Space must be a space kind.
     [PartyClientFeature( "BadSpace", Space = typeof( IDisposable ) )]
     public sealed class BadSpaceClientFeature : ClientFeature
@@ -110,6 +113,39 @@ namespace CK.AppIdentity.Engine.Tests
             (status, texts) = await RunAsync( $$"""{ "Web": false, "Types": [ "{{Name( typeof( ScriptThing ) )}}" ] }""" );
             status.ShouldBe( RunStatus.Failed );
             texts.ShouldContain( t => t.Contains( "is in the space of IScriptSpaceKindAttribute that the declared features of the client 'A' don't cover: declare \"Script\" or remove it." ) );
+        }
+
+        [Test]
+        public async Task the_Types_of_a_client_are_the_types_of_its_spaces_Async()
+        {
+            // A client feature is a root by its key: naming it is redundant.
+            var (status, texts) = await RunAsync( $$"""{ "Web": true, "Types": [ "{{Name( typeof( WebClientFeature ) )}}", "{{Name( typeof( ScriptClientFeature ) )}}" ] }""" );
+            status.ShouldNotBe( RunStatus.Failed );
+            texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:AppIdentity:Local:PartyClient:A:Types\": the client feature 'CK.AppIdentity.Engine.Tests.Spaces.WebClientFeature' is a root of the client 'A' by its key \"Web\": remove it." ) );
+            texts.ShouldContain( t => t.Contains( "the client feature 'CK.AppIdentity.Engine.Tests.Spaces.ScriptClientFeature' is a root of the client 'A' by its key \"Script\": declare \"Script\" and remove it." ) );
+
+            // A Poco type is accepted.
+            (status, _) = await RunAsync( $$"""{ "Web": true, "Types": [ "{{Name( typeof( ISomePoco ) )}}" ] }""" );
+            status.ShouldNotBe( RunStatus.Failed );
+
+            // A party feature, a service: a client uses the services of its App.
+            (status, texts) = await RunAsync( $$"""{ "Web": true, "Types": [ "{{Name( typeof( Fake.FakePartyFeatureDriver ) )}}", "{{Name( typeof( ApplicationIdentityService ) )}}" ] }""" );
+            status.ShouldBe( RunStatus.Failed );
+            texts.ShouldContain( t => t.Contains( "the type 'CK.AppIdentity.Engine.Tests.Fake.FakePartyFeatureDriver' is in no space of a client feature (a party feature): a client uses the services of its App" ) );
+            texts.ShouldContain( t => t.Contains( "the type 'CK.AppIdentity.ApplicationIdentityService' is in no space of a client feature (a " ) );
+        }
+
+        [Test]
+        public async Task the_ExcludedTypes_of_a_client_are_neither_services_nor_Pocos_Async()
+        {
+            var (status, texts) = await RunAsync( $$"""{ "Web": true, "ExcludedTypes": [ "{{Name( typeof( ISomePoco ) )}}", "{{Name( typeof( ApplicationIdentityService ) )}}" ] }""" );
+            status.ShouldBe( RunStatus.Failed );
+            texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:AppIdentity:Local:PartyClient:A:ExcludedTypes\": the Poco type 'CK.AppIdentity.Engine.Tests.Spaces.ISomePoco' travels by the frontier of the client 'A': exclude it from its frontier." ) );
+            texts.ShouldContain( t => t.Contains( "'CK.AppIdentity.ApplicationIdentityService' is not a type of the client 'A' (a client uses the services of its App): remove it." ) );
+
+            // A client feature (a package) can be excluded.
+            (status, _) = await RunAsync( $$"""{ "Web": true, "ExcludedTypes": [ "{{Name( typeof( ScriptClientFeature ) )}}" ] }""" );
+            status.ShouldNotBe( RunStatus.Failed );
         }
 
         [Test]

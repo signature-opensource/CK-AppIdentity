@@ -163,10 +163,24 @@ namespace CK.AppIdentity.Engine.Tests
         }
 
         [Test]
-        public async Task the_keys_of_a_client_must_name_members_of_its_set_Async()
+        public async Task the_keys_of_a_client_are_roots_of_its_set_unless_it_excludes_them_Async()
         {
-            var texts = await FailAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Local": { "PartyClient": { "A": { "Fake": true } } } } } }""" );
-            texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:AppIdentity:Local:PartyClient:A:Fake\": the client feature 'CK.AppIdentity.Engine.Tests.Fake.FakeClientFeature' is not a member of the type set of the client 'A'." ) );
+            const string ckonf = """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Local": { "PartyClient": { "A": { "Build": true, "Fake": true } } } } } }""";
+            // The declared keys of the client, as the PartyClientAppBuilderContributor reads them: roots of its set.
+            static EngineConfiguration Declared( bool excludeFake )
+            {
+                var c = CreateConfiguration();
+                var a = c.FirstBinPath.FindTypeSet( "A" ).ShouldNotBeNull();
+                a.ReadDeclaredKeys( ImmutableConfigurationSection.CreateFromJson( "A", """{ "Build": true, "Fake": true }""" ), "Client" );
+                if( excludeFake ) a.ExcludedTypes.Add( typeof( FakeClientFeature ) );
+                return c;
+            }
+            var (ok, _) = await RunAsync( ckonf, Declared( excludeFake: false ) );
+            ok.ShouldNotBeNull().Status.ShouldNotBe( RunStatus.Failed );
+
+            var (r0, texts) = await RunAsync( ckonf, Declared( excludeFake: true ) );
+            r0.ShouldNotBeNull().Status.ShouldBe( RunStatus.Failed );
+            texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:AppIdentity:Local:PartyClient:A:Fake\": the client feature 'CK.AppIdentity.Engine.Tests.Fake.FakeClientFeature' is not a member of the type set of the client 'A': it is excluded" ) );
 
             // false is fine: it doesn't use the feature.
             var (r, _) = await RunAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Local": { "PartyClient": { "A": { "Build": true, "Fake": false } } } } } }""" );

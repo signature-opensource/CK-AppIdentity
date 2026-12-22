@@ -14,7 +14,9 @@ namespace CK.Setup;
 /// reads it.
 /// <list type="bullet">
 ///   <item>Each client has its type set (<see cref="TypeSetConfiguration"/> of the App's BinPath), named after the client
-///   ("MiniApp"): the "Types" and "ExcludedTypes" of its section, compile time keys. The exclusions of its party apply.</item>
+///   ("MiniApp"): the "Types" and "ExcludedTypes" of its section, compile time keys. The exclusions of its party apply.
+///   Its declared features and their enabled options are roots of its set (<see cref="TypeSetConfiguration.DeclaredKeys"/>):
+///   a client never names them in its "Types".</item>
 ///   <item>The other keys of a client are its features ("NgApp", "Hosting"...). Its build feature ("NgApp") is handled by
 ///   the contributor of its package (<see cref="DeclaredClient.SetHandled(string)"/>): a client that no contributor builds
 ///   is an error.</item>
@@ -216,6 +218,8 @@ public sealed class PartyClientAppBuilderContributor : IAppBuilderContributor
                 }
                 else
                 {
+                    // Its declared features and their options are the configurable roots of its set (they don't restrict it).
+                    set.ReadDeclaredKeys( c, "Client" );
                     var client = new DeclaredClient( party, name, model, set );
                     success &= AppIdentityAppBuilderContributor.ReadCompileViews( monitor, a, c, typeof( IPartyClientFeature ), client._compileModels );
                     _clients.Add( client );
