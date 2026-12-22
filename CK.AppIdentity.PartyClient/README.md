@@ -37,6 +37,19 @@ A client is to its features what a party is to its features: [`PartyClient`](Par
 }
 ```
 
+## The space of a feature
+
+A client feature may declare a space: `[PartyClientFeature( "TypeScript", Space = typeof( ITypeScriptSpaceKindAttribute ) )]`.
+A space is a space kind (an interface that extends CK.Abstractions' `ISpaceKindAttribute` and only space kinds); a type is
+in a space when one of its own attributes implements its space kind. A space kind may extend another one: "NgApp"
+declares `INgAppSpaceKindAttribute`, that extends the TypeScript one, so it covers the TypeScript space too.
+
+A client has the types of a space only through the feature that declares it: the engine checks that a type of the
+`"Types"` of a client that is in a space is in the spaces of the client's features (all of them: an Angular package is
+in the NgApp and the TypeScript spaces). An uncovered type is an error that names the feature to declare; a `Space`
+that is not a space kind is an error too. A type in no space is not checked yet (a client feature is still listed in
+the `"Types"` of a client).
+
 ## The requirements of a feature
 
 A client feature declares its requirements with `[Requires<T>]` (a party component is a resource group, see
