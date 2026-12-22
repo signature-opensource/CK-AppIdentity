@@ -26,8 +26,9 @@ namespace CK.Setup;
 ///   <item>
 ///   The "Types" of a client: a type in a space (see <see cref="ISpaceKindAttribute"/>) must be in the spaces of its
 ///   declared features (<see cref="PartyClientFeatureAttribute.Space"/>): all of them, when it is in several. A client
-///   feature there is redundant (a warning: its key declares it). A Poco type is accepted. Anything else (a service, a
-///   real object, a party feature, a package in no space) is an error: a client uses the services of its App. The
+///   feature there is redundant (a warning: its key declares it). Anything else is an error: a Poco type (it travels by
+///   the frontier of the client, or a package of the client registers it), a service, a real object, a party feature, a
+///   package in no space (a client uses the services of its App). The
 ///   <see cref="PartyClientFeatureAttribute.Space"/> of a client feature must be a space kind.
 ///   </item>
 ///   <item>
@@ -109,8 +110,8 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
     static bool IsSpaceKind( Type t ) => CachedTypeExtensions.IsSpaceKind( t );
 
     // The "Types" of a client (P4): a type in a space must be in the spaces of the declared features of the client (a
-    // space kind covers the ones that it extends); a client feature is redundant with its key; a Poco type is accepted;
-    // anything else is an error. A "*, Assembly" brings the types of the assembly in the spaces (the type set).
+    // space kind covers the ones that it extends); a client feature is redundant with its key; anything else is an error
+    // (CT3-b: a Poco type too, a client's "Types" are packages). A "*, Assembly" brings the types of the assembly in the spaces (the type set).
     static void CheckTypes( IActivityMonitor monitor,
                             AppGenContext app,
                             string clientName,
@@ -148,7 +149,12 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
             var kinds = app.Group.TypeCache.Get( type ).GetSpaceKinds();
             if( kinds.Count == 0 )
             {
-                if( typeof( IPoco ).IsAssignableFrom( type ) ) continue;
+                if( typeof( IPoco ).IsAssignableFrom( type ) )
+                {
+                    monitor.Error( $"\"{path}\": the Poco type '{type:N}' is not a type of the client '{clientName}' (its \"Types\" are packages): " +
+                                   $"a Poco travels by the frontier of the client (add it to its frontier) or a package of the client registers it: remove it." );
+                    continue;
+                }
                 monitor.Error( $"\"{path}\": the type '{type:N}' is in no space of a client feature (a {Describe( type )}): a client uses the services of its App, " +
                                $"its types are the types of the spaces of its features (and what they include): remove it." );
                 continue;

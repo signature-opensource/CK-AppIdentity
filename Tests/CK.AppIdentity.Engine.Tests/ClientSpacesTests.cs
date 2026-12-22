@@ -40,7 +40,7 @@ namespace CK.AppIdentity.Engine.Tests.Spaces
         public WebClientFeature( PartyClient client ) : base( client ) { }
     }
 
-    // A Poco type: a client may name it (it travels by the frontier).
+    // A Poco type: never in a client's "Types" or "ExcludedTypes" (it travels by the frontier).
     public partial interface ISomePoco : IPoco { }
 
     // A Space must be a space kind.
@@ -124,9 +124,10 @@ namespace CK.AppIdentity.Engine.Tests
             texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:AppIdentity:Local:PartyClient:A:Types\": the client feature 'CK.AppIdentity.Engine.Tests.Spaces.WebClientFeature' is a root of the client 'A' by its key \"Web\": remove it." ) );
             texts.ShouldContain( t => t.Contains( "the client feature 'CK.AppIdentity.Engine.Tests.Spaces.ScriptClientFeature' is a root of the client 'A' by its key \"Script\": declare \"Script\" and remove it." ) );
 
-            // A Poco type is accepted.
-            (status, _) = await RunAsync( $$"""{ "Web": true, "Types": [ "{{Name( typeof( ISomePoco ) )}}" ] }""" );
-            status.ShouldNotBe( RunStatus.Failed );
+            // A Poco type (CT3-b): the "Types" of a client are packages.
+            (status, texts) = await RunAsync( $$"""{ "Web": true, "Types": [ "{{Name( typeof( ISomePoco ) )}}" ] }""" );
+            status.ShouldBe( RunStatus.Failed );
+            texts.ShouldContain( t => t.StartsWith( "\"ckonf:App:AppIdentity:Local:PartyClient:A:Types\": the Poco type 'CK.AppIdentity.Engine.Tests.Spaces.ISomePoco' is not a type of the client 'A' (its \"Types\" are packages): a Poco travels by the frontier of the client (add it to its frontier) or a package of the client registers it: remove it." ) );
 
             // A party feature, a service: a client uses the services of its App.
             (status, texts) = await RunAsync( $$"""{ "Web": true, "Types": [ "{{Name( typeof( Fake.FakePartyFeatureDriver ) )}}", "{{Name( typeof( ApplicationIdentityService ) )}}" ] }""" );

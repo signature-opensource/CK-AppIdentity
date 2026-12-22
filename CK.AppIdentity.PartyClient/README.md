@@ -54,9 +54,9 @@ that is not a space kind is an error too.
 The declared features of a client (a key `true` or a section, not `false`) and the options that they enable are the roots
 of its type set: a client never names a feature type in its `"Types"` (a warning: its key declares it). They don't
 restrict the set: without `"Types"`, a client has every package of its App. Its `"Types"` restrict it: the types of
-the spaces of its features, `"*, Assembly"` (the types of the assembly in these spaces), and the Poco types (they
-travel by its frontier). Anything else is an error: a client uses the services of its App (a service, a real object, a
-party feature, a package in no space are not its own). Its `"ExcludedTypes"` are its packages, features and options: a
+the spaces of its features and `"*, Assembly"` (the types of the assembly in these spaces): packages. Anything else is
+an error: a Poco type travels by the frontier of the client (or a package of the client registers it), and a client
+uses the services of its App (a service, a real object, a party feature, a package in no space are not its own). Its `"ExcludedTypes"` are its packages, features and options: a
 service or a real object is an error, a Poco type too (exclude it from its frontier).
 
 ## The requirements of a feature
