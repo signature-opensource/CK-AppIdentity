@@ -47,8 +47,17 @@ declares `INgAppSpaceKindAttribute`, that extends the TypeScript one, so it cove
 A client has the types of a space only through the feature that declares it: the engine checks that a type of the
 `"Types"` of a client that is in a space is in the spaces of the client's features (all of them: an Angular package is
 in the NgApp and the TypeScript spaces). An uncovered type is an error that names the feature to declare; a `Space`
-that is not a space kind is an error too. A type in no space is not checked yet (a client feature is still listed in
-the `"Types"` of a client).
+that is not a space kind is an error too.
+
+## The set of a client
+
+The declared features of a client (a key `true` or a section, not `false`) and the options that they enable are the roots
+of its type set: a client never names a feature type in its `"Types"` (a warning: its key declares it). They don't
+restrict the set: without `"Types"`, a client has every package of its App. Its `"Types"` restrict it: the types of
+the spaces of its features, `"*, Assembly"` (the types of the assembly in these spaces), and the Poco types (they
+travel by its frontier). Anything else is an error: a client uses the services of its App (a service, a real object, a
+party feature, a package in no space are not its own). Its `"ExcludedTypes"` are its packages, features and options: a
+service or a real object is an error, a Poco type too (exclude it from its frontier).
 
 ## The requirements of a feature
 
