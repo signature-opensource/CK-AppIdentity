@@ -90,7 +90,7 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
             if( space == null ) continue;
             if( !IsSpaceKind( space ) )
             {
-                monitor.Error( $"The client feature '{f.ComponentType:N}' declares the Space '{space:N}' that is not a space kind: it must be an interface that extends ISpaceKindAttribute." );
+                monitor.Error( $"The client feature '{f.ComponentType:N}' declares the Space '{space:N}' that is not a space kind: it must be an interface that extends ISpaceKindAttribute (and only space kinds)." );
                 continue;
             }
             spaces.Add( f, space );
@@ -98,7 +98,7 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
         return spaces;
     }
 
-    static bool IsSpaceKind( Type t ) => t.IsInterface && t != typeof( ISpaceKindAttribute ) && typeof( ISpaceKindAttribute ).IsAssignableFrom( t );
+    static bool IsSpaceKind( Type t ) => CachedTypeExtensions.IsSpaceKind( t );
 
     // A type of the "Types" of a client that is in a space must be in the spaces of the declared features of the client
     // (a space kind covers the ones that it extends). A type in no space is not checked here: a client feature is listed
