@@ -41,7 +41,7 @@ namespace CK.AppIdentity.Engine.Tests.Spaces
     }
 
     // A Poco type: a client may name it (it travels by the frontier).
-    public interface ISomePoco : IPoco { }
+    public partial interface ISomePoco : IPoco { }
 
     // A Space must be a space kind.
     [PartyClientFeature( "BadSpace", Space = typeof( IDisposable ) )]
