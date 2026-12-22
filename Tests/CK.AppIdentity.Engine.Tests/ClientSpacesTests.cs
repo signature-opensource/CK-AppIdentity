@@ -68,7 +68,9 @@ namespace CK.AppIdentity.Engine.Tests
                                                   typeof( ScriptClientFeature ),
                                                   typeof( WebClientFeature ),
                                                   typeof( ScriptThing ),
-                                                  typeof( WebThing ) );
+                                                  typeof( WebThing ),
+                                                  // A service of this assembly: the generated code references it.
+                                                  typeof( Fake.FakePartyFeatureDriver ) );
             configuration.FirstBinPath.Types.Add( more );
             var client = new TypeSetConfiguration( "A" );
             client.Types.Add( typeof( ScriptClientFeature ) );
