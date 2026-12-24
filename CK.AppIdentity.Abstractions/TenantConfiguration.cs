@@ -14,57 +14,54 @@ namespace CK.AppIdentity;
 /// one tenant domain per instance (see <see cref="TenantDomainTemplate"/>).
 /// </para>
 /// </summary>
+[ConfigurationModel( Defaults = DefaultsMode.None )]
 public sealed class TenantConfiguration : IConfigurationModel
 {
     /// <summary>
     /// Gets the full name of the tenant domain: <c>"Domain/$Party/#Environment"</c> (its party is the last part of its
     /// domain). When it is written, <see cref="DomainName"/> can't be.
     /// </summary>
-    [ConfigurationNoDefaults]
     public string? FullName { get; init; }
 
     /// <summary>
     /// Gets the domain name of the tenant domain: its last part is its party name. Defaults to
     /// <c>"{the domain of the application}/{key}"</c>.
     /// </summary>
-    [ConfigurationNoDefaults]
     public string? DomainName { get; init; }
 
     /// <summary>
     /// Gets the environment name, when <see cref="FullName"/> doesn't give it. Defaults to the environment of the
     /// application.
     /// </summary>
-    [ConfigurationNoDefaults]
     public string? EnvironmentName { get; init; }
 
     /// <summary>
     /// Gets the configuration of the local party of the tenant domain.
     /// </summary>
+    [ConfigurationDefaults( DefaultsMode.MergeKeyByKey )]
     public LocalPartyConfiguration Local { get; init; } = new LocalPartyConfiguration();
 
     /// <summary>
     /// Gets the remotes of the tenant domain, keyed by their party name: they are in its domain and its environment unless
     /// they write them.
     /// </summary>
+    [ConfigurationDefaults( DefaultsMode.MergeKeyByKey )]
     public IReadOnlyDictionary<string, RemotePartyConfiguration> Remotes { get; init; } = ImmutableDictionary<string, RemotePartyConfiguration>.Empty;
 
     /// <summary>
     /// Gets the number of instances of a template: "{Index}" is 1 to this count.
     /// </summary>
-    [ConfigurationNoDefaults]
     public int? InstanceCount { get; init; }
 
     /// <summary>
     /// Gets the names of the instances of a template: "{Name}" is each name ("{Index}" its position).
     /// </summary>
-    [ConfigurationNoDefaults]
     public IReadOnlyList<string>? Instances { get; init; }
 
     /// <summary>
     /// Gets the maximal number of instances of an Opened template: its run-time instances are created by the
     /// application, each one named by its creator.
     /// </summary>
-    [ConfigurationNoDefaults]
     public int? MaxInstanceCount { get; init; }
 
     /// <summary>

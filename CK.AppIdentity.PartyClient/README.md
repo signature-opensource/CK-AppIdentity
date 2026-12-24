@@ -96,7 +96,7 @@ The rules fail closed:
 | Two features of a client that implement a unique abstraction | An error. |
 | A key of a feature that is neither a key of its model nor one of its options nor a key of its compile time model | An error. |
 
-The declarations are read on the party only (`[ConfigurationNoDefaults]`): a client in a "Defaults" section is an error.
+The declarations are read on the party only (`DefaultsMode.None`): a client in a "Defaults" section is an error.
 
 ## A client feature with a configuration model
 

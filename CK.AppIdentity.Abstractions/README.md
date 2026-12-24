@@ -94,7 +94,7 @@ A `"Defaults"` section is a bag: it holds the values that the parties below it p
   value wins). The `"Defaults"` of a level apply to the sections below it, not to the level's own keys:
   `"AppIdentity:Defaults"` applies to the root's `"Local"`, its remotes and its tenants; `"Remotes:Defaults"` to the
   remotes of its level only.
-- A value of a party itself can't come from a `"Defaults"` when it is the value of one party (`[ConfigurationNoDefaults]`:
+- A value of a party itself can't come from a `"Defaults"` when it is the value of one party (`DefaultsMode.None`:
   its names, its `Address`, its `PublicUrl`, the instance keys).
 
 ```jsonc

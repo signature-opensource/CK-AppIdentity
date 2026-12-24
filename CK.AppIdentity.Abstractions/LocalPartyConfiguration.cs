@@ -8,6 +8,7 @@ namespace CK.AppIdentity;
 /// that are not described here are its features (its <see cref="Features"/>): <c>true</c> or its section declares a
 /// feature, <c>false</c> turns off a feature that is allowed by default.
 /// </summary>
+[ConfigurationModel( Defaults = DefaultsMode.None )]
 public sealed class LocalPartyConfiguration : IConfigurationModel
 {
     /// <summary>
@@ -15,7 +16,6 @@ public sealed class LocalPartyConfiguration : IConfigurationModel
     /// when its HTTP endpoints are not reached directly (a reverse proxy). A public URL is the one of its party: it can't be
     /// in a "Defaults".
     /// </summary>
-    [ConfigurationNoDefaults]
     public string? PublicUrl { get; init; }
 
     /// <summary>

@@ -196,7 +196,7 @@ is recorded, and at the end of the setup of the features (and before the descrip
 reports the values of the "Defaults" that nobody read:
 
 - **a key of a party's model** (`Address`, `PublicUrl`, the names...) is an error when it can't come from a "Defaults"
-  (`[ConfigurationNoDefaults]`), a warning otherwise;
+  (`DefaultsMode.None`), a warning otherwise;
 - **an unknown feature, or an unknown key of a feature model:** a warning, an error in `StrictConfigurationMode`;
 - **any other value** (every party below overrides it, or no party below has the feature): a warning.
 

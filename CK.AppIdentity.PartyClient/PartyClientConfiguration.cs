@@ -11,6 +11,7 @@ namespace CK.AppIdentity;
 /// the contributors that build them) as the run time does.
 /// </para>
 /// </summary>
+[ConfigurationModel( Defaults = DefaultsMode.None )]
 public sealed class PartyClientConfiguration : IConfigurationModel
 {
     /// <summary>
@@ -21,13 +22,14 @@ public sealed class PartyClientConfiguration : IConfigurationModel
     /// <summary>
     /// Gets the clients of the party: each key of the "PartyClient" section is a client.
     /// </summary>
-    [ConfigurationEntries, ConfigurationNoDefaults]
+    [ConfigurationEntries]
     public IReadOnlyDictionary<string, ClientConfiguration> Clients { get; init; } = new Dictionary<string, ClientConfiguration>();
 }
 
 /// <summary>
 /// The configuration of a client of a local party: its type set and its client features (the other keys of its section).
 /// </summary>
+[ConfigurationModel]
 public sealed class ClientConfiguration : IConfigurationModel
 {
     /// <summary>
