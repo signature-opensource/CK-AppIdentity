@@ -158,6 +158,8 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
     /// keys of a fleet ("InstanceCount", "Instances", "MaxInstanceCount") are the ones of the App (a remote of a fleet is
     /// a remote template), and the domain of the App is written when it is not the one of the level of the remote. Such
     /// a remote can't be in the central "Defaults:App": every App would have it, the App itself included.
+    /// A connection between two Apps has two sides: the App that a remote is must have the party of this remote (the App,
+    /// or its tenant domain) in its own "Remotes".
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="context">The projection context.</param>
@@ -204,6 +206,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
         success &= CheckTenantTemplates( monitor, context.Central, domain, appDomains );
         success &= CheckDefaultRemotes( monitor, context.Central, parties, appDomains );
         if( !success ) return false;
+        success &= CheckReverseRemotes( monitor, context.Central, parties, appDomains );
         foreach( var a in context.Apps )
         {
             bool needsFullName = appDomains[a.App] is string && a.App.Configuration[$"{PartyDeclaration.SectionName}:FullName"] == null;
@@ -228,9 +231,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 {
                     if( key.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) || tenant is not JsonObject t ) continue;
                     var c = configuration.GetSection( $"Tenants:{key}" );
-                    // The domain of a tenant is "{the App's domain}/{key}" unless it writes it.
-                    var tenantDomain = c["DomainName"] ?? DomainOf( c["FullName"] ) ?? (appDomain != null ? $"{appDomain}/{key}" : null);
-                    success &= CompleteRemotes( t, c, tenantDomain );
+                    success &= CompleteRemotes( t, c, TenantDomain( c, appDomain ) );
                 }
             }
 
@@ -334,8 +335,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                 CollectRemotes( identity.GetSection( "Remotes" ), domains );
                 foreach( var t in identity.GetSection( "Tenants" ).GetChildren() )
                 {
-                    // The domain of a tenant is "{the App's domain}/{key}" unless it writes it.
-                    var d = t["DomainName"] ?? DomainOf( t["FullName"] ) ?? (appDomain != null ? $"{appDomain}/{t.Key}" : null);
+                    var d = TenantDomain( t, appDomain );
                     if( ConfigurationTemplate.IsTemplate( t ) )
                     {
                         if( t[ConfigurationTemplate.MaxInstanceCountKey] != null
@@ -412,6 +412,64 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             return success;
         }
 
+        // OS1: a connection between two Apps has two sides. The App that a remote is must have the party that declares it as
+        // a remote: the App of the remote or its tenant domain (a party of its own, in its domain). A party outside the
+        // solution is not concerned.
+        static bool CheckReverseRemotes( IActivityMonitor monitor,
+                                         CentralConfiguration central,
+                                         Dictionary<string, CentralApp> parties,
+                                         Dictionary<CentralApp, string?> appDomains )
+        {
+            bool success = true;
+            foreach( var (partyName, a) in parties )
+            {
+                var identity = a.Configuration.GetSection( PartyDeclaration.SectionName );
+                CheckLevel( a, identity, partyName, appDomains[a], isTenant: false );
+                foreach( var t in identity.GetSection( "Tenants" ).GetChildren() )
+                {
+                    if( t.Key.Equals( "Defaults", StringComparison.OrdinalIgnoreCase ) || t.Key.StartsWith( '$' ) ) continue;
+                    // The run-time tenants of an Opened tenant template have free names: no remote can be them (a dynamic
+                    // instance of a remote is named by its index, and the template owns its domain prefix).
+                    if( ConfigurationTemplate.IsTemplate( t ) && t[ConfigurationTemplate.MaxInstanceCountKey] != null ) continue;
+                    // The party of a tenant domain is its key.
+                    CheckLevel( a, t, '$' + t.Key, TenantDomain( t, appDomains[a] ), isTenant: true );
+                }
+            }
+            return success;
+
+            void CheckLevel( CentralApp a, IConfigurationSection level, string partyName, string? domain, bool isTenant )
+            {
+                foreach( var r in ActiveRemotes( level ) )
+                {
+                    // An App that is a remote of itself is another error.
+                    if( FindApp( r.Key, r, parties, appDomains ) is not { } target || target == a ) continue;
+                    var targetDomain = appDomains[target];
+                    if( ActiveRemotes( target.Configuration.GetSection( PartyDeclaration.SectionName ) ).Any( IsReverse ) ) continue;
+                    var reverse = $"\"{partyName.Substring( 1 )}\"";
+                    if( isTenant ) reverse += $" (\"DomainName\": \"{domain}\")";
+                    monitor.Error( $"The remote \"{r.Path}\" of {a} in '{central.File}' is {target} that doesn't have the remote {reverse}: a connection between two Apps is declared on both sides." );
+                    success = false;
+
+                    bool IsReverse( IConfigurationSection o )
+                        => PartyNameOf( o.Key, o ).Equals( partyName, StringComparison.OrdinalIgnoreCase )
+                           && (isTenant
+                                ? string.Equals( o["DomainName"] ?? DomainOf( o["FullName"] ) ?? targetDomain, domain, StringComparison.OrdinalIgnoreCase )
+                                : FindApp( o.Key, o, parties, appDomains ) == a);
+                }
+            }
+
+            // The remotes of a level: its "Defaults", its "$" keys and a remote that is false are not remotes.
+            static IEnumerable<IConfigurationSection> ActiveRemotes( IConfigurationSection level )
+                => level.GetSection( "Remotes" ).GetChildren()
+                        .Where( r => !r.Key.Equals( "Defaults", StringComparison.OrdinalIgnoreCase )
+                                     && !r.Key.StartsWith( '$' )
+                                     && (string.IsNullOrEmpty( r.Value ) || r.Value.Equals( "true", StringComparison.OrdinalIgnoreCase )) );
+        }
+
+        // The domain of a tenant is "{the App's domain}/{key}" unless it writes it.
+        static string? TenantDomain( IConfigurationSection tenant, string? appDomain )
+            => tenant["DomainName"] ?? DomainOf( tenant["FullName"] ) ?? (appDomain != null ? $"{appDomain}/{tenant.Key}" : null);
+
         // The domain of a full name, written with or without its environment (null when there is no "$Party" part).
         static string? DomainOf( string? fullName )
         {
@@ -421,6 +479,12 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
             return iParty > 0 ? string.Join( '/', parts, 0, iParty ) : null;
         }
 
+        // The party name of a remote: its "PartyName", the party of its "FullName" or "$" and its key.
+        static string PartyNameOf( string key, IConfigurationSection remote )
+            => remote["PartyName"] is string p && !string.IsNullOrWhiteSpace( p )
+                ? (p[0] == '$' ? p : '$' + p)
+                : remote["FullName"]?.Split( '/' ).FirstOrDefault( part => part.StartsWith( '$' ) ) ?? '$' + key;
+
         // The App of the solution that a remote is (LK2): its party name (its "PartyName", the party of its "FullName" or
         // "$" and its key; a fleet by its pattern) is the one of an App, and it doesn't write another domain.
         static CentralApp? FindApp( string key,
@@ -428,10 +492,7 @@ public sealed class AppIdentityAppBuilderContributor : IAppBuilderContributor
                                     Dictionary<string, CentralApp> parties,
                                     Dictionary<CentralApp, string?> appDomains )
         {
-            var partyName = remote["PartyName"] is string p && !string.IsNullOrWhiteSpace( p )
-                                ? (p[0] == '$' ? p : '$' + p)
-                                : remote["FullName"]?.Split( '/' ).FirstOrDefault( part => part.StartsWith( '$' ) ) ?? '$' + key;
-            if( !parties.TryGetValue( partyName, out var target ) ) return null;
+            if( !parties.TryGetValue( PartyNameOf( key, remote ), out var target ) ) return null;
             var written = remote["DomainName"] ?? DomainOf( remote["FullName"] );
             return written == null || written.Equals( appDomains[target], StringComparison.OrdinalIgnoreCase ) ? target : null;
         }

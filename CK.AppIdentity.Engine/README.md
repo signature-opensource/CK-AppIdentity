@@ -193,13 +193,17 @@ central configuration itself: `CentralConfiguration.Domain`) and handles the roo
   place when the projection writes in it (its `FullName`, its `Remotes`); any other value that is not an object is an
   error.
 - **A remote is written in the `"Remotes"` of its party** (an App, a tenant domain of an App), whatever it is. Each
-  side of a connection is a remote of its own: a remote without its reverse is valid (a party known on one side only).
-  The keys of a remote entry are not checked here: the builder of its App validates its party as above.
+  side of a connection is a remote of its own. The keys of a remote entry are not checked here: the builder of its App
+  validates its party as above.
 - **A remote whose party name is the one of an App of the solution is that App** (its party name: its key with `$`,
   its `"PartyName"` or the party of its `"FullName"`; a fleet by its pattern, `"Worker-{Name}"`), unless it writes
   another domain (`"DomainName"`, the domain of its `"FullName"`): then it is another party (an external party, a party
   outside the solution). For a remote that is an App:
   - an App is not a remote of its own parties (its local party, its tenant domains): an error;
+  - the connection is declared on both sides (an error otherwise): this App has the party of the remote in its own
+    `"Remotes"`. For a remote of a tenant domain, it is the party of the tenant (`"Paris": { "DomainName":
+    "Sample/Auth3/Paris" }`; a tenant template by its pattern, with its instance keys). The remotes of an Opened tenant
+    template are not concerned: its run-time tenants have free names, no remote can be them;
   - the domain of the App is written in the entry when it is not the one of the level of the remote (a remote is in
     the domain of its level unless it writes it);
   - a remote of a fleet is a remote template: the fleet's `"InstanceCount"` or `"Instances"`, and its

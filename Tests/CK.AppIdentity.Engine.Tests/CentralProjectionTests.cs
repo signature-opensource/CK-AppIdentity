@@ -25,7 +25,8 @@ public class CentralProjectionTests
                   "Local": { "AuthCenter": {} },
                   "Remotes": {
                     "Front": { "AuthCenterRemote": true, "KeyManagement": { "AutoTrustKey": "Once" } },
-                    "Worker": {}
+                    "Worker": {},
+                    "Other": {}
                   }
                 }
               }
@@ -93,7 +94,7 @@ public class CentralProjectionTests
 
         // A remote without content is a remote without configuration.
         var auth3 = Project( central, "Auth3" );
-        auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Front", "Worker"] );
+        auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Front", "Worker", "Other"] );
         auth3["App:AppIdentity:Remotes:Front:Address"].ShouldBeNull( "Auth3 doesn't initiate: no address." );
         auth3.GetRequiredSection( "App:AppIdentity:Remotes:Worker" ).GetChildren().ShouldBeEmpty();
         File.ReadAllText( root.Combine( "Auth3/Auth3.Builder/ckonf.jsonc" ) ).ShouldContain( "\"Worker\": {}" );
@@ -120,8 +121,8 @@ public class CentralProjectionTests
             {
               "Domain": "Sample",
               "AppContexts": {
-                "Shops": { "Apps": { "Customers.$Acme": {} } },
-                "Worker": { "App": { "InstanceCount": 2 } },
+                "Shops": { "Apps": { "Customers.$Acme": { "AppIdentity": { "Remotes": { "Front": {}, "Paris": { "DomainName": "Sample/Paris" } } } } } },
+                "Worker": { "App": { "InstanceCount": 2, "AppIdentity": { "Remotes": { "Front": true } } } },
                 "Front": {
                   "App": {
                     "AppIdentity": {
@@ -160,6 +161,97 @@ public class CentralProjectionTests
             }
             """ );
         ShouldFail( central, expected );
+    }
+
+    // The App $Back doesn't have the party of the remote: a missing side, a remote that is off, another party of the same
+    // name, the App for its tenant domain (and the reverse).
+    [TestCase( """ "Remotes": { "Back": {} } """, "", "Remotes:Back", "\"Front\":" )]
+    [TestCase( """ "Remotes": { "Back": true } """, """ "Front": false """, "Remotes:Back", "\"Front\":" )]
+    [TestCase( """ "Remotes": { "Back": {} } """, """ "Front": { "DomainName": "External" } """, "Remotes:Back", "\"Front\":" )]
+    [TestCase( """ "Tenants": { "Paris": { "Remotes": { "Back": {} } } } """, """ "Front": {}, "Paris": {} """, "Tenants:Paris:Remotes:Back", "\"Paris\" (\"DomainName\": \"Sample/Paris\"):" )]
+    [TestCase( """ "Tenants": { "{Name}": { "DomainName": "Sample/Shops/{Name}", "Instances": [ "A", "B" ], "Remotes": { "Back": {} } } } """, "",
+               "Tenants:{Name}:Remotes:Back", "\"{Name}\" (\"DomainName\": \"Sample/Shops/{Name}\"):" )]
+    public void a_connection_between_two_Apps_is_declared_on_both_sides( string front, string backRemotes, string path, string missing )
+    {
+        var (central, _) = Create( $$"""
+            {
+              "Domain": "Sample",
+              "AppContexts": {
+                "Front": { "App": { "AppIdentity": { {{front}} } } },
+                "Back": { "App": { "AppIdentity": { "Remotes": { {{backRemotes}} } } } }
+              }
+            }
+            """ );
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            // Every Builder of the solution refuses it.
+            foreach( var c in central.AppContexts )
+            {
+                central.WriteProjection( TestHelper.Monitor, c, [new AppIdentityAppBuilderContributor()] ).ShouldBeFalse();
+            }
+            texts.Count( t => t.StartsWith( $"The remote \"ckonf:AppContexts:Front:App:AppIdentity:{path}\" of " )
+                              && t.Contains( $" that doesn't have the remote {missing} a connection between two Apps is declared on both sides." ) )
+                 .ShouldBe( 2 );
+        }
+    }
+
+    [Test]
+    public void the_reverse_of_a_remote_of_a_tenant_domain_is_the_party_of_the_tenant()
+    {
+        var (central, _) = Create( """
+            {
+              "Domain": "Sample",
+              "AppContexts": {
+                "Front": {
+                  "App": {
+                    "AppIdentity": {
+                      "Tenants": {
+                        "Defaults": {},
+                        "Paris": { "Remotes": { "Back": {} } },
+                        "{Name}": { "DomainName": "Sample/Shops/{Name}", "Instances": [ "A", "B" ], "Remotes": { "Back": {} } }
+                      }
+                    }
+                  }
+                },
+                "Back": {
+                  "App": {
+                    "AppIdentity": {
+                      "Remotes": {
+                        "P": { "PartyName": "Paris", "DomainName": "Sample/Paris" },
+                        "{Name}": { "DomainName": "Sample/Shops/{Name}", "Instances": [ "A", "B" ] },
+                        "Mailer": { "Address": "tcp:10.0.0.1:1234" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """ );
+        Project( central, "Front" );
+        Project( central, "Back" );
+    }
+
+    [Test]
+    public void a_remote_of_an_Opened_tenant_template_has_no_reverse()
+    {
+        // Its run-time tenants have free names: no remote can be them.
+        var (central, _) = Create( """
+            {
+              "Domain": "Sample",
+              "AppContexts": {
+                "Front": {
+                  "App": {
+                    "AppIdentity": {
+                      "Tenants": { "{Name}": { "DomainName": "Sample/Shops/{Name}", "MaxInstanceCount": 3, "Remotes": { "Back": {} } } }
+                    }
+                  }
+                },
+                "Back": { "App": { "AppIdentity": {} } }
+              }
+            }
+            """ );
+        Project( central, "Front" );
+        Project( central, "Back" );
     }
 
     [Test]
@@ -205,7 +297,8 @@ public class CentralProjectionTests
               "Domain": "Sample",
               "AppContexts": {
                 "Front": { "App": { "Globalization": true, "AppIdentity": true } },
-                "Auth3": { "App": { "AppIdentity": { "Remotes": { "Front": true } } } }
+                "Back": { "App": { "AppIdentity": { "Remotes": { "Auth3": true } } } },
+                "Auth3": { "App": { "AppIdentity": { "Remotes": { "Back": true } } } }
               }
             }
             """ );
@@ -213,7 +306,7 @@ public class CentralProjectionTests
         front["App:AppIdentity:FullName"].ShouldBe( "Sample/$Front/#Dev" );
         File.ReadAllText( central.FindAppContext( "Front" )!.BuilderFolder.AppendPart( "ckonf.jsonc" ) ).ReplaceLineEndings( "\n" ).ShouldContain( "\"Globalization\": true,\n    \"AppIdentity\": {" );
         var auth3 = Project( central, "Auth3" );
-        auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Front"] );
+        auth3.GetRequiredSection( "App:AppIdentity:Remotes" ).GetChildren().Select( c => c.Key ).ShouldBe( ["Back"] );
     }
 
     [TestCase( "false" )]
@@ -313,7 +406,7 @@ public class CentralProjectionTests
                   }
                 },
                 "Worker": { "App": { "InstanceCount": 2, "MaxInstanceCount": 4, "AppIdentity": { "Remotes": { "Auth3": { "Address": "tcp:127.0.0.1:37300" } } } } },
-                "Front": { "App": { "Instances": [ "Red", "Blue" ], "AppIdentity": { "FullName": "Sample/$Front-{Name}-{Index}/#Dev" } } }
+                "Front": { "App": { "Instances": [ "Red", "Blue" ], "AppIdentity": { "FullName": "Sample/$Front-{Name}-{Index}/#Dev", "Remotes": { "Auth3": {} } } } }
               }
             }
             """ );
