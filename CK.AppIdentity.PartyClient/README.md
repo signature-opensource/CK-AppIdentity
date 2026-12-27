@@ -129,8 +129,10 @@ applies to `TFeature` and to the features derived from it. See
   `PartyClientFeatureDriver` selects the options of each feature from its section (their key is their name), creates
   them (each one reads its configuration in its constructor: an invalid one throws and makes the client an error) and
   gives them to the feature: `ClientFeature.Options`, in their order, and `ClientFeature.GetOption<T>()`.
-- **An option can require a feature:** a feature of the party (`[Requires<XXXFeatureDriver>]`, allowed by the party) or
-  another feature of the client (`[Requires<HostingClientFeature>]`): it is enabled only with it.
+- **An option can require a feature or an option:** a feature of the party (`[Requires<XXXFeatureDriver>]`, allowed by the
+  party), another feature of the client (`[Requires<HostingClientFeature>]`), or an option of one of them
+  (`[Requires<InProcessHttpEndpointOption>]`, enabled in the section of its feature): it is enabled only with it. The build
+  checks it too.
 - **The feature applies them:** applying an option is the feature's business (the base type of its options).
 - **Before the setup:** `PartyClientFeatureDriver.TryFindOptionModels` finds the clients whose feature enables an option
   and reads the option's model from the configuration, for what must be known before the host starts (the window of a

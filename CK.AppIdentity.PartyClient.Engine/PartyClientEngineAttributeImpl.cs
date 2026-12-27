@@ -79,9 +79,15 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
                     var features = client.Features;
                     var enabled = GetEnabledFeatures( check, client );
                     var scope = clientFeatures.Where( f => check.IsMember( clientName, f.ComponentType ) && enabled.ContainsKey( f.FeatureName ) ).ToList();
-                    PartyComponentDirectory.CheckScope( monitor, $"the client '{clientName}'", scope, check.Analysis.MultipleAbstractions.Contains, party.RootDrivers.Contains );
-                    // An option of a client feature may require a party feature or another feature of the client.
-                    var active = party.RootDrivers.Concat( scope.Select( f => f.ComponentType ) ).ToHashSet();
+                    PartyComponentDirectory.CheckScope( monitor, $"the client '{clientName}'", scope, check.Analysis.MultipleAbstractions.Contains, party.RootScope.ContainsKey );
+                    // An option of a client feature may require a party feature, another feature of the client or one of
+                    // their options. A feature that another one requires may have no section.
+                    var active = new Dictionary<Type, Func<string, ImmutableConfigurationSection?>>( party.RootScope );
+                    foreach( var f in scope )
+                    {
+                        var section = features.TryGetSlot( f.FeatureName! );
+                        active.Add( f.ComponentType, name => section?.TryGetSection( name ) );
+                    }
                     foreach( var k in features.Values )
                     {
                         if( PartyConfigurationCheck.IsFalse( k ) ) continue;
@@ -94,7 +100,7 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
                         }
                         else if( k.Value == null )
                         {
-                            check.CheckOptions( monitor, f.ComponentType, clientName, name => k.TryGetSection( name ), active );
+                            check.CheckOptions( monitor, f.ComponentType, clientName, name => k.TryGetSection( name ), active, $"the client '{clientName}'" );
                         }
                     }
                     CheckTypes( monitor, app, clientName, client, enabled, clientFeatures, spaces );

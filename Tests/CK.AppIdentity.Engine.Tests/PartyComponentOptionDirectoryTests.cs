@@ -92,10 +92,10 @@ public class PartyComponentOptionDirectoryTests
         var notify = directory.GetOptions( typeof( FakePartyFeatureDriver ) ).ShouldHaveSingleItem();
         // Outside the options of its owner: not a requirement between options, a required party feature.
         notify.Requires.ShouldBeEmpty();
-        notify.RequiredFeatures.ShouldBe( [typeof( FakeMailFeatureDriver )] );
+        notify.RequiredTypes.ShouldBe( [typeof( FakeMailFeatureDriver )] );
 
         // "Only with it": the level gives the missing requirement (the feature not allowed on the party of the owner).
-        static string? MailOff( PartyComponentOptionInfo o ) => o.RequiredFeatures.Count > 0 ? "the party feature 'FakeMail'" : null;
+        static string? MailOff( PartyComponentOptionInfo o ) => o.RequiredTypes.Count > 0 ? "the party feature 'FakeMail'" : null;
         using( TestHelper.Monitor.CollectTexts( out var texts ) )
         {
             directory.TryCreate( TestHelper.Monitor, typeof( FakePartyFeatureDriver ), null, auto.Services, out var created, MailOff ).ShouldBeTrue();

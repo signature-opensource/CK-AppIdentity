@@ -162,6 +162,56 @@ namespace CK.AppIdentity.Engine.Tests
             r.ShouldNotBeNull().Status.ShouldNotBe( RunStatus.Failed );
         }
 
+        // All the requirements of an option are checked by the build: its siblings, the options of other features, the
+        // features of its client.
+        [TestCase( """{ "FakeParty": { "Compression": true } }""", "the option 'Compression' requires the option 'Main' that is not active in the party '$Party'." )]
+        [TestCase( """{ "FakeParty": { "Compression": true, "Main": true } }""", null )]
+        [TestCase( """{ "FakeMail": { "Signed": true }, "FakeParty": true }""", "the option 'Signed' requires the option 'Main' of the party feature 'FakeParty' that is not active in the party '$Party'." )]
+        [TestCase( """{ "FakeMail": { "Signed": true } }""", "the option 'Signed' requires the option 'Main' of the party feature 'FakeParty' that is not active in the party '$Party'." )]
+        [TestCase( """{ "FakeMail": { "Signed": true }, "FakeParty": { "Main": { "Level": 2 } } }""", null )]
+        [TestCase( """{ "PartyClient": { "B": { "Build": { "Window": true } } } }""", "the option 'Window' requires the client feature 'Serve' that is not active in the client 'B'." )]
+        [TestCase( """{ "PartyClient": { "B": { "Build": true, "Serve": { "Desk": true } } }, "FakeParty": { "Main": true } }""", "the option 'Desk' requires the option 'Window' of the client feature 'Build' that is not active in the client 'B'." )]
+        [TestCase( """{ "PartyClient": { "B": { "Build": { "Window": true }, "Serve": { "Desk": true } } } }""", "the option 'Desk' requires the option 'Main' of the party feature 'FakeParty' that is not active in the client 'B'." )]
+        [TestCase( """{ "PartyClient": { "B": { "Build": { "Window": true }, "Serve": { "Desk": true } } }, "FakeParty": { "Main": true } }""", null )]
+        public async Task the_requirements_of_an_option_are_checked_Async( string local, string? error )
+        {
+            var configuration = CreateConfiguration();
+            configuration.FirstBinPath.Types.Add( typeof( CompressionOption ),
+                                                  typeof( FakeService ),
+                                                  typeof( SignedOption ),
+                                                  typeof( ServeClientFeature ),
+                                                  typeof( ServeClientFeatureDriver ),
+                                                  typeof( WindowOption ),
+                                                  typeof( DeskOption ) );
+            var (r, texts) = await RunAsync( $$"""{ "App": { "AppIdentity": { "FullName": "Test/$Party", "Local": {{local}} } } }""", configuration );
+            if( error == null )
+            {
+                r.ShouldNotBeNull().Status.ShouldNotBe( RunStatus.Failed );
+            }
+            else
+            {
+                r.ShouldNotBeNull().Status.ShouldBe( RunStatus.Failed );
+                texts.ShouldContain( t => t.Contains( error ) );
+            }
+        }
+
+        [Test]
+        public async Task an_invalid_requirement_between_options_is_an_error_Async()
+        {
+            const string ckonf = """{ "App": { "AppIdentity": { "FullName": "Test/$Party" } } }""";
+            var configuration = CreateConfiguration();
+            configuration.FirstBinPath.Types.Add( typeof( Bad.CycleAOption ), typeof( Bad.CycleBOption ) );
+            var (r, texts) = await RunAsync( ckonf, configuration );
+            r.ShouldNotBeNull().Status.ShouldBe( RunStatus.Failed );
+            texts.ShouldContain( t => t.Contains( "CycleAOption' requires '" ) && t.EndsWith( "a cycle." ) );
+
+            configuration = CreateConfiguration();
+            configuration.FirstBinPath.Types.Add( typeof( Bad.OutOfScopeOption ), typeof( CachingOption ) );
+            (r, texts) = await RunAsync( ckonf, configuration );
+            r.ShouldNotBeNull().Status.ShouldBe( RunStatus.Failed );
+            texts.ShouldContain( t => t.Contains( "OutOfScopeOption') requires '" ) && t.Contains( "or an option of a party feature only." ) );
+        }
+
         [Test]
         public async Task the_keys_of_a_client_are_roots_of_its_set_unless_it_excludes_them_Async()
         {

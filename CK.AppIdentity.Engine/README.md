@@ -26,9 +26,10 @@ the options of the App builder's aspects):
 2. **The owners** are the concrete party components (`IPartyComponent`) of the BinPath to which at least one option
    applies (its owner type or a type derived from it).
 3. **Each owner is a ResourceSpace island** (CK.ResourceSpace): its options are the allowed types, and the compatibility
-   rule accepts the options of an owner type assignable from it (a relation to another class is ignored). The island
-   orders the options by their topology attributes, and its non optional relations become the requirements of the
-   options (`[Requires<T>]` on X: X requires T; `[RequiredBy<T>]` on X: T requires X).
+   rule accepts the options of an owner type assignable from it (a relation to another class doesn't order it). The
+   island orders the options by their topology attributes. The non optional relations are the requirements of the options
+   (`[Requires<T>]` on X: X requires T; `[RequiredBy<T>]` on X: T requires X), inside or outside their owner
+   ([`PartyOptionRequirements`](PartyOptionRequirements.cs)).
 4. **The generated code** creates the directory with the ordered options of each owner, with a factory per option that
    passes its configuration and resolves the other constructor parameters from the owner's services.
 
@@ -43,7 +44,8 @@ the options of the App builder's aspects):
 | An `IConfiguration` parameter (or `IConfigurationSection`, `ImmutableConfigurationSection`) | An option takes its configuration model or nothing, never a raw section. |
 | Two options of an owner with the same name (whatever their namespace) | They have the same name. |
 | A cycle between the options of an owner | Reported by the ResourceSpace. |
-| A requirement outside the options of the owner that is not a feature: a party feature driver, or another client feature for an option of a client feature | An option can require a feature only. |
+| A requirement outside the options of the owner that is not a party feature or an option of one (nor, for an option of a client feature, a client feature or an option of one) | An option can require a feature or an option of a feature. |
+| A cycle between options of different owners | The cycle is given. |
 
 ## The party components
 
@@ -115,12 +117,16 @@ with the rules of the run time (`PartyComponentDirectory.CheckScope`): a require
 single abstraction (`[IsSingle]`) is implemented at most once. The uniqueness applies to the declared scope, not to the
 set: a set that nothing restricts has all the implementations. A remote is a scope too: the members of the set of its
 local party that it has (never a `LocalOnly` one; "XXXRemote" for the two sides of an asymmetric feature), the features
-of its local party don't count; the options of its features require its own features, as the run time selects them.
+of its local party don't count; the options of its features require its own features and their options, as the run time selects them.
+
+**The requirements of the options.** An option enabled by the configuration of a party (or of a client) and whose
+requirement is not met is an error: a sibling option, a feature, an option of another feature
+(`PartyComponentOptionDirectory.FindMissingRequirement`, the rule of the run time).
 The run time checks the same scopes at start, and the ones of the dynamic remotes and tenants when they are added.
 
 **The check is a product.** `PartyConfigurationCheck` is what the engine of `PartyComponentDirectory` returns in each App
 (a ReaDI product): its party components (`Analysis`), its checked parties with the drivers of their root party
-(`Parties`, `RootDrivers`), the membership of the sets (`IsMember`), the check of the options (`CheckOptions`) and
+(`Parties`, `RootScope`), the membership of the sets (`IsMember`), the check of the options (`CheckOptions`) and
 the names of the options of an owner (`GetOptionNames`: keys of its section that are not its model's, an engine that
 reads the model of a component reserves them). The engines of the plugins take it to check their own scopes:
 CK.AppIdentity.PartyClient.Engine checks the clients (their outer scope is the drivers of their party).

@@ -35,12 +35,12 @@ namespace CK.Setup;
 ///   applies to the declared scope, not to the set (a set that nothing restricts has all the implementations). A remote
 ///   is a scope too: its drivers are the members of the set of its local party that it has (not <see cref="PartyComponentInfo.LocalOnly"/>,
 ///   declared by its "XXX" or "XXXRemote" key, or opt-out and not turned off), the ones of its local party don't count. The
-///   options of its features require its own drivers, as the run time selects them.
+///   options of its features require its own drivers and their options, as the run time selects them.
 ///   </item>
 /// </list>
 /// It is the product of the engine of <see cref="PartyComponentDirectory"/> in each App: the engines of the plugins check
 /// their own scopes with it (the clients of the root party, CK.AppIdentity.PartyClient.Engine), with the drivers of their
-/// party as their outer scope (<see cref="CheckedParty.RootDrivers"/>).
+/// party as their outer scope (<see cref="CheckedParty.RootScope"/>).
 /// <para>
 /// A value that an App builder contributor deduces and projects in the host's "appsettings.json"
 /// (<c>AppConfiguration.ProjectValue</c>) is not in the configuration of the App: it is not checked here.
@@ -48,11 +48,12 @@ namespace CK.Setup;
 /// </summary>
 public sealed class PartyConfigurationCheck
 {
-    sealed record Option( string Name, Type Owner, Type Type, IReadOnlyList<Type> RequiredFeatures );
+    sealed record Option( string Name, bool OptOut, Type Owner, Type Type, IReadOnlyList<Type> Requires );
 
     readonly Dictionary<string, HashSet<Type>> _sets;
     readonly HashSet<string> _partySetNames = new( StringComparer.OrdinalIgnoreCase );
     readonly List<Option> _options;
+    readonly PartyComponentOptionDirectory _optionDirectory;
     readonly List<CheckedParty> _parties;
 
     /// <summary>
@@ -60,11 +61,11 @@ public sealed class PartyConfigurationCheck
     /// </summary>
     public sealed class CheckedParty
     {
-        internal CheckedParty( ConfigurationInstance? instance, AppIdentityResolution resolution, IReadOnlySet<Type> rootDrivers )
+        internal CheckedParty( ConfigurationInstance? instance, AppIdentityResolution resolution, IReadOnlyDictionary<Type, Func<string, ImmutableConfigurationSection?>> rootScope )
         {
             Instance = instance;
             Resolution = resolution;
-            RootDrivers = rootDrivers;
+            RootScope = rootScope;
         }
 
         /// <summary>
@@ -79,9 +80,10 @@ public sealed class PartyConfigurationCheck
 
         /// <summary>
         /// Gets the feature drivers that the root party has: its declared members and the ones that are not optional
-        /// and not turned off. They are the outer scope of the components of the root party (its clients).
+        /// and not turned off. They are the outer scope of the components of the root party (its clients). Each one finds
+        /// the declaration of one of its options by its name.
         /// </summary>
-        public IReadOnlySet<Type> RootDrivers { get; }
+        public IReadOnlyDictionary<Type, Func<string, ImmutableConfigurationSection?>> RootScope { get; }
     }
 
     PartyConfigurationCheck( PartyComponentAnalysis.Result analysis, Dictionary<string, HashSet<Type>> sets, List<Option> options )
@@ -89,6 +91,7 @@ public sealed class PartyConfigurationCheck
         Analysis = analysis;
         _sets = sets;
         _options = options;
+        _optionDirectory = CreateOptionDirectory( analysis.Components, options );
         _parties = new List<CheckedParty>();
     }
 
@@ -142,9 +145,9 @@ public sealed class PartyConfigurationCheck
         {
             using( monitor.OpenTrace( $"Checking the type sets of the party of {app}{(i != null ? $" for its {i}" : "")}." ) )
             {
-                var rootDrivers = check.Check( monitor, c );
-                if( rootDrivers == null ) success = false;
-                else check._parties.Add( new CheckedParty( i, c, rootDrivers ) );
+                var rootScope = check.Check( monitor, c );
+                if( rootScope == null ) success = false;
+                else check._parties.Add( new CheckedParty( i, c, rootScope ) );
             }
         }
         return success ? check : null;
@@ -231,13 +234,13 @@ public sealed class PartyConfigurationCheck
         return members;
     }
 
-    // Checks a party: returns the drivers of its root party, null on error.
-    IReadOnlySet<Type>? Check( IActivityMonitor monitor, AppIdentityResolution c )
+    // Checks a party: returns the drivers of its root party (with the declarations of their options), null on error.
+    IReadOnlyDictionary<Type, Func<string, ImmutableConfigurationSection?>>? Check( IActivityMonitor monitor, AppIdentityResolution c )
     {
         // The readings of the build are not tracked (the run time reports the "Defaults" that nobody reads).
         var tracker = new ConfigurationAccessTracker();
         var drivers = Analysis.Components.Where( i => typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( i.ComponentType ) ).ToList();
-        var partyDrivers = new Dictionary<string, HashSet<Type>>( StringComparer.OrdinalIgnoreCase );
+        var partyDrivers = new Dictionary<string, Dictionary<Type, Func<string, ImmutableConfigurationSection?>>>( StringComparer.OrdinalIgnoreCase );
         bool success = true;
 
         CheckParty( c.Names.PartyName, c.Local, c.Remotes );
@@ -250,7 +253,7 @@ public sealed class PartyConfigurationCheck
             var local = new PartyFeatureConfiguration( resolvedLocal.Anchor, resolvedLocal.Configuration.Features, tracker );
             var scope = ScopeOf( partyName, local, isLocal: true );
             var scopeName = $"the party '{partyName}'";
-            partyDrivers[partyName] = scope.Select( d => d.ComponentType ).ToHashSet();
+            partyDrivers[partyName] = OwnersOf( scope, local, isLocal: true );
             CheckKeys( partyName, local, isLocal: true, partyDrivers[partyName], scopeName );
             success &= PartyComponentDirectory.CheckScope( monitor, scopeName, scope, Analysis.MultipleAbstractions.Contains, _ => false );
             foreach( var r in remotes )
@@ -259,7 +262,7 @@ public sealed class PartyConfigurationCheck
                 var remote = new PartyFeatureConfiguration( r.Anchor, r.Configuration.Features, tracker );
                 var remoteScope = ScopeOf( partyName, remote, isLocal: false );
                 var remoteName = $"the remote '{r.Names.PartyName}' of the party '{partyName}'";
-                CheckKeys( partyName, remote, isLocal: false, remoteScope.Select( d => d.ComponentType ).ToHashSet(), remoteName );
+                CheckKeys( partyName, remote, isLocal: false, OwnersOf( remoteScope, remote, isLocal: false ), remoteName );
                 success &= PartyComponentDirectory.CheckScope( monitor, remoteName, remoteScope, Analysis.MultipleAbstractions.Contains, _ => false );
             }
         }
@@ -274,10 +277,17 @@ public sealed class PartyConfigurationCheck
                                        && IsActive( d, p.GetDeclaration( ConfigurationKey( d, isLocal ) ) ) ).ToList();
         }
 
+        // The drivers of a scope with the declarations of their options (the nearest ones).
+        static Dictionary<Type, Func<string, ImmutableConfigurationSection?>> OwnersOf( List<PartyComponentInfo> scope, PartyFeatureConfiguration p, bool isLocal )
+        {
+            return scope.ToDictionary( d => d.ComponentType,
+                                       d => (Func<string, ImmutableConfigurationSection?>)(name => p.GetSections( ConfigurationKey( d, isLocal ), name ).FirstOrDefault( s => s != null )) );
+        }
+
         // The keys of a party (and of the "Defaults" above it): the drivers that read a key; it is fine when one of them
         // is a member (the two sides of an asymmetric feature read "XXXRemote"). The options of its features require
         // the drivers that it has (active).
-        void CheckKeys( string setName, PartyFeatureConfiguration p, bool isLocal, IReadOnlySet<Type> active, string scopeName )
+        void CheckKeys( string setName, PartyFeatureConfiguration p, bool isLocal, IReadOnlyDictionary<Type, Func<string, ImmutableConfigurationSection?>> active, string scopeName )
         {
             foreach( var key in p.GetFeatureKeys() )
             {
@@ -302,47 +312,47 @@ public sealed class PartyConfigurationCheck
 
     /// <summary>
     /// Checks the options enabled in the section of an owner (true or a section): they must be members of the set, and
-    /// the components they require must be active ("only with it": an explicit option without them is an error; an option
-    /// enabled by default is disabled without them at run time).
+    /// what they require (components, options of the same owner or of another one) must be active ("only with it": an
+    /// explicit option without them is an error; an option enabled by default is disabled without them at run time). The
+    /// rule is the one of the run time (<see cref="PartyComponentOptionDirectory.FindMissingRequirement"/>).
     /// </summary>
     /// <param name="monitor">The monitor that receives the errors.</param>
     /// <param name="owner">The owner of the options (a feature driver, a client feature).</param>
     /// <param name="setName">The type set of the owner's scope (a party, a client).</param>
     /// <param name="find">Finds the section of an option by its name.</param>
-    /// <param name="active">The active components (the drivers of a party, the features of a client with the drivers of its party).</param>
+    /// <param name="active">
+    /// The active components (the drivers of a party, the features of a client with the drivers of its party). Each one
+    /// finds the declaration of one of its options by its name.
+    /// </param>
     /// <param name="scopeName">
-    /// The scope of the owner in the errors ("the remote 'X' of the party 'P'"). Defaults to the party or the client
-    /// <paramref name="setName"/>.
+    /// The scope of the owner in the errors ("the remote 'X' of the party 'P'", "the client 'C'").
     /// </param>
     /// <returns>True on success, false on error.</returns>
     public bool CheckOptions( IActivityMonitor monitor,
                               Type owner,
                               string setName,
                               Func<string, ImmutableConfigurationSection?> find,
-                              IReadOnlySet<Type> active,
-                              string? scopeName = null )
+                              IReadOnlyDictionary<Type, Func<string, ImmutableConfigurationSection?>> active,
+                              string scopeName )
     {
         bool success = true;
-        foreach( var o in _options.Where( o => o.Owner.IsAssignableFrom( owner ) ) )
+        foreach( var o in _optionDirectory.GetOptions( owner ) )
         {
             if( find( o.Name ) is not { } s || IsFalse( s ) ) continue;
-            if( !IsMember( setName, o.Type ) )
+            if( !IsMember( setName, o.OptionType ) )
             {
-                TypesDriveError( monitor, s.Path, $"the option '{o.Type:N}' is not a member of the type set of '{setName}'" );
+                TypesDriveError( monitor, s.Path, $"the option '{o.OptionType:N}' is not a member of the type set of '{setName}'" );
                 success = false;
                 continue;
             }
-            foreach( var r in o.RequiredFeatures )
+            var missing = _optionDirectory.FindMissingRequirement( o,
+                                                                   owner,
+                                                                   active.GetValueOrDefault,
+                                                                   t => Analysis.Components.FirstOrDefault( c => c.ComponentType == t ) );
+            if( missing != null )
             {
-                if( !active.Contains( r ) )
-                {
-                    var required = Analysis.Components.FirstOrDefault( d => d.ComponentType == r );
-                    var name = required?.FeatureName ?? r.ToCSharpName();
-                    monitor.Error( typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( r )
-                                    ? $"\"{s.Path}\": the option '{o.Name}' requires the party feature '{name}' that is not active in {scopeName ?? $"the party '{setName}'"}."
-                                    : $"\"{s.Path}\": the option '{o.Name}' requires the client feature '{name}' that is not active in {scopeName ?? $"the client '{setName}'"}." );
-                    success = false;
-                }
+                monitor.Error( $"\"{s.Path}\": the option '{o.Name}' requires {missing} that is not active in {scopeName}." );
+                success = false;
             }
         }
         return success;
@@ -399,8 +409,7 @@ public sealed class PartyConfigurationCheck
     // Returns null on error (an invalid relation of an option).
     static List<Option>? CollectOptions( IActivityMonitor monitor, BinPathTypeGroup group )
     {
-        var options = new List<Option>();
-        bool success = true;
+        var options = new List<(ICachedType Type, IConfigurablePackageAttribute Attribute, Type Owner)>();
         foreach( var cached in group.ConfiguredTypes.AllTypes )
         {
             var t = cached.Type;
@@ -408,33 +417,35 @@ public sealed class PartyConfigurationCheck
             var owner = t.GetInterfaces().FirstOrDefault( i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof( IPartyComponentOption<> ) )?.GetGenericArguments()[0];
             if( owner == null ) continue;
             // The option directory reports the invalid declarations.
-            if( cached.TryGetConfigurableType( monitor, out var configurable ) && configurable != null )
+            if( cached.TryGetConfigurableType( monitor, out var configurable ) && configurable is IConfigurablePackageAttribute a )
             {
-                // The party features it requires: its non optional [Requires] to a feature driver (the reader of the
-                // ResourceSpace: the rules of the topology).
-                var visitor = new RequiredFeatureCollector();
-                success &= ResPackageRelationReader.Read( monitor, cached, ref visitor );
-                options.Add( new Option( configurable.Name, owner, t, (IReadOnlyList<Type>?)visitor.Features ?? [] ) );
+                options.Add( (cached, a, owner) );
             }
         }
-        return success ? options : null;
+        var requirements = PartyOptionRequirements.Read( monitor, options.Select( o => o.Type ).ToList() );
+        return requirements != null
+                ? options.Select( o => new Option( o.Attribute.Name, o.Attribute.OptOut, o.Owner, o.Type.Type, requirements[o.Type.Type] ) ).ToList()
+                : null;
     }
 
-    struct RequiredFeatureCollector : IResPackageRelationVisitor
+    // The directory of the options of the App, as the run time has it: the requirements are checked by the same code. No
+    // option is created from this one.
+    static PartyComponentOptionDirectory CreateOptionDirectory( IEnumerable<PartyComponentInfo> components, List<Option> options )
     {
-        public List<Type>? Features;
-
-        public void OnPackage( IActivityMonitor monitor, ResPackageDescriptor.Ref package ) { }
-
-        public void OnRelation( IActivityMonitor monitor, ResRelationKind kind, ResPackageDescriptor.Ref target )
+        var byOwner = new Dictionary<Type, IReadOnlyList<PartyComponentOptionInfo>>();
+        foreach( var c in components )
         {
-            if( kind == ResRelationKind.Requires
-                && !target.IsOptional
-                && target.AsType is { } t
-                && typeof( ApplicationIdentityFeatureDriver ).IsAssignableFrom( t ) )
-            {
-                (Features ??= []).Add( t );
-            }
+            var siblings = options.Where( o => o.Owner.IsAssignableFrom( c.ComponentType ) ).ToList();
+            if( siblings.Count == 0 ) continue;
+            byOwner.Add( c.ComponentType,
+                         siblings.Select( o => new PartyComponentOptionInfo( o.Name,
+                                                                             o.Type,
+                                                                             o.OptOut,
+                                                                             siblings.Where( s => o.Requires.Contains( s.Type ) ).Select( s => s.Name ).ToList(),
+                                                                             ( _, _ ) => throw new NotSupportedException(),
+                                                                             model: null,
+                                                                             o.Requires.Where( r => !siblings.Any( s => s.Type == r ) ).ToList() ) ).ToList() );
         }
+        return PartyComponentOptionDirectory.Create( byOwner );
     }
 }

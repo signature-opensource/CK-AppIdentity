@@ -175,6 +175,23 @@ public sealed class WindowOptionConfiguration : IConfigurationModel
     public string Title { get; init; } = "Window";
 }
 
+/// <summary>
+/// An option of "Serve" that requires an option of another feature of its client and an option of a party feature.
+/// Used only by its own tests.
+/// </summary>
+[PartyClientFeatureOption( "Desk" ), Requires<WindowOption>, Requires<MainOption>]
+public sealed class DeskOption : IPartyComponentOption<ServeClientFeature>
+{
+}
+
+/// <summary>
+/// An option of a party feature that requires an option of another party feature. Used only by its own tests.
+/// </summary>
+[PartyFeatureOption( "Signed" ), Requires<MainOption>]
+public sealed class SignedOption : IPartyComponentOption<FakeMailFeatureDriver>
+{
+}
+
 [PartyClientFeature( "OtherBuild" )]
 public sealed class OtherBuildClientFeature : ClientFeature, IFakeBuild
 {

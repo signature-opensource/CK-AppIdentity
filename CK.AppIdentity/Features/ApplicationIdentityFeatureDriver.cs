@@ -364,7 +364,7 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
                                                          $"{c.Path}:{key}",
                                                          _s.Services,
                                                          out var created,
-                                                         o => o.FindMissingFeature( _s.Services, p ),
+                                                         o => directory!.FindMissingRequirement( o, null, t => FindOwner( _s.Services, p, t ), _s.ComponentDirectory.Find ),
                                                          lenient,
                                                          c.Tracker ) )
             {
@@ -373,6 +373,26 @@ public abstract class ApplicationIdentityFeatureDriver : IApplicationIdentityFea
             else success = false;
         }
         return success;
+    }
+
+    /// <summary>
+    /// The scope of a party for <see cref="PartyComponentOptionDirectory.FindMissingRequirement"/>: a feature driver that is
+    /// allowed on the party, as the function that finds the declaration of one of its options (the nearest one: in the
+    /// feature's section of the party, then in the "Defaults" above it).
+    /// </summary>
+    /// <param name="services">The services where the feature drivers are.</param>
+    /// <param name="party">The party.</param>
+    /// <param name="driverType">The type of the feature driver.</param>
+    /// <returns>Null when the type is not a feature driver that is allowed on the party.</returns>
+    public static System.Func<string, ImmutableConfigurationSection?>? FindOwner( System.IServiceProvider services, IParty party, System.Type driverType )
+    {
+        if( !typeof( ApplicationIdentityFeatureDriver ).IsAssignableFrom( driverType )
+            || services.GetService( driverType ) is not ApplicationIdentityFeatureDriver d
+            || !d.IsAllowedFeature( party ) )
+        {
+            return null;
+        }
+        return name => GetConfiguration( party ).GetSections( d.GetFeatureName( party ), name ).FirstOrDefault( s => s != null );
     }
 
     // The keys that declare this feature: the FeatureName, and FeatureName + "Remote" for an asymmetric feature.

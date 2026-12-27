@@ -328,7 +328,7 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<
         // comes after its owner (an option of "NgApp" that requires "Hosting").
         foreach( var (f, section) in created )
         {
-            success &= TrySetOptions( monitor, local, client, f, section );
+            success &= TrySetOptions( monitor, local, created, f, section );
         }
         if( !success ) return false;
         client.Complete();
@@ -341,7 +341,11 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<
     }
 
     // Selects the options of a created feature from its section, creates them and gives them to the feature.
-    bool TrySetOptions( IActivityMonitor monitor, ILocalParty local, PartyClient client, ClientFeature feature, ImmutableConfigurationSection section )
+    bool TrySetOptions( IActivityMonitor monitor,
+                        ILocalParty local,
+                        List<(ClientFeature Feature, ImmutableConfigurationSection Section)> features,
+                        ClientFeature feature,
+                        ImmutableConfigurationSection section )
     {
         if( _optionDirectory == null ) return true;
         if( !_optionDirectory.TryCreate( monitor,
@@ -349,12 +353,22 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<
                                          section,
                                          _services,
                                          out var options,
-                                         o => o.FindMissingFeature( _services, local, t => client.Features.FirstOrDefault( f => f.GetType() == t )?.Name ),
+                                         o => _optionDirectory.FindMissingRequirement( o, null, FindOwner, _componentDirectory.Find ),
                                          Lenient ) )
         {
             return false;
         }
         feature.Options = options;
         return true;
+
+        // The scope of an option of a client feature: the features of its client, then the ones of the party.
+        Func<string, ImmutableConfigurationSection?>? FindOwner( Type t )
+        {
+            foreach( var (f, s) in features )
+            {
+                if( f.GetType() == t ) return s.TryGetSection;
+            }
+            return ApplicationIdentityFeatureDriver.FindOwner( _services, local, t );
+        }
     }
 }

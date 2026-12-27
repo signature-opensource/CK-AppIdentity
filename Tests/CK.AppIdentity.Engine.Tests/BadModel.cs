@@ -38,3 +38,20 @@ public sealed class SectionOption : IPartyComponentOption<FakePartyFeatureDriver
 {
     public SectionOption( Microsoft.Extensions.Configuration.IConfigurationSection section ) { }
 }
+
+// A cycle between the options of two owners.
+[PartyFeatureOption( "CycleA" ), Requires<CycleBOption>]
+public sealed class CycleAOption : IPartyComponentOption<FakePartyFeatureDriver>
+{
+}
+
+[PartyFeatureOption( "CycleB" ), Requires<CycleAOption>]
+public sealed class CycleBOption : IPartyComponentOption<FakeMailFeatureDriver>
+{
+}
+
+// An option of a party feature can't require an option of a client feature: a party has any number of clients.
+[PartyFeatureOption( "OutOfScope" ), Requires<CachingOption>]
+public sealed class OutOfScopeOption : IPartyComponentOption<FakePartyFeatureDriver>
+{
+}

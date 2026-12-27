@@ -44,6 +44,8 @@ public class PartyClientOptionsTests
                                                   typeof( OtherBuildClientFeature ),
                                                   typeof( ServeClientFeature ),
                                                   typeof( WindowOption ),
+                                                  typeof( MainOption ),
+                                                  typeof( DeskOption ),
                                                   typeof( NeedsFakeClientFeature ),
                                                   typeof( BuildClientFeatureDriver ),
                                                   typeof( OtherBuildClientFeatureDriver ),
@@ -123,6 +125,30 @@ public class PartyClientOptionsTests
     }
 
     [Test]
+    public async Task an_option_can_require_the_options_of_other_features_Async()
+    {
+        static void Declare( MutableConfigurationSection c, bool window, string? main )
+        {
+            c["Local:PartyClient:App:Build:Window"] = window ? "true" : "false";
+            c["Local:PartyClient:App:Serve:Desk"] = "true";
+            if( main != null ) c["Local:FakeParty:Main"] = main;
+        }
+        var (services, party) = await StartAsync( c => Declare( c, true, "true" ) );
+        await using( services )
+        {
+            Client( party, "App" ).GetFeature<ServeClientFeature>().ShouldNotBeNull().Options.ShouldHaveSingleItem().ShouldBeOfType<DeskOption>();
+            await ((IHostedService)party).StopAsync( default );
+        }
+        var texts = await FailAsync( c => Declare( c, false, "true" ) );
+        texts.ShouldContain( t => t.Contains( "The option 'Desk' requires the option 'Window' of the client feature 'Build' that is disabled." ) );
+        // The option of the party is off, or its feature is.
+        texts = await FailAsync( c => { Declare( c, true, "false" ); } );
+        texts.ShouldContain( t => t.Contains( "The option 'Desk' requires the option 'Main' of the party feature 'FakeParty' that is disabled." ) );
+        texts = await FailAsync( c => Declare( c, true, null ) );
+        texts.ShouldContain( t => t.Contains( "The option 'Desk' requires the option 'Main' of the party feature 'FakeParty' that is disabled." ) );
+    }
+
+    [Test]
     public async Task a_feature_without_options_has_none_Async()
     {
         var (services, party) = await StartAsync( c => c["Local:PartyClient:A:Fake"] = "true" );
@@ -175,7 +201,7 @@ public class PartyClientOptionsTests
             await ((IHostedService)party).StopAsync( default );
         }
         var texts = await FailAsync( c => c["Local:PartyClient:App:Build:Window"] = "true" );
-        texts.ShouldContain( t => t.Contains( "Window" ) && t.Contains( "the client feature 'ServeClientFeature'" ), string.Join( Environment.NewLine, texts ) );
+        texts.ShouldContain( t => t.Contains( "Window" ) && t.Contains( "the client feature 'Serve'" ), string.Join( Environment.NewLine, texts ) );
     }
 
     [Test]

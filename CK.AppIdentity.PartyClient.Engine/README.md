@@ -41,6 +41,6 @@ party (each instance of a fleet App):
   the type set of the client: a key doesn't bring its type in;
 - the features that a client has (its declared members and its opt-out members that are not turned off) follow the rules
   of the run time (`PartyComponentDirectory.CheckScope`), with the drivers of its party as their outer scope; an option
-  may require a feature of the party or another feature of the client.
+  may require a feature of the party, another feature of the client, or an option of one of them.
 
 The run time applies the same rules at start (`PartyClientFeatureDriver`).

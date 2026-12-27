@@ -24,7 +24,8 @@ namespace CK.Setup;
 ///   <item>The owners are the concrete party components of the App to which an option applies (its owner type or a
 ///   type derived from it).</item>
 ///   <item>The island of an owner: its options are the allowed types, the compatible types are the options of an owner
-///   type assignable from it (a relation to another option is ignored).</item>
+///   type assignable from it. A non optional relation to a feature or to an option of another owner doesn't order an
+///   option, it is a requirement ("only with it").</item>
 /// </list>
 /// </summary>
 [ReaDI]
@@ -71,6 +72,9 @@ public sealed class PartyComponentOptionDirectoryEngineAttributeImpl : EngineAtt
             }
         }
         if( !success ) return;
+        var requirements = PartyOptionRequirements.Read( monitor, options.Select( o => o.Type ).ToList() );
+        if( requirements == null ) return;
+        var optionOwners = options.ToDictionary( o => o.Type.Type, o => o.Owner );
         var root = legacy.RootType;
         var configure = root.FindFunction( PartyComponentDirectoryEngineAttributeImpl.ConfigureServices, analyzeHeader: true );
         if( configure == null )
@@ -87,23 +91,23 @@ public sealed class PartyComponentOptionDirectoryEngineAttributeImpl : EngineAtt
         foreach( var (owner, island) in islands )
         {
             provide.Append( "    { typeof(" ).Append( owner.ToGlobalTypeName() ).Append( "), new global::CK.AppIdentity.PartyComponentOptionInfo[] {" ).NewLine();
-            foreach( var (o, requires, requiredTypes) in island )
+            var siblings = island.Select( o => o.Option.Type.Type ).ToHashSet();
+            foreach( var (o, requires, _) in island )
             {
                 var t = o.Type.Type;
+                var requiredTypes = requirements[t].Where( r => !siblings.Contains( r ) ).ToList();
                 // A requirement outside the options of the owner: a party feature (a feature driver), allowed or not on
-                // the party of the owner at run time ("only with it"); for an option of a client feature, another client
-                // feature too (a feature of the client of the owner).
+                // the party of the owner at run time ("only with it"), or an option of a party feature; for an option of a
+                // client feature, another client feature (a feature of the client of the owner) or its options too.
                 bool ownerIsClientFeature = !typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( owner );
-                var notFeature = requiredTypes.FirstOrDefault( r => r.IsAbstract
-                                                                    || !(typeof( ApplicationIdentityFeatureDriver ).IsAssignableFrom( r )
-                                                                         || (ownerIsClientFeature
-                                                                             && typeof( IPartyComponent ).IsAssignableFrom( r )
-                                                                             && !typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( r ))) );
+                var notFeature = requiredTypes.FirstOrDefault( r => optionOwners.TryGetValue( r, out var requiredOwner )
+                                                                        ? !IsFeature( requiredOwner, ownerIsClientFeature )
+                                                                        : r.IsAbstract || !IsFeature( r, ownerIsClientFeature ) );
                 if( notFeature != null )
                 {
                     monitor.Error( ownerIsClientFeature
-                                    ? $"The option '{o.Name}' ('{t.ToCSharpName()}') requires '{notFeature.ToCSharpName()}': outside the options of its owner, an option of a client feature can require a party feature (a concrete feature driver) or a client feature (a concrete one) only."
-                                    : $"The option '{o.Name}' ('{t.ToCSharpName()}') requires '{notFeature.ToCSharpName()}': outside the options of its owner, an option of a party component can require a party feature (a concrete feature driver) only." );
+                                    ? $"The option '{o.Name}' ('{t.ToCSharpName()}') requires '{notFeature.ToCSharpName()}': outside the options of its owner, an option of a client feature can require a party feature (a concrete feature driver), a client feature (a concrete one) or an option of them only."
+                                    : $"The option '{o.Name}' ('{t.ToCSharpName()}') requires '{notFeature.ToCSharpName()}': outside the options of its owner, an option of a party component can require a party feature (a concrete feature driver) or an option of a party feature only." );
                     return;
                 }
                 // An option is a resource group, not a StObj type: its assembly may host no StObj type at all (an
@@ -140,7 +144,11 @@ public sealed class PartyComponentOptionDirectoryEngineAttributeImpl : EngineAtt
                 if( requiredTypes.Count > 0 )
                 {
                     provide.Append( ", new global::System.Type[] {" );
-                    foreach( var r in requiredTypes ) provide.Append( "typeof(" ).Append( r.ToGlobalTypeName() ).Append( ")," );
+                    foreach( var r in requiredTypes )
+                    {
+                        app.Code.EnsureAssemblyReference( r );
+                        provide.Append( "typeof(" ).Append( r.ToGlobalTypeName() ).Append( ")," );
+                    }
                     provide.Append( "}" );
                 }
                 provide.Append( " )," ).NewLine();
@@ -152,5 +160,11 @@ public sealed class PartyComponentOptionDirectoryEngineAttributeImpl : EngineAtt
                .Append( "EndpointHelper.ProvideInstance( in register, typeof( " ).Append( directory ).Append( " ), " )
                .Append( directory ).Append( ".Create( options ) );" ).NewLine();
         configure.CreatePart( top: true ).Append( "ProvidePartyComponentOptionDirectory( in register );" ).NewLine();
+
+        // The scope of an option: the features of its party and, for an option of a client feature, the ones of its client.
+        static bool IsFeature( Type t, bool allowClientFeature )
+            => typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( t )
+                ? typeof( ApplicationIdentityFeatureDriver ).IsAssignableFrom( t )
+                : allowClientFeature && typeof( IPartyComponent ).IsAssignableFrom( t );
     }
 }

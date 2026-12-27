@@ -74,6 +74,93 @@ public sealed class PartyComponentOptionDirectory : ISingletonAutoService
     public bool IsOptionName( Type ownerType, string key ) => GetOptions( ownerType ).Any( o => StringComparer.OrdinalIgnoreCase.Equals( o.Name, key ) );
 
     /// <summary>
+    /// Describes the first requirement of an option (see <see cref="PartyComponentOptionInfo.RequiredTypes"/>) that is not met in the scope of its owner. This is a pure function of the declarations (nothing is logged, the
+    /// options don't have to be created): the build and the run time check the options with it.
+    /// <para>
+    /// A required feature must be active in the scope. A required option must be enabled on an active owner: turned on by
+    /// its declaration, or enabled by default, and its own requirements must be met (the options of an owner that are
+    /// disabled "with" another one are not enabled).
+    /// </para>
+    /// </summary>
+    /// <param name="option">The option.</param>
+    /// <param name="ownerType">
+    /// The type of its owner, to check its requirements between the options of its owner too (<see cref="PartyComponentOptionInfo.Requires"/>).
+    /// Null when the <see cref="ConfigurationOptionSelector"/> checks them.
+    /// </param>
+    /// <param name="findOwner">
+    /// The scope: finds an active feature by its component type (null when the scope doesn't have it) as the function that
+    /// finds the declaration of one of its options by its name (null when it is not declared).
+    /// </param>
+    /// <param name="findComponent">Finds the description of a component (to name it).</param>
+    /// <returns>Null when every requirement is met, its description otherwise ("the party feature 'MailSender'", "the option 'InProcess' of the party feature 'HttpEndpoint'").</returns>
+    public string? FindMissingRequirement( PartyComponentOptionInfo option,
+                                           Type? ownerType,
+                                           Func<Type, Func<string, ImmutableConfigurationSection?>?> findOwner,
+                                           Func<Type, PartyComponentInfo?> findComponent )
+    {
+        Throw.CheckNotNullArgument( option );
+        Throw.CheckNotNullArgument( findOwner );
+        Throw.CheckNotNullArgument( findComponent );
+        if( ownerType != null && option.Requires.Count > 0 && findOwner( ownerType ) is { } findSibling )
+        {
+            var siblings = GetOptions( ownerType );
+            foreach( var r in option.Requires )
+            {
+                if( !IsSiblingEnabled( r, siblings, findSibling, findOwner ) ) return $"the option '{r}'";
+            }
+        }
+        foreach( var t in option.RequiredTypes )
+        {
+            if( IsMet( t, findOwner ) ) continue;
+            foreach( var (owner, options) in _options )
+            {
+                if( options.FirstOrDefault( o => o.OptionType == t ) is { } o ) return $"the option '{o.Name}' of {Describe( owner )}";
+            }
+            return Describe( t );
+        }
+        return null;
+
+        string Describe( Type component )
+        {
+            var name = findComponent( component )?.FeatureName ?? component.ToCSharpName();
+            return typeof( IApplicationIdentityFeatureDriver ).IsAssignableFrom( component ) ? $"the party feature '{name}'" : $"the client feature '{name}'";
+        }
+    }
+
+    // The engine refuses the cycles between options: this ends.
+    bool IsMet( Type required, Func<Type, Func<string, ImmutableConfigurationSection?>?> findOwner )
+    {
+        if( findOwner( required ) != null ) return true;
+        foreach( var (owner, options) in _options )
+        {
+            if( options.FirstOrDefault( o => o.OptionType == required ) is { } o
+                && findOwner( owner ) is { } findOption
+                && IsEnabled( o, options, findOption, findOwner ) )
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool IsEnabled( PartyComponentOptionInfo option,
+                    IReadOnlyList<PartyComponentOptionInfo> siblings,
+                    Func<string, ImmutableConfigurationSection?> findOption,
+                    Func<Type, Func<string, ImmutableConfigurationSection?>?> findOwner )
+    {
+        var s = findOption( option.Name );
+        if( s == null ? !option.IsEnabledByDefault : string.Equals( s.Value, "false", StringComparison.OrdinalIgnoreCase ) ) return false;
+        return option.Requires.All( r => IsSiblingEnabled( r, siblings, findOption, findOwner ) )
+               && option.RequiredTypes.All( t => IsMet( t, findOwner ) );
+    }
+
+    bool IsSiblingEnabled( string name,
+                           IReadOnlyList<PartyComponentOptionInfo> siblings,
+                           Func<string, ImmutableConfigurationSection?> findOption,
+                           Func<Type, Func<string, ImmutableConfigurationSection?>?> findOwner )
+        => siblings.FirstOrDefault( o => o.Name == name ) is { } sibling && IsEnabled( sibling, siblings, findOption, findOwner );
+
+    /// <summary>
     /// Selects the options of an owner from its configuration section (see <see cref="ConfigurationOptionSelector"/>).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
@@ -81,7 +168,7 @@ public sealed class PartyComponentOptionDirectory : ISingletonAutoService
     /// <param name="ownerSection">The configuration section of the owner. Null when the owner has none.</param>
     /// <param name="selected">The selected options, in their order.</param>
     /// <returns>True on success, false on error (errors are logged).</returns>
-    /// <param name="findMissingRequirement">Optional: see <see cref="PartyComponentOptionInfo.FindMissingFeature"/>.</param>
+    /// <param name="findMissingRequirement">Optional: see <see cref="FindMissingRequirement"/>.</param>
     public bool TrySelect( IActivityMonitor monitor,
                            Type ownerType,
                            ImmutableConfigurationSection? ownerSection,
@@ -102,7 +189,7 @@ public sealed class PartyComponentOptionDirectory : ISingletonAutoService
     /// <param name="services">The owner's services.</param>
     /// <param name="created">The created options, in their order.</param>
     /// <returns>True on success, false on error (errors are logged).</returns>
-    /// <param name="findMissingRequirement">Optional: see <see cref="PartyComponentOptionInfo.FindMissingFeature"/>.</param>
+    /// <param name="findMissingRequirement">Optional: see <see cref="FindMissingRequirement"/>.</param>
     /// <param name="lenient">True to read the models of the options leniently (see the static TryCreate).</param>
     public bool TryCreate( IActivityMonitor monitor,
                            Type ownerType,
@@ -128,7 +215,7 @@ public sealed class PartyComponentOptionDirectory : ISingletonAutoService
     /// <param name="ownerPath">The configuration path of the owner (for the errors).</param>
     /// <param name="services">The owner's services.</param>
     /// <param name="created">The created options, in their order.</param>
-    /// <param name="findMissingRequirement">Optional: see <see cref="PartyComponentOptionInfo.FindMissingFeature"/>.</param>
+    /// <param name="findMissingRequirement">Optional: see <see cref="FindMissingRequirement"/>.</param>
     /// <param name="lenient">
     /// True to read the models of the options leniently (an unknown key or an unreadable value is a warning: see
     /// <see cref="ConfigurationModelReader.TryRead(ConfigurationModelDescription, IReadOnlyList{ImmutableConfigurationSection?}, string, UserMessageCollector, IEnumerable{string}?, bool)"/>):

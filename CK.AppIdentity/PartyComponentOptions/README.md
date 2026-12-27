@@ -76,7 +76,14 @@ their optional forms (`[OptionalRequires<T>]`, `[OptionalRequiredBy<T>]`).
 - A non optional relation also means "only with it": the requiring option can't be enabled without the required one.
   `[Requires<T>]` on X: X requires T. `[RequiredBy<T>]` on X: T requires X (X can be enabled alone). An optional
   relation is an order only.
-- A relation to a class that is not an option of the same owner is ignored.
+- An option can also require what is outside the options of its owner: "only with it", without any order.
+  - An option of a party feature can require another party feature (`[Requires<MailSenderFeatureDriver>]`) or an option of
+    a party feature: this option must be enabled, and its feature allowed, in the same party.
+  - An option of a client feature can require a client feature or an option of one (in the same client), a party feature
+    or an option of one (in its party).
+  - Any other required type is an error, and so is a cycle.
+- A requirement is a check: it never enables what is required.
+- An optional relation to a class that is not an option of the same owner is ignored.
 
 The engine (CK.AppIdentity.Engine) computes this order and these requirements for each owner type of the application:
 see [CK.AppIdentity.Engine](../../CK.AppIdentity.Engine/README.md).
@@ -87,11 +94,13 @@ see [CK.AppIdentity.Engine](../../CK.AppIdentity.Engine/README.md).
 
 - `OwnerTypes`: the owner types that have options.
 - `GetOptions( ownerType )`: the options of an owner type ([`PartyComponentOptionInfo`](PartyComponentOptionInfo.cs):
-  `Name`, `OptionType`, `OptOut`, `Requires`), in their order. `PartyComponentOptionInfo.Create( services,
+  `Name`, `OptionType`, `OptOut`, `Requires`, and `RequiredTypes` for what is required outside its owner), in their order. `PartyComponentOptionInfo.Create( services,
   configuration )` creates an option, without reflection.
 - `IsOptionName( ownerType, key )`: whether a key of the owner's section is the name of one of its options.
 - `TrySelect( monitor, ownerType, ownerSection, out selected )`: the options that the owner's configuration enables, in
   their order, each with its configuration section (a `SelectedConfigurationOption<PartyComponentOptionInfo>`).
+- `FindMissingRequirement( option, ownerType, findOwner, findComponent )`: the first requirement of an option that is not
+  met. The build and the run time use it: the same rule, the same text.
 - `TryCreate( monitor, ownerType, ownerSection, services, out created )`: selects the options and creates them. An
   option that throws is an error, logged with its configuration path and the exception message ("Unable to create the option '...': ...").
 
