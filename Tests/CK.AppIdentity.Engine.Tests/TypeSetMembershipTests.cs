@@ -221,6 +221,8 @@ namespace CK.AppIdentity.Engine.Tests
                                                   typeof( BuildClientFeatureDriver ),
                                                   typeof( OtherBuildClientFeature ),
                                                   typeof( OtherBuildClientFeatureDriver ),
+                                                  typeof( NeedsBuildClientFeature ),
+                                                  typeof( NeedsBuildClientFeatureDriver ),
                                                   typeof( NeedsFakeClientFeature ),
                                                   typeof( NeedsFakeClientFeatureDriver ) );
             configuration.FirstBinPath.AddTypeSet( new TypeSetConfiguration( "A" ) );
@@ -238,6 +240,13 @@ namespace CK.AppIdentity.Engine.Tests
             var (r, texts) = await RunScopesAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "Build": true, "OtherBuild": true } } } } } }""" );
             r.ShouldNotBeNull().Status.ShouldBe( RunStatus.Failed );
             texts.ShouldContain( t => t.StartsWith( "the client 'A' has more than one 'IFakeBuild'" ) );
+
+            // NeedsBuild requires a client feature: the client has it (Serve finds its IFakeBuild), unless it is turned off.
+            (r, texts) = await RunScopesAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "NeedsBuild": true, "Serve": true } } } } } }""" );
+            r!.Status.ShouldNotBe( RunStatus.Failed );
+            (r, texts) = await RunScopesAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "NeedsBuild": true, "Build": false } } } } } }""" );
+            r!.Status.ShouldBe( RunStatus.Failed );
+            texts.ShouldContain( t => t.StartsWith( "'NeedsBuildClientFeature' of the client 'A' requires 'BuildClientFeature' that" ) );
 
             // NeedsFake requires the FakeParty feature of its party: the party must declare it.
             (r, texts) = await RunScopesAsync( """{ "App": { "AppIdentity": { "FullName": "Test/$Host", "Local": { "PartyClient": { "A": { "NeedsFake": true } } } } } }""" );

@@ -19,6 +19,8 @@ namespace CK.AppIdentity;
 /// </para>
 /// <list type="bullet">
 ///   <item>A key of a client that is no feature of the application is an error; a client without feature is an error.</item>
+///   <item>A client has the features that it declares and the client features that they require (see
+///   <see cref="ClientConfiguration.GetEnabledFeatures"/>).</item>
 ///   <item>The requirements of the features are checked (see <see cref="PartyComponentDirectory.CheckScope"/>): a
 ///   required feature of the party must be allowed by the party, a required abstraction implemented by a feature of the
 ///   client, a unique abstraction implemented once.</item>
@@ -89,13 +91,15 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<
         bool success = true;
         foreach( var (clientName, client) in clients.Clients )
         {
+            var enabled = GetEnabledFeatures( client );
             foreach( var (name, driver) in _drivers )
             {
                 var option = _optionDirectory.GetOptions( driver.FeatureType ).FirstOrDefault( o => o.OptionType == optionType );
                 if( option == null ) continue;
+                if( !enabled.ContainsKey( name ) ) continue;
+                // No section when another feature requires it.
                 var feature = client.Features.TryGetSlot( name );
-                if( feature == null || IsFalse( feature ) ) continue;
-                var section = feature.TryGetSection( option.Name );
+                var section = feature?.TryGetSection( option.Name );
                 if( section == null ? !option.IsEnabledByDefault : IsFalse( section ) ) continue;
                 object? model = null;
                 if( option.Model != null )
@@ -103,7 +107,7 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<
                     var collector = new UserMessageCollector( new CurrentCultureInfo( new TranslationService(), NormalizedCultureInfo.CodeDefault ) );
                     model = ConfigurationModelReader.TryRead( option.Model,
                                                               [section != null && (section.Value == null || section.GetChildren().Any()) ? section : null],
-                                                              $"{feature.Path}:{option.Name}",
+                                                              $"{client.Features.Owner!.Path}:{name}:{option.Name}",
                                                               collector );
                     collector.DumpLogs( monitor );
                     if( model == null )
@@ -119,6 +123,11 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<
 
         static bool IsFalse( ImmutableConfigurationSection s ) => string.Equals( s.Value, "false", StringComparison.OrdinalIgnoreCase );
     }
+
+    IReadOnlyDictionary<string, string?> GetEnabledFeatures( ClientConfiguration client )
+        => client.GetEnabledFeatures( name => _drivers.TryGetValue( name, out var d ) && _componentDirectory.Find( d.FeatureType ) is { } info
+                                                ? info.Requires.Select( r => _drivers.FirstOrDefault( kv => kv.Value.FeatureType == r ).Key ).Where( n => n != null )
+                                                : [] );
 
     // Not strict ("#Dev" by default): an unknown key or an unreadable value is a warning (the key keeps its default).
     bool Lenient => !_s.StrictConfigurationMode;
@@ -232,6 +241,18 @@ public sealed class PartyClientFeatureDriver : ApplicationIdentityFeatureDriver<
             }
         }
         if( !success ) return false;
+        // The features that the declared ones require: they have no section, their models have their defaults.
+        foreach( var (name, requiredBy) in GetEnabledFeatures( client.Configuration ) )
+        {
+            if( requiredBy == null ) continue;
+            var driver = _drivers[name];
+            if( !_componentDirectory.IsMember( client.Name, driver.FeatureType ) )
+            {
+                monitor.Error( $"The client feature \"{name}\" that \"{requiredBy}\" requires is not a member of the type set of the {client}: it is excluded." );
+                return false;
+            }
+            declared.Add( (driver, new ImmutableConfigurationSection( new MutableConfigurationSection( client.Configuration.Features.Owner!.Path, name ) )) );
+        }
         if( declared.Count == 0 )
         {
             monitor.Error( $"The {client} has no feature." );

@@ -1,4 +1,5 @@
 using CK.Core;
+using System;
 using System.Collections.Generic;
 
 namespace CK.AppIdentity;
@@ -47,8 +48,44 @@ public sealed class ClientConfiguration : IConfigurationModel
     public IReadOnlyList<string>? ExcludedTypes { get; init; }
 
     /// <summary>
-    /// Gets the client features of the client: a feature is declared by <c>true</c> or by its section.
+    /// Gets the client features that are written: a feature is declared by <c>true</c> or by its section. The client has also
+    /// the features that they require (see <see cref="GetEnabledFeatures(Func{string, IEnumerable{string}})"/>).
     /// </summary>
     [ConfigurationSectionKinds( "Client" )]
     public ConfigurationSlots Features { get; init; } = ConfigurationSlots.Empty;
+
+    /// <summary>
+    /// Gets the features that the client has: the written ones that are not <c>false</c> and, transitively, the client
+    /// features that they require: "NgApp" is enough to have "TypeScript". A required feature that is written <c>false</c>
+    /// is not enabled: the check of the requirements reports it.
+    /// <para>
+    /// This is the only definition of the features of a client: the build and the run time use it.
+    /// </para>
+    /// </summary>
+    /// <param name="getRequired">
+    /// Gives the names of the client features that a feature requires (its <c>[Requires&lt;T&gt;]</c> to a client feature:
+    /// never a party feature nor an abstraction). Empty for an unknown name.
+    /// </param>
+    /// <returns>
+    /// The names of the features. The value is null for a written one, the name of the feature that requires it otherwise.
+    /// </returns>
+    public IReadOnlyDictionary<string, string?> GetEnabledFeatures( Func<string, IEnumerable<string>> getRequired )
+    {
+        Throw.CheckNotNullArgument( getRequired );
+        var result = new Dictionary<string, string?>( StringComparer.OrdinalIgnoreCase );
+        var queue = new Queue<string>();
+        foreach( var s in Features.Values )
+        {
+            if( !string.Equals( s.Value, "false", StringComparison.OrdinalIgnoreCase ) && result.TryAdd( s.Key, null ) ) queue.Enqueue( s.Key );
+        }
+        while( queue.TryDequeue( out var name ) )
+        {
+            foreach( var r in getRequired( name ) )
+            {
+                // A written one is already here, or it is false.
+                if( Features.TryGetSlot( r ) == null && result.TryAdd( r, name ) ) queue.Enqueue( r );
+            }
+        }
+        return result;
+    }
 }

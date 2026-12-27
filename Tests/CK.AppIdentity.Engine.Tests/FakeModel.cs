@@ -197,6 +197,22 @@ public sealed class NeedsFakeClientFeature : ClientFeature
     public NeedsFakeClientFeature( PartyClient client ) : base( client ) { }
 }
 
+/// <summary>
+/// Requires a client feature: a client that declares "NeedsBuild" has "Build".
+/// </summary>
+[Requires<BuildClientFeature>]
+[PartyClientFeature( "NeedsBuild" )]
+public sealed class NeedsBuildClientFeature : ClientFeature
+{
+    public NeedsBuildClientFeature( PartyClient client ) : base( client ) { }
+}
+
+public sealed class NeedsBuildClientFeatureDriver : ClientFeatureDriver<NeedsBuildClientFeature>
+{
+    protected override NeedsBuildClientFeature? Create( IActivityMonitor monitor, PartyClient client )
+        => client.GetFeature<BuildClientFeature>() != null ? new( client ) : null;
+}
+
 public sealed class BuildClientFeatureDriver : ClientFeatureDriver<BuildClientFeature, BuildConfiguration>
 {
     protected override BuildClientFeature? Create( IActivityMonitor monitor, PartyClient client, BuildConfiguration model ) => new( client, model );

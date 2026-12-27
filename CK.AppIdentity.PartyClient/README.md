@@ -17,7 +17,8 @@ A client is to its features what a party is to its features: [`PartyClient`](Par
   `[PartyClientFeature( "NgApp" )]` ([`PartyClientFeatureAttribute`](PartyClientFeatureAttribute.cs),
   not inherited: each concrete client feature declares its own). The engine reads it into the `PartyComponentDirectory`
   (`ClientFeature.Name`); the names are unique among the client features. A client feature is always opt-in: a client
-  has it when it declares it (`true` or its section); a redundant `false` is a warning.
+  has it when it declares it (`true` or its section) or when one of
+  its features requires it; a redundant `false` is a warning.
 - **A party declares its clients**, in its "Local:PartyClient" section: only the configuration says which party has which
   client. The feature's model, [`PartyClientConfiguration`](PartyClientConfiguration.cs) (its engine reads it at build
   time, see [CK.AppIdentity.PartyClient.Engine](../CK.AppIdentity.PartyClient.Engine/README.md)), is the dictionary of the clients (its entries, see
@@ -29,7 +30,7 @@ A client is to its features what a party is to its features: [`PartyClient`](Par
   "PartyClient": {
     "App": {
       "Types": [ "..." ], "ExcludedTypes": [ "..." ],   // Its type set: compile time keys (not in "appsettings.json").
-      "TypeScript": true,                               // A feature declared by true: the defaults of its model.
+      // "TypeScript" is not written: "NgApp" requires it, the client has it (its section is written for its settings).
       "NgApp": { "RequestPath": "/", "DevServerPort": 4200 },  // Compile values: burnt (not in "appsettings.json").
       "Hosting": true                                   // A feature without configuration: true (an empty object is nothing).
     }
@@ -51,7 +52,7 @@ that is not a space kind is an error too.
 
 ## The set of a client
 
-The declared features of a client (a key `true` or a section, not `false`) and the options that they enable are the roots
+The features of a client (a key `true` or a section, not `false`, and what they require) and the options that they enable are the roots
 of its type set: a client never names a feature type in its `"Types"` (a warning: its key declares it). They don't
 restrict the set: without `"Types"`, a client has every package of its App. Its `"Types"` restrict it: the types of
 the spaces of its features and `"*, Assembly"` (the types of the assembly in these spaces): packages. Anything else is
@@ -65,6 +66,10 @@ A client feature declares its requirements with `[Requires<T>]` (a party compone
 `IPartyComponent`):
 
 - **a feature of its party:** `[Requires<HttpEndpointFeatureDriver>]`: the party must allow it;
+- **another feature of the client:** `[Requires<TypeScriptClientFeature>]`: the client has it, without writing it (its model
+  has its defaults). Turning it off (`"TypeScript": false`) or excluding it is an error.
+  `ClientConfiguration.GetEnabledFeatures` is the only definition of the features of a client: the build and the run time
+  use it;
 - **an abstraction implemented by another feature of the client:** `[Requires<IWebAppBuild>]`. An abstraction is an
   interface that extends `IPartyComponentAbstraction` and declares its cardinality: `[IsSingle]` (a client has at most
   one implementation of it) or `[IsMultiple]`. A requirement on an abstraction means "present": on a single

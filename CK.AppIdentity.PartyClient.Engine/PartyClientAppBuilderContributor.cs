@@ -15,8 +15,9 @@ namespace CK.Setup;
 /// <list type="bullet">
 ///   <item>Each client has its type set (<see cref="TypeSetConfiguration"/> of the App's BinPath), named after the client
 ///   ("MiniApp"): the "Types" and "ExcludedTypes" of its section, compile time keys. The exclusions of its party apply.
-///   Its declared features and their enabled options are roots of its set (<see cref="TypeSetConfiguration.DeclaredKeys"/>):
-///   a client never names them in its "Types".</item>
+///   Its features (the declared ones and the client features that they require, see
+///   <see cref="DeclaredClient.EnabledFeatures"/>) and their enabled options are roots of its set
+///   (<see cref="TypeSetConfiguration.DeclaredKeys"/>): a client never names them in its "Types".</item>
 ///   <item>The other keys of a client are its features ("NgApp", "Hosting"...). Its build feature ("NgApp") is handled by
 ///   the contributor of its package (<see cref="DeclaredClient.SetHandled(string)"/>): a client that no contributor builds
 ///   is an error.</item>
@@ -58,12 +59,45 @@ public sealed class PartyClientAppBuilderContributor : IAppBuilderContributor
             Configuration = model.Features.Owner!;
             TypeSet = typeSet;
             _compileModels = new Dictionary<string, object>( StringComparer.OrdinalIgnoreCase );
+            // The features are found by their name among the configurable types of the App.
+            var types = party.App.ConfigurableTypes;
+            EnabledFeatures = model.GetEnabledFeatures( feature => types.Where( t => string.Equals( FeatureNameOf( t ), feature, StringComparison.OrdinalIgnoreCase ) )
+                                                                        .SelectMany( RequiredFeatures ) );
         }
+
+        // The name of a client feature type, null for any other type.
+        static string? FeatureNameOf( Type t ) => t.IsClass && !t.IsAbstract && typeof( IPartyClientFeature ).IsAssignableFrom( t )
+                                                    ? t.GetCustomAttributes( inherit: false ).OfType<PartyClientFeatureAttribute>().FirstOrDefault()?.Name
+                                                    : null;
+
+        // The client features of the [Requires<...>] of a client feature.
+        internal static IEnumerable<string> RequiredFeatures( Type feature )
+            => feature.GetCustomAttributes( inherit: false )
+                      .Select( a => a.GetType() )
+                      .Where( a => a.IsGenericType && a.Namespace == "CK.Core" && a.Name.StartsWith( "RequiresAttribute`", StringComparison.Ordinal ) )
+                      .SelectMany( a => a.GetGenericArguments() )
+                      .Select( FeatureNameOf )
+                      .Where( n => n != null )!;
+
+        /// <summary>
+        /// Gets the features that this client has (case insensitive): the written ones that are not false (the value is
+        /// null) and the client features that they require (the value is the name of the feature that requires it). See
+        /// <see cref="ClientConfiguration.GetEnabledFeatures"/>.
+        /// </summary>
+        public IReadOnlyDictionary<string, string?> EnabledFeatures { get; }
+
+        /// <summary>
+        /// Gets whether this client has a feature: it is written (and not false), or a feature of this client requires it.
+        /// </summary>
+        /// <param name="featureName">The feature name ("TypeScript").</param>
+        /// <returns>True when this client has the feature.</returns>
+        public bool HasFeature( string featureName ) => EnabledFeatures.ContainsKey( featureName );
 
         /// <summary>
         /// Gets the Compile view of the model of a feature of this client (read from its section: its
         /// <see cref="ConfigurationLevel.Compile"/> values, the others at their defaults): null when the client doesn't
-        /// have the feature, or when its model has no Compile value.
+        /// write the feature (another feature may require it: its model has its defaults), or when its model has no
+        /// Compile value.
         /// </summary>
         /// <typeparam name="TModel">The model type (or one of its base types).</typeparam>
         /// <param name="featureName">The feature name ("TypeScript").</param>
@@ -71,7 +105,7 @@ public sealed class PartyClientAppBuilderContributor : IAppBuilderContributor
         public TModel? GetCompileView<TModel>( string featureName ) where TModel : class => _compileModels.GetValueOrDefault( featureName ) as TModel;
 
         /// <summary>
-        /// Gets whether a feature of this client enables an option: the feature is declared (true or its section) and the
+        /// Gets whether a feature of this client enables an option: the client has the feature and the
         /// option is declared in its section (true or its section), or is there by default (an opt-out option) unless it
         /// is turned off (false). The run time selects the options
         /// (their requirements are checked then): this is what the configuration says.
@@ -84,8 +118,8 @@ public sealed class PartyClientAppBuilderContributor : IAppBuilderContributor
             Throw.CheckNotNullArgument( optionType );
             var attr = optionType.GetCustomAttributes( inherit: false ).OfType<IPartyComponentOptionAttribute>().FirstOrDefault();
             Throw.CheckArgument( "The type must be a party component option.", attr != null );
-            if( Model.Features.TryGetSlot( featureName ) is not { } feature || IsFalse( feature ) ) return false;
-            var option = feature.TryGetSection( attr.Name );
+            if( !HasFeature( featureName ) ) return false;
+            var option = Model.Features.TryGetSlot( featureName )?.TryGetSection( attr.Name );
             if( option == null ) return attr.OptOut;
             return !IsFalse( option );
 
@@ -221,12 +255,35 @@ public sealed class PartyClientAppBuilderContributor : IAppBuilderContributor
                     // Its declared features and their options are the configurable roots of its set (they don't restrict it).
                     set.ReadDeclaredKeys( c, "Client" );
                     var client = new DeclaredClient( party, name, model, set );
+                    foreach( var (feature, requiredBy) in client.EnabledFeatures )
+                    {
+                        if( requiredBy != null ) set.DeclaredKeys[feature] = true;
+                    }
+                    success &= CheckTurnedOff( monitor, client );
                     success &= AppIdentityAppBuilderContributor.ReadCompileViews( monitor, a, c, typeof( IPartyClientFeature ), client._compileModels );
                     _clients.Add( client );
                     AddArchitecture( client );
                 }
                 // A client is the anchor of the restrictions of the client features and their options.
                 a.DeclareSectionKinds( AppIdentityAppBuilderContributor.RelativePath( a, c ), ["Client"] );
+            }
+        }
+        return success;
+    }
+
+    // A feature written false that a feature of the client requires: the engine and the run time check all the requirements,
+    // this one is reported before the contributors look for the build feature of the client.
+    static bool CheckTurnedOff( IActivityMonitor monitor, DeclaredClient client )
+    {
+        bool success = true;
+        foreach( var t in client.App.ConfigurableTypes )
+        {
+            var name = t.GetCustomAttributes( inherit: false ).OfType<PartyClientFeatureAttribute>().FirstOrDefault()?.Name;
+            if( name == null || !client.HasFeature( name ) ) continue;
+            foreach( var r in DeclaredClient.RequiredFeatures( t ).Where( r => !client.HasFeature( r ) ) )
+            {
+                monitor.Error( $"The {client} has \"{name}\" that requires \"{r}\": remove \"{r}\": false." );
+                success = false;
             }
         }
         return success;
@@ -243,6 +300,10 @@ public sealed class PartyClientAppBuilderContributor : IAppBuilderContributor
             b.Append( "- " ).Append( key ).Append( ": " ).Append( items.Count == 0 ? "*(none)*" : string.Join( ", ", items.Select( i => $"`{i}`" ) ) ).Append( '\n' );
         }
         AppIdentityAppBuilderContributor.AppendComponents( b, client.App, client.Configuration, typeof( IPartyClientFeature ), "Client feature", client._compileModels );
+        foreach( var (feature, requiredBy) in client.EnabledFeatures )
+        {
+            if( requiredBy != null ) b.Append( "\n### Client feature `" ).Append( feature ).Append( "`\n\nRequired by `" ).Append( requiredBy ).Append( "`.\n" );
+        }
         client.App.AddArchitecture( $"The client '{client.Name}' of '{client.Party.Resolution.Names.PartyName}'", b.ToString() );
     }
 

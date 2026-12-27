@@ -82,6 +82,23 @@ public class PartyClientFeatureTests
         protected override ToolClientFeature? Create( IActivityMonitor monitor, PartyClient client ) => new( client );
     }
 
+    /// <summary>
+    /// Requires the "Tool" feature of its client.
+    /// </summary>
+    [Requires<ToolClientFeature>]
+    [PartyClientFeature( "NeedsTool" )]
+    public sealed class NeedsToolClientFeature : ClientFeature
+    {
+        public NeedsToolClientFeature( PartyClient client ) : base( client ) { }
+    }
+
+    public sealed class NeedsToolClientFeatureDriver : ClientFeatureDriver<NeedsToolClientFeature>
+    {
+        // The required feature is created before.
+        protected override NeedsToolClientFeature? Create( IActivityMonitor monitor, PartyClient client )
+            => client.GetFeature<ToolClientFeature>() != null ? new( client ) : null;
+    }
+
     static IHost BuildHost( Action<MutableConfigurationSection> configure, params Type[] drivers ) => BuildHost( configure, null, drivers );
 
     static IHost BuildHost( Action<MutableConfigurationSection> configure, Dictionary<string, IEnumerable<Type>>? typeSets, params Type[] drivers )
@@ -102,7 +119,8 @@ public class PartyClientFeatureTests
         builder.Services.AddSingleton( AppIdentityTestHelper.CreateComponentDirectory( [typeof( ServingFeatureDriver ),
                                                                                        typeof( PartyClientFeatureDriver ),
                                                                                        typeof( ServedClientFeature ),
-                                                                                       typeof( ToolClientFeature )],
+                                                                                       typeof( ToolClientFeature ),
+                                                                                       typeof( NeedsToolClientFeature )],
                                                                                       typeSets ) );
         foreach( var d in drivers )
         {
@@ -119,6 +137,30 @@ public class PartyClientFeatureTests
     static string[] FeatureNames( IHost host ) => host.Services.GetRequiredService<ApplicationIdentityService>()
                                                       .GetRequiredFeature<PartyClientFeature>().Clients.Single()
                                                       .Features.Select( f => f.Name ).Order().ToArray();
+
+    [Test]
+    [CancelAfter( 10000 )]
+    public async Task a_client_has_the_client_features_that_its_features_require_Async( CancellationToken cancel )
+    {
+        Type[] drivers = [.. _drivers, typeof( NeedsToolClientFeatureDriver )];
+        using( var host = BuildHost( c => c["Local:PartyClient:App:NeedsTool"] = "true", drivers ) )
+        {
+            await host.StartAsync( cancel );
+            FeatureNames( host ).ShouldBe( ["NeedsTool", "Tool"] );
+            await host.StopAsync( cancel );
+        }
+        // A required feature that is turned off is an error.
+        using( var logs = new AllMonitorsTexts() )
+        using( var host = BuildHost( c =>
+        {
+            c["Local:PartyClient:App:NeedsTool"] = "true";
+            c["Local:PartyClient:App:Tool"] = "false";
+        }, drivers ) )
+        {
+            await Should.ThrowAsync<CKException>( () => host.StartAsync( cancel ) );
+            (await logs.WaitForAsync( t => t.Contains( "requires 'ToolClientFeature' that" ) )).ShouldBeTrue();
+        }
+    }
 
     [Test]
     [CancelAfter( 10000 )]

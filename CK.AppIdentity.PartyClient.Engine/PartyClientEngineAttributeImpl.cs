@@ -19,8 +19,8 @@ namespace CK.Setup;
 ///   member (an excluded one is an error); an option enabled in a feature's section must be a member too.
 ///   </item>
 ///   <item>
-///   The scopes: the features that a client has (its declared members and the ones that are not optional and not turned
-///   off), with the drivers of its party as their outer scope, follow the rules of
+///   The scopes: the features that a client has (<see cref="GetEnabledFeatures"/>: its declared members and the client
+///   features that they require), with the drivers of its party as their outer scope, follow the rules of
 ///   <see cref="PartyComponentDirectory.CheckScope(IActivityMonitor, string, System.Collections.Generic.IReadOnlyCollection{PartyComponentInfo}, Func{Type, bool}, Func{Type, bool})"/>.
 ///   </item>
 ///   <item>
@@ -40,6 +40,22 @@ namespace CK.Setup;
 [ReaDI]
 public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICachedType, PartyClientEngineAttribute>
 {
+    /// <summary>
+    /// Gets the features that a client has: the written ones that are not false and the client features that they require
+    /// (see <see cref="ClientConfiguration.GetEnabledFeatures"/>).
+    /// </summary>
+    /// <param name="check">The check of the party of the App: it knows the client features and their requirements.</param>
+    /// <param name="client">The client.</param>
+    /// <returns>The names of the features. The value is null for a written one, the name of the feature that requires it otherwise.</returns>
+    public static IReadOnlyDictionary<string, string?> GetEnabledFeatures( PartyConfigurationCheck check, ClientConfiguration client )
+    {
+        var all = check.Analysis.Components.Where( i => typeof( IPartyClientFeature ).IsAssignableFrom( i.ComponentType ) ).ToList();
+        return client.GetEnabledFeatures( name => all.Where( i => string.Equals( i.FeatureName, name, StringComparison.OrdinalIgnoreCase ) )
+                                                     .SelectMany( i => i.Requires )
+                                                     .Select( r => all.FirstOrDefault( i => i.ComponentType == r )?.FeatureName )
+                                                     .Where( n => n != null )! );
+    }
+
     /// <summary>
     /// Checks the clients of the root party of the App (for each instance of a fleet App).
     /// </summary>
@@ -61,9 +77,8 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
                 foreach( var (clientName, client) in clients.Clients )
                 {
                     var features = client.Features;
-                    var scope = clientFeatures.Where( f => check.IsMember( clientName, f.ComponentType )
-                                                           && PartyConfigurationCheck.IsActive( f, features.TryGetSlot( f.FeatureName ) ) )
-                                              .ToList();
+                    var enabled = GetEnabledFeatures( check, client );
+                    var scope = clientFeatures.Where( f => check.IsMember( clientName, f.ComponentType ) && enabled.ContainsKey( f.FeatureName ) ).ToList();
                     PartyComponentDirectory.CheckScope( monitor, $"the client '{clientName}'", scope, check.Analysis.MultipleAbstractions.Contains, party.RootDrivers.Contains );
                     // An option of a client feature may require a party feature or another feature of the client.
                     var active = party.RootDrivers.Concat( scope.Select( f => f.ComponentType ) ).ToHashSet();
@@ -82,7 +97,7 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
                             check.CheckOptions( monitor, f.ComponentType, clientName, name => k.TryGetSection( name ), active );
                         }
                     }
-                    CheckTypes( monitor, app, clientName, client, clientFeatures, spaces );
+                    CheckTypes( monitor, app, clientName, client, enabled, clientFeatures, spaces );
                     CheckExcludedTypes( monitor, clientName, client );
                 }
             }
@@ -116,15 +131,15 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
                             AppGenContext app,
                             string clientName,
                             ClientConfiguration client,
+                            IReadOnlyDictionary<string, string?> enabled,
                             List<PartyComponentInfo> clientFeatures,
                             Dictionary<PartyComponentInfo, Type> spaces )
     {
         if( client.Types is not { Count: > 0 } types ) return;
         var covered = new HashSet<Type>();
-        foreach( var k in client.Features.Values )
+        foreach( var name in enabled.Keys )
         {
-            if( PartyConfigurationCheck.IsFalse( k ) ) continue;
-            var f = clientFeatures.FirstOrDefault( i => string.Equals( i.FeatureName, k.Key, StringComparison.OrdinalIgnoreCase ) );
+            var f = clientFeatures.FirstOrDefault( i => string.Equals( i.FeatureName, name, StringComparison.OrdinalIgnoreCase ) );
             if( f != null && spaces.TryGetValue( f, out var space ) )
             {
                 covered.Add( space );
@@ -141,7 +156,7 @@ public sealed class PartyClientEngineAttributeImpl : EngineAttributeImpl<ICached
             var feature = clientFeatures.FirstOrDefault( f => f.ComponentType == type );
             if( feature != null )
             {
-                var declared = client.Features.TryGetSlot( feature.FeatureName ) is { } slot && !PartyConfigurationCheck.IsFalse( slot );
+                var declared = enabled.ContainsKey( feature.FeatureName );
                 monitor.Warn( $"\"{path}\": the client feature '{type:N}' is a root of the client '{clientName}' by its key \"{feature.FeatureName}\": " +
                               (declared ? "remove it." : $"declare \"{feature.FeatureName}\" and remove it.") );
                 continue;

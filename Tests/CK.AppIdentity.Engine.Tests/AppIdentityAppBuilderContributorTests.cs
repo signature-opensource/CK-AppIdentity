@@ -73,6 +73,29 @@ public class AppIdentityAppBuilderContributorTests
         }
     }
 
+    [TestCase( """{ "NeedsBuild": true }""", true )]
+    [TestCase( """{ "NeedsBuild": true, "Build": { "Port": 1 } }""", true )]
+    [TestCase( """{ "NeedsBuild": true, "Build": false }""", false )]
+    public void a_client_has_the_client_features_that_its_features_require( string client, bool success )
+    {
+        var context = CreateContext( $$"""{ "AppIdentity": { "FullName": "Sample/$Front", "Local": { "PartyClient": { "App": {{client}} } } } }""" );
+        context.Apps[0].ConfigurableTypes = [typeof( Fake.BuildClientFeature ), typeof( Fake.NeedsBuildClientFeature ), typeof( Fake.ServeClientFeature )];
+        using( TestHelper.Monitor.CollectTexts( out var texts ) )
+        {
+            Contribute( context, out var c ).ShouldBe( success );
+            var app = c.Clients.ShouldHaveSingleItem();
+            app.HasFeature( "build" ).ShouldBe( success );
+            app.HasFeature( "Serve" ).ShouldBeFalse();
+            app.TypeSet.DeclaredKeys["Build"].ShouldBe( success );
+            if( !success ) texts.ShouldContain( t => t.Contains( "has \"NeedsBuild\" that requires \"Build\": remove \"Build\": false." ) );
+            else if( !app.Features.ContainsKey( "Build" ) )
+            {
+                app.EnabledFeatures["Build"].ShouldBe( "NeedsBuild" );
+                context.Apps[0].Architecture.Last().Markdown.ShouldContain( "### Client feature `Build`\n\nRequired by `NeedsBuild`." );
+            }
+        }
+    }
+
     [Test]
     public void the_declared_clients_are_exposed_with_their_features_and_their_type_set()
     {
